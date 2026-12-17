@@ -58,6 +58,28 @@ limitations under the License.
       Histogram
     </button>
   </mat-button-toggle-group>
+  <div class="chart-sync-controls">
+    <button
+      mat-button
+      class="chart-sync-button sync-zoom-button"
+      [class.active]="syncZoomEnabled"
+      [attr.aria-pressed]="syncZoomEnabled"
+      aria-label="Sync X-axis zoom across charts"
+      title="Sync X-axis zoom across charts (x)"
+      (click)="onSyncZoomToggled.emit()"
+    >
+      Sync X
+    </button>
+    <button
+      mat-button
+      class="chart-sync-button reset-zoom-button"
+      aria-label="Reset zoom on all charts"
+      title="Reset zoom on all charts (Shift+Z)"
+      (click)="onResetAllZooms.emit()"
+    >
+      Reset zoom
+    </button>
+  </div>
   <tb-customization [customizableComponent]="customShareButton">
   </tb-customization>
   <div class="right-items">

@@ -15,10 +15,13 @@ limitations under the License.
 import {ComponentType} from '@angular/cdk/overlay';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
+  HostListener,
   Input,
+  OnDestroy,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -37,6 +40,10 @@ import {
   siNumberFormatter,
 } from '../../../widgets/line_chart_v2/lib/formatter';
 import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
+import {
+  ChartSyncService,
+  HoveredCardControls,
+} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {LineChartComponent} from '../../../widgets/line_chart_v2/line_chart_component';
 import {
   RendererType,
@@ -95,7 +102,7 @@ interface TooltipDataCache {
   styleUrls: ['scalar_card_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ScalarCardComponent<Downloader> {
+export class ScalarCardComponent<Downloader> implements OnDestroy {
   readonly DataLoadState = DataLoadState;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
@@ -166,7 +173,37 @@ export class ScalarCardComponent<Downloader> {
   @ViewChild('dataTableContainer')
   dataTableContainer?: ElementRef;
 
-  constructor(private readonly ref: ElementRef, private dialog: MatDialog) {}
+  private readonly hoveredCardControls: HoveredCardControls = {
+    toggleLogScale: () => {
+      this.toggleYScaleType();
+      this.changeDetector.markForCheck();
+    },
+    resetZoom: () => {
+      this.resetDomain();
+      this.changeDetector.markForCheck();
+    },
+  };
+
+  constructor(
+    private readonly ref: ElementRef,
+    private dialog: MatDialog,
+    private readonly changeDetector: ChangeDetectorRef,
+    private readonly chartSync: ChartSyncService
+  ) {}
+
+  @HostListener('mouseenter')
+  onHostMouseEnter() {
+    this.chartSync.setHoveredCardControls(this.hoveredCardControls);
+  }
+
+  @HostListener('mouseleave')
+  onHostMouseLeave() {
+    this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+  }
+
+  ngOnDestroy() {
+    this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+  }
 
   ngOnChanges() {
     if (this.cardState?.tableSorting) {

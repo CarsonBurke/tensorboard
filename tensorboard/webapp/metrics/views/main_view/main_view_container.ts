@@ -12,12 +12,22 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {ChangeDetectionStrategy, Component} from '@angular/core';
+import {DOCUMENT} from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Inject,
+  NgZone,
+  OnDestroy,
+  OnInit,
+} from '@angular/core';
 import {Store} from '@ngrx/store';
-import {Observable} from 'rxjs';
-import {map, takeWhile} from 'rxjs/operators';
+import {fromEvent, Observable, Subject} from 'rxjs';
+import {map, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
+import {manualReload} from '../../../core/actions';
 import {DataLoadState} from '../../../types/data';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
@@ -33,6 +43,19 @@ import {
 } from '../../store';
 import {PluginType} from '../../types';
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  return (
+    tagName === 'INPUT' ||
+    tagName === 'TEXTAREA' ||
+    tagName === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
 @Component({
   standalone: false,
   selector: 'metrics-main-view',
@@ -43,16 +66,26 @@ import {PluginType} from '../../types';
       [initialTagsLoading]="initialTagsLoading$ | async"
       [filteredPluginTypes]="filteredPluginTypes$ | async"
       [slideOutMenuOpen]="isSlideoutMenuOpen$ | async"
+      [syncZoomEnabled]="syncZoomEnabled$ | async"
       (onSettingsButtonClicked)="onSettingsButtonClicked()"
       (onCloseSidepaneButtonClicked)="onCloseSidepaneButtonClicked()"
       (onPluginTypeToggled)="onPluginVisibilityToggled($event)"
       (onPluginTypeAllToggled)="onShowAllPlugins()"
+      (onSyncZoomToggled)="onSyncZoomToggled()"
+      (onResetAllZooms)="onResetAllZooms()"
     ></metrics-main-view-component>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MainViewContainer {
-  constructor(private readonly store: Store<State>) {
+export class MainViewContainer implements OnInit, OnDestroy {
+  private readonly ngUnsubscribe = new Subject<void>();
+
+  constructor(
+    private readonly store: Store<State>,
+    private readonly chartSync: ChartSyncService,
+    private readonly ngZone: NgZone,
+    @Inject(DOCUMENT) private readonly document: Document
+  ) {
     this.isSidepaneOpen$ = this.store.select(isMetricsSettingsPaneOpen);
     this.initialTagsLoading$ = this.store
       .select(getMetricsTagMetadataLoadState)
@@ -77,6 +110,7 @@ export class MainViewContainer {
       getMetricsFilteredPluginTypes
     );
     this.isSlideoutMenuOpen$ = this.store.select(isMetricsSlideoutMenuOpen);
+    this.syncZoomEnabled$ = this.chartSync.syncZoomEnabled$;
   }
 
   readonly isSidepaneOpen$: Observable<boolean>;
@@ -88,6 +122,108 @@ export class MainViewContainer {
   readonly filteredPluginTypes$;
 
   readonly isSlideoutMenuOpen$: Observable<boolean>;
+
+  readonly syncZoomEnabled$: Observable<boolean>;
+
+  ngOnInit() {
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent<KeyboardEvent>(this.document, 'keydown')
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe((event) => this.handleKeyDown(event));
+    });
+  }
+
+  ngOnDestroy() {
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
+  }
+
+  private handleKeyDown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+      return;
+    }
+
+    if (isEditableElement(event.target)) {
+      if (event.key === 'Escape') {
+        (event.target as HTMLElement).blur();
+      }
+      return;
+    }
+
+    switch (event.key) {
+      case '/': {
+        const tagInput = this.document.querySelector<HTMLInputElement>(
+          'metrics-tag-filter input'
+        );
+        if (tagInput) {
+          event.preventDefault();
+          tagInput.focus();
+          tagInput.select();
+        }
+        break;
+      }
+      case 'f': {
+        if (event.shiftKey) break;
+        const runInput = this.document.querySelector<HTMLInputElement>(
+          'runs-data-table .run-filter input'
+        );
+        if (runInput) {
+          event.preventDefault();
+          runInput.focus();
+          runInput.select();
+        }
+        break;
+      }
+      case 'r': {
+        if (event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.store.dispatch(manualReload());
+        });
+        break;
+      }
+      case 'x': {
+        if (event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.chartSync.toggleSyncZoom();
+        });
+        break;
+      }
+      case 'l': {
+        if (event.shiftKey) break;
+        const controls = this.chartSync.getHoveredCardControls();
+        if (controls) {
+          event.preventDefault();
+          this.ngZone.run(() => {
+            controls.toggleLogScale();
+          });
+        }
+        break;
+      }
+      case 'z': {
+        if (event.shiftKey) break;
+        const controls = this.chartSync.getHoveredCardControls();
+        if (controls) {
+          event.preventDefault();
+          this.ngZone.run(() => {
+            controls.resetZoom();
+          });
+        }
+        break;
+      }
+      case 'Z': {
+        if (!event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.chartSync.triggerResetAllZooms();
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  }
 
   onSettingsButtonClicked() {
     this.store.dispatch(metricsSettingsPaneToggled());
@@ -103,5 +239,13 @@ export class MainViewContainer {
 
   onShowAllPlugins() {
     this.store.dispatch(metricsShowAllPlugins());
+  }
+
+  onSyncZoomToggled() {
+    this.chartSync.toggleSyncZoom();
+  }
+
+  onResetAllZooms() {
+    this.chartSync.triggerResetAllZooms();
   }
 }

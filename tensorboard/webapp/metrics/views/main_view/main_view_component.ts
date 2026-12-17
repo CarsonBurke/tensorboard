@@ -69,6 +69,8 @@ export class MainViewComponent {
 
   @Input() slideOutMenuOpen!: boolean;
 
+  @Input() syncZoomEnabled: boolean = false;
+
   @Output() onSettingsButtonClicked = new EventEmitter<void>();
 
   @Output() onCloseSidepaneButtonClicked = new EventEmitter<void>();
@@ -76,6 +78,10 @@ export class MainViewComponent {
   @Output() onPluginTypeToggled = new EventEmitter<PluginType>();
 
   @Output() onPluginTypeAllToggled = new EventEmitter<void>();
+
+  @Output() onSyncZoomToggled = new EventEmitter<void>();
+
+  @Output() onResetAllZooms = new EventEmitter<void>();
 
   constructor(
     @Optional()

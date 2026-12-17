@@ -85,6 +85,43 @@ mat-button-toggle-group.filter-view {
   }
 }
 
+.chart-sync-controls {
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  border-radius: 4px;
+  display: inline-flex;
+  flex: none;
+  margin-left: 4px;
+  overflow: hidden;
+
+  .chart-sync-button {
+    $_height: 25px;
+
+    border-radius: 0;
+    font-size: 12px;
+    font-weight: normal;
+    height: $_height;
+    line-height: $_height;
+    min-width: unset;
+    padding: 0 10px;
+
+    & + .chart-sync-button {
+      @include tb_theme.tb-theme-foreground-prop(
+        border-left,
+        border,
+        1px solid
+      );
+    }
+
+    &.active {
+      @include tb_theme.tb-theme-background-prop(
+        background-color,
+        selected-button
+      );
+      font-weight: 500;
+    }
+  }
+}
+
 .split-content {
   display: flex;
   overflow-y: auto;
