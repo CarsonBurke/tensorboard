@@ -50,6 +50,23 @@ impl DataProviderHandler {
             .map_err(|_| Status::internal("failed to read commit.runs"))
     }
 
+    async fn run_blocking<F, T>(&self, f: F) -> Result<T, Status>
+    where
+        F: FnOnce(&crate::storage::DiskStore) -> Result<T, Status> + Send + 'static,
+        T: Send + 'static,
+    {
+        let commit = Arc::clone(&self.commit);
+        tokio::task::spawn_blocking(move || {
+            let disk = commit
+                .disk
+                .as_ref()
+                .ok_or_else(|| Status::internal("missing disk store"))?;
+            f(disk)
+        })
+        .await
+        .map_err(|e| Status::internal(format!("storage task failed: {}", e)))?
+    }
+
     /// Builds a scalar listing response. Exposed so that the `bench` binary can
     /// measure this path, which dominates the dashboard's first paint, without
     /// standing up a gRPC server.
@@ -59,69 +76,12 @@ impl DataProviderHandler {
     ) -> Result<data::ListScalarsResponse, Status> {
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
         if let Some(disk) = &self.commit.disk {
-            let listing = disk.listing(
+            return disk.list_scalars(
                 &want_plugin,
-                pb::DataClass::Scalar,
                 req.run_tag_filter.as_ref(),
-            )?;
-            let mut res = data::ListScalarsResponse {
-                total_tags: listing.total,
-                ..Default::default()
-            };
-            let mut tags = HashMap::new();
-            let mut metadata = HashMap::new();
-            for row in listing.rows {
-                let (tag_name, tag_index, summary_metadata, summary_metadata_index) =
-                    if req.dedup_names {
-                        let tag_index = match tags.get(row.tag.as_str()) {
-                            Some(&index) => index,
-                            None => {
-                                let index = res.tag_names.len() as u32;
-                                tags.insert(row.tag.clone(), index);
-                                res.tag_names.push(row.tag);
-                                index
-                            }
-                        };
-                        let key = row.metadata.encode_to_vec();
-                        let md_index = match metadata.entry(key) {
-                            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
-                            std::collections::hash_map::Entry::Vacant(entry) => {
-                                let index = res.summary_metadata_table.len() as u32;
-                                res.summary_metadata_table.push(row.metadata);
-                                *entry.insert(index)
-                            }
-                        };
-                        (String::new(), tag_index, None, md_index)
-                    } else {
-                        (row.tag, 0, Some(row.metadata), 0)
-                    };
-                let run_name = row.run;
-                if res.runs.last().map_or(true, |r| r.run_name != run_name) {
-                    res.runs.push(data::list_scalars_response::RunEntry {
-                        run_name,
-                        tags: Vec::new(),
-                    });
-                }
-                res.runs
-                    .last_mut()
-                    .unwrap()
-                    .tags
-                    .push(data::list_scalars_response::TagEntry {
-                        tag_name,
-                        tag_index,
-                        metadata: Some(data::ScalarMetadata {
-                            max_step: if req.skip_statistics { 0 } else { row.max_step },
-                            max_wall_time: if req.skip_statistics {
-                                0.0
-                            } else {
-                                row.max_wall
-                            },
-                            summary_metadata,
-                            summary_metadata_index,
-                        }),
-                    });
-            }
-            return Ok(res);
+                req.skip_statistics,
+                req.dedup_names,
+            );
         }
         let (run_filter, tag_filter) = parse_rtf(req.run_tag_filter);
         let runs = self.read_runs()?;
@@ -244,12 +204,14 @@ impl TensorBoardDataProvider for DataProviderHandler {
         &self,
         _request: Request<data::GetExperimentRequest>,
     ) -> Result<Response<data::GetExperimentResponse>, Status> {
+        let metadata_revision = if self.commit.disk.is_some() {
+            self.run_blocking(|disk| disk.revision()).await?
+        } else {
+            self.commit.metadata_revision()
+        };
         Ok(Response::new(data::GetExperimentResponse {
             data_location: self.data_location.clone(),
-            metadata_revision: match &self.commit.disk {
-                Some(disk) => disk.revision()?,
-                None => self.commit.metadata_revision(),
-            },
+            metadata_revision,
             ..Default::default()
         }))
     }
@@ -258,8 +220,10 @@ impl TensorBoardDataProvider for DataProviderHandler {
         &self,
         _request: Request<data::ListPluginsRequest>,
     ) -> Result<Response<data::ListPluginsResponse>, Status> {
-        if let Some(disk) = &self.commit.disk {
-            return Ok(Response::new(disk.plugins()?));
+        if self.commit.disk.is_some() {
+            return Ok(Response::new(
+                self.run_blocking(|disk| disk.plugins()).await?,
+            ));
         }
         let runs = self.read_runs()?;
         // Collect set of plugin names.
@@ -294,8 +258,10 @@ impl TensorBoardDataProvider for DataProviderHandler {
         request: Request<data::ListRunsRequest>,
     ) -> Result<Response<data::ListRunsResponse>, Status> {
         let req = request.into_inner();
-        if let Some(disk) = &self.commit.disk {
-            return Ok(Response::new(disk.list_runs(req)?));
+        if self.commit.disk.is_some() {
+            return Ok(Response::new(
+                self.run_blocking(move |disk| disk.list_runs(req)).await?,
+            ));
         }
         let order = match req.sort_by.as_str() {
             "" | "start_time" => "start_time",
@@ -373,8 +339,11 @@ impl TensorBoardDataProvider for DataProviderHandler {
         request: Request<data::MetricsCatalogRequest>,
     ) -> Result<Response<data::MetricsCatalogResponse>, Status> {
         let req = request.into_inner();
-        if let Some(disk) = &self.commit.disk {
-            return Ok(Response::new(disk.metrics_catalog(req)?));
+        if self.commit.disk.is_some() {
+            return Ok(Response::new(
+                self.run_blocking(move |disk| disk.metrics_catalog(req))
+                    .await?,
+            ));
         }
         let names: HashSet<_> = req
             .runs
@@ -462,7 +431,20 @@ impl TensorBoardDataProvider for DataProviderHandler {
         &self,
         req: Request<data::ListScalarsRequest>,
     ) -> Result<Response<data::ListScalarsResponse>, Status> {
-        Ok(Response::new(self.list_scalars_response(req.into_inner())?))
+        let req = req.into_inner();
+        if self.commit.disk.is_some() {
+            let want_plugin = parse_plugin_filter(req.plugin_filter)?;
+            let filter = req.run_tag_filter;
+            let skip_statistics = req.skip_statistics;
+            let dedup_names = req.dedup_names;
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    disk.list_scalars(&want_plugin, filter.as_ref(), skip_statistics, dedup_names)
+                })
+                .await?,
+            ));
+        }
+        Ok(Response::new(self.list_scalars_response(req)?))
     }
 
     async fn read_scalars(
@@ -473,23 +455,17 @@ impl TensorBoardDataProvider for DataProviderHandler {
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
         let num_points = parse_downsample(req.downsample)?;
         let requested = req.run_tag_filter;
-        let selected = self
-            .commit
-            .disk
-            .as_ref()
-            .map(|disk| {
-                disk.read(
-                    &want_plugin,
-                    pb::DataClass::Scalar,
-                    requested.as_ref(),
-                    num_points,
-                )
-            })
-            .transpose()?;
+        if self.commit.disk.is_some() {
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    disk.read_scalars(&want_plugin, requested.as_ref(), num_points)
+                })
+                .await?,
+            ));
+        }
         let (run_filter, tag_filter) = parse_rtf(requested);
-        let runs = selected
-            .as_ref()
-            .unwrap_or(&self.commit)
+        let runs = self
+            .commit
             .runs
             .read()
             .map_err(|_| Status::internal("failed to read selected runs"))?;
@@ -540,42 +516,44 @@ impl TensorBoardDataProvider for DataProviderHandler {
     ) -> Result<Response<data::ListTensorsResponse>, Status> {
         let req = req.into_inner();
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
-        if let Some(disk) = &self.commit.disk {
-            let listing = disk.listing(
-                &want_plugin,
-                pb::DataClass::Tensor,
-                req.run_tag_filter.as_ref(),
-            )?;
-            let mut res = data::ListTensorsResponse {
-                total_tags: listing.total,
-                ..Default::default()
-            };
-            for row in listing.rows {
-                if res.runs.last().map_or(true, |r| r.run_name != row.run) {
-                    res.runs.push(data::list_tensors_response::RunEntry {
-                        run_name: row.run,
-                        tags: Vec::new(),
-                    });
-                }
-                res.runs
-                    .last_mut()
-                    .unwrap()
-                    .tags
-                    .push(data::list_tensors_response::TagEntry {
-                        tag_name: row.tag,
-                        metadata: Some(data::TensorMetadata {
-                            max_step: if req.skip_statistics { 0 } else { row.max_step },
-                            max_wall_time: if req.skip_statistics {
-                                0.0
-                            } else {
-                                row.max_wall
+        if self.commit.disk.is_some() {
+            let filter = req.run_tag_filter;
+            let skip_statistics = req.skip_statistics;
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    let listing =
+                        disk.listing(&want_plugin, pb::DataClass::Tensor, filter.as_ref())?;
+                    let mut res = data::ListTensorsResponse {
+                        total_tags: listing.total,
+                        ..Default::default()
+                    };
+                    for row in listing.rows {
+                        if res.runs.last().map_or(true, |r| r.run_name != row.run) {
+                            res.runs.push(data::list_tensors_response::RunEntry {
+                                run_name: row.run,
+                                tags: Vec::new(),
+                            });
+                        }
+                        res.runs.last_mut().unwrap().tags.push(
+                            data::list_tensors_response::TagEntry {
+                                tag_name: row.tag,
+                                metadata: Some(data::TensorMetadata {
+                                    max_step: if skip_statistics { 0 } else { row.max_step },
+                                    max_wall_time: if skip_statistics {
+                                        0.0
+                                    } else {
+                                        row.max_wall
+                                    },
+                                    summary_metadata: Some(row.metadata),
+                                    ..Default::default()
+                                }),
                             },
-                            summary_metadata: Some(row.metadata),
-                            ..Default::default()
-                        }),
-                    });
-            }
-            return Ok(Response::new(res));
+                        );
+                    }
+                    Ok(res)
+                })
+                .await?,
+            ));
         }
         let (run_filter, tag_filter) = parse_rtf(req.run_tag_filter);
         let runs = self.read_runs()?;
@@ -635,23 +613,17 @@ impl TensorBoardDataProvider for DataProviderHandler {
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
         let num_points = parse_downsample(req.downsample)?;
         let requested = req.run_tag_filter;
-        let selected = self
-            .commit
-            .disk
-            .as_ref()
-            .map(|disk| {
-                disk.read(
-                    &want_plugin,
-                    pb::DataClass::Tensor,
-                    requested.as_ref(),
-                    num_points,
-                )
-            })
-            .transpose()?;
+        if self.commit.disk.is_some() {
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    disk.read_tensors(&want_plugin, requested.as_ref(), num_points)
+                })
+                .await?,
+            ));
+        }
         let (run_filter, tag_filter) = parse_rtf(requested);
-        let runs = selected
-            .as_ref()
-            .unwrap_or(&self.commit)
+        let runs = self
+            .commit
             .runs
             .read()
             .map_err(|_| Status::internal("failed to read selected runs"))?;
@@ -703,36 +675,42 @@ impl TensorBoardDataProvider for DataProviderHandler {
     ) -> Result<Response<data::ListBlobSequencesResponse>, Status> {
         let req = req.into_inner();
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
-        if let Some(disk) = &self.commit.disk {
-            let listing = disk.listing(
-                &want_plugin,
-                pb::DataClass::BlobSequence,
-                req.run_tag_filter.as_ref(),
-            )?;
-            let mut res = data::ListBlobSequencesResponse {
-                total_tags: listing.total,
-                ..Default::default()
-            };
-            for row in listing.rows {
-                if res.runs.last().map_or(true, |r| r.run_name != row.run) {
-                    res.runs.push(data::list_blob_sequences_response::RunEntry {
-                        run_name: row.run,
-                        tags: Vec::new(),
-                    });
-                }
-                res.runs.last_mut().unwrap().tags.push(
-                    data::list_blob_sequences_response::TagEntry {
-                        tag_name: row.tag,
-                        metadata: Some(data::BlobSequenceMetadata {
-                            max_step: row.max_step,
-                            max_wall_time: row.max_wall,
-                            max_length: row.max_length,
-                            summary_metadata: Some(row.metadata),
-                        }),
-                    },
-                );
-            }
-            return Ok(Response::new(res));
+        if self.commit.disk.is_some() {
+            let filter = req.run_tag_filter;
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    let listing = disk.listing(
+                        &want_plugin,
+                        pb::DataClass::BlobSequence,
+                        filter.as_ref(),
+                    )?;
+                    let mut res = data::ListBlobSequencesResponse {
+                        total_tags: listing.total,
+                        ..Default::default()
+                    };
+                    for row in listing.rows {
+                        if res.runs.last().map_or(true, |r| r.run_name != row.run) {
+                            res.runs.push(data::list_blob_sequences_response::RunEntry {
+                                run_name: row.run,
+                                tags: Vec::new(),
+                            });
+                        }
+                        res.runs.last_mut().unwrap().tags.push(
+                            data::list_blob_sequences_response::TagEntry {
+                                tag_name: row.tag,
+                                metadata: Some(data::BlobSequenceMetadata {
+                                    max_step: row.max_step,
+                                    max_wall_time: row.max_wall,
+                                    max_length: row.max_length,
+                                    summary_metadata: Some(row.metadata),
+                                }),
+                            },
+                        );
+                    }
+                    Ok(res)
+                })
+                .await?,
+            ));
         }
         let (run_filter, tag_filter) = parse_rtf(req.run_tag_filter);
         let runs = self.read_runs()?;
@@ -792,13 +770,15 @@ impl TensorBoardDataProvider for DataProviderHandler {
         let req = req.into_inner();
         let want_plugin = parse_plugin_filter(req.plugin_filter)?;
         let num_points = parse_downsample(req.downsample)?;
-        if let Some(disk) = &self.commit.disk {
-            return Ok(Response::new(disk.blob_sequences(
-                &want_plugin,
-                &req.experiment_id,
-                req.run_tag_filter.as_ref(),
-                num_points,
-            )?));
+        if self.commit.disk.is_some() {
+            let experiment_id = req.experiment_id;
+            let filter = req.run_tag_filter;
+            return Ok(Response::new(
+                self.run_blocking(move |disk| {
+                    disk.blob_sequences(&want_plugin, &experiment_id, filter.as_ref(), num_points)
+                })
+                .await?,
+            ));
         }
         let (run_filter, tag_filter) = parse_rtf(req.run_tag_filter);
         let runs = self.read_runs()?;
@@ -873,8 +853,16 @@ impl TensorBoardDataProvider for DataProviderHandler {
             .blob_key
             .parse()
             .map_err(|e| Status::invalid_argument(format!("failed to parse blob key: {:?}", e,)))?;
-        if let Some(disk) = &self.commit.disk {
-            let blob = disk.blob(&bk)?;
+        if self.commit.disk.is_some() {
+            let blob_key_owned = req.blob_key;
+            let blob = self
+                .run_blocking(move |disk| {
+                    let parsed: BlobKey = blob_key_owned.parse().map_err(|e| {
+                        Status::invalid_argument(format!("failed to parse blob key: {:?}", e))
+                    })?;
+                    disk.blob(&parsed)
+                })
+                .await?;
             let stream = try_stream! {
                 for chunk in blob.chunks(BLOB_CHUNK_SIZE) {
                     yield data::ReadBlobResponse {data:blob.slice_ref(chunk)};
