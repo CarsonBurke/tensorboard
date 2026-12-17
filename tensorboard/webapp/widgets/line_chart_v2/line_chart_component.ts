@@ -202,6 +202,7 @@ export class LineChartComponent
   private scaleUpdated = true;
   private isRenderingContextLost = false;
   private highlightedRunId: string | null = null;
+  private hasPendingViewBoxEmit = false;
   private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(
@@ -241,7 +242,8 @@ export class LineChartComponent
           return;
         }
         if (x === null) {
-          if (this.isViewBoxOverridden) {
+          if (this.isViewBoxOverridden || this.hasPendingViewBoxEmit) {
+            this.hasPendingViewBoxEmit = false;
             this.viewBoxChanged.emit(null);
           }
           return;
@@ -264,13 +266,18 @@ export class LineChartComponent
         const nextY: [number, number] = yExtent
           ? this.yScale.niceDomain(yExtent)
           : this.viewBox.y;
+        this.hasPendingViewBoxEmit = true;
         this.viewBoxChanged.emit({x: [x[0], x[1]], y: nextY});
       });
 
     this.chartSync.resetAllZooms$
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(() => {
-        if (this.enableChartSync && this.isViewBoxOverridden) {
+        if (
+          this.enableChartSync &&
+          (this.isViewBoxOverridden || this.hasPendingViewBoxEmit)
+        ) {
+          this.hasPendingViewBoxEmit = false;
           this.viewBoxChanged.emit(null);
         }
       });
@@ -308,6 +315,11 @@ export class LineChartComponent
 
     if (changes['userViewBox']) {
       this.userViewBoxUpdated = true;
+      this.hasPendingViewBoxEmit = false;
+    }
+
+    if (changes['enableChartSync']) {
+      this.applyHighlightedRun();
     }
 
     if (this.userViewBoxUpdated) {
@@ -519,7 +531,7 @@ export class LineChartComponent
     if (!this.lineChart?.setHighlightedSeriesPredicate) {
       return;
     }
-    const runId = this.highlightedRunId;
+    const runId = this.enableChartSync ? this.highlightedRunId : null;
     this.lineChart.setHighlightedSeriesPredicate(
       runId === null ? null : (seriesId) => matchesSeriesRunId(seriesId, runId)
     );
@@ -635,13 +647,22 @@ export class LineChartComponent
     const xChanged =
       dataExtent.x[0] !== this.viewBox.x[0] ||
       dataExtent.x[1] !== this.viewBox.x[1];
+    this.hasPendingViewBoxEmit = true;
     this.viewBoxChanged.emit(dataExtent);
     if (this.enableChartSync && xChanged) {
-      this.chartSync.broadcastXExtent(dataExtent.x, this.chartSyncId);
+      const coalesce =
+        this.interactionState === InteractionState.PANNING ||
+        this.interactionState === InteractionState.SCROLL_ZOOMING;
+      this.chartSync.broadcastXExtent(
+        dataExtent.x,
+        this.chartSyncId,
+        coalesce
+      );
     }
   }
 
   viewBoxReset() {
+    this.hasPendingViewBoxEmit = false;
     this.viewBoxChanged.emit(null);
     if (this.enableChartSync) {
       this.chartSync.broadcastXExtent(null, this.chartSyncId);

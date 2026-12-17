@@ -272,6 +272,10 @@ export const cardViewBoxChanged = createAction(
   props<{cardId: CardId; userViewBox: Extent | null}>()
 );
 
+export const allCardViewBoxesReset = createAction(
+  '[Metrics] All Card User View Boxes Reset'
+);
+
 export const linkedTimeToggled = createAction(
   '[Metrics] Linked Time Enable Toggle',
   props<{

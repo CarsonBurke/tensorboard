@@ -13,16 +13,21 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   EventEmitter,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   Optional,
   Output,
   SimpleChanges,
 } from '@angular/core';
+import {fromEvent, Subject} from 'rxjs';
+import {takeUntil} from 'rxjs/operators';
 import {
   ColumnHeader,
   TableData,
@@ -53,7 +58,7 @@ const MAX_SCROLL_HEIGHT_IN_PX = 10_000_000;
   styleUrls: ['runs_data_table.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RunsDataTable implements OnChanges, OnDestroy {
+export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() headers!: ColumnHeader[];
   @Input() data!: TableData[];
   @Input() sortingInfo!: SortingInfo;
@@ -81,8 +86,13 @@ export class RunsDataTable implements OnChanges, OnDestroy {
   private lastClickedRunId: string | null = null;
   private lastClickedTargetSelected = true;
   private hoveredRunId: string | null = null;
+  private readonly ngUnsubscribe = new Subject<void>();
 
-  constructor(@Optional() private readonly chartSync?: ChartSyncService) {}
+  constructor(
+    @Optional() private readonly chartSync?: ChartSyncService,
+    @Optional() private readonly elementRef?: ElementRef<HTMLElement>,
+    @Optional() private readonly ngZone?: NgZone
+  ) {}
 
   ColumnHeaderType = ColumnHeaderType;
   SortingOrder = SortingOrder;
@@ -141,6 +151,42 @@ export class RunsDataTable implements OnChanges, OnDestroy {
     );
   }
 
+  ngAfterViewInit() {
+    if (!this.elementRef || !this.ngZone) {
+      return;
+    }
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent<MouseEvent>(this.elementRef!.nativeElement, 'mouseover', {
+        passive: true,
+      })
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe((event) => {
+          const target = event.target as Element | null;
+          const rowEl = target?.closest?.('tb-data-table-content-row[data-id]');
+          const runId = rowEl?.getAttribute('data-id') ?? null;
+          if (!runId) {
+            this.clearHoveredRun();
+            return;
+          }
+          const row = this.visibleData.find((item) => item.id === runId);
+          if (!row || !row['selected']) {
+            this.clearHoveredRun();
+            return;
+          }
+          this.hoveredRunId = row.id;
+          this.chartSync?.setHighlightedRunId(row.id);
+        });
+
+      fromEvent<MouseEvent>(this.elementRef!.nativeElement, 'mouseleave', {
+        passive: true,
+      })
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe(() => {
+          this.clearHoveredRun();
+        });
+    });
+  }
+
   ngOnChanges(changes: SimpleChanges) {
     if (
       changes['data'] ||
@@ -150,38 +196,30 @@ export class RunsDataTable implements OnChanges, OnDestroy {
     ) {
       this.updateVisibleData();
     }
-    if (changes['data'] && this.hoveredRunId !== null) {
-      const hoveredRow = this.data?.find((row) => row.id === this.hoveredRunId);
-      if (!hoveredRow || !hoveredRow['selected']) {
-        this.chartSync?.clearHighlightedRunId(this.hoveredRunId);
-        this.hoveredRunId = null;
-      }
-    }
   }
 
   ngOnDestroy() {
+    this.clearHoveredRun();
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
+  }
+
+  private clearHoveredRun(): void {
     if (this.hoveredRunId !== null) {
       this.chartSync?.clearHighlightedRunId(this.hoveredRunId);
       this.hoveredRunId = null;
     }
   }
 
-  onRowMouseEnter(row: TableData) {
-    if (!row['selected']) {
-      if (this.hoveredRunId !== null) {
-        this.chartSync?.clearHighlightedRunId(this.hoveredRunId);
-        this.hoveredRunId = null;
-      }
+  private reconcileHoveredRun(): void {
+    if (this.hoveredRunId === null) {
       return;
     }
-    this.hoveredRunId = row.id;
-    this.chartSync?.setHighlightedRunId(row.id);
-  }
-
-  onRowMouseLeave(row: TableData) {
-    if (this.hoveredRunId === row.id) {
-      this.chartSync?.clearHighlightedRunId(row.id);
-      this.hoveredRunId = null;
+    const hoveredRow = this.visibleData.find(
+      (row) => row.id === this.hoveredRunId
+    );
+    if (!hoveredRow || !hoveredRow['selected']) {
+      this.clearHoveredRun();
     }
   }
 
@@ -197,6 +235,7 @@ export class RunsDataTable implements OnChanges, OnDestroy {
       this.visibleData = [];
       this.topSpacerHeightInPx = 0;
       this.bottomSpacerHeightInPx = 0;
+      this.reconcileHoveredRun();
       return;
     }
 
@@ -225,6 +264,7 @@ export class RunsDataTable implements OnChanges, OnDestroy {
     this.visibleData = this.data.slice(start, end);
     this.topSpacerHeightInPx = start * ROW_HEIGHT_IN_PX;
     this.bottomSpacerHeightInPx = (this.data.length - end) * ROW_HEIGHT_IN_PX;
+    this.reconcileHoveredRun();
   }
 
   private updateCatalogWindow() {
@@ -284,6 +324,7 @@ export class RunsDataTable implements OnChanges, OnDestroy {
         this.topSpacerHeightInPx -
         this.visibleData.length * ROW_HEIGHT_IN_PX
     );
+    this.reconcileHoveredRun();
   }
 
   selectionClick(event: MouseEvent, runId: string) {

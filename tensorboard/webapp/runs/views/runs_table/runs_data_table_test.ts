@@ -600,25 +600,74 @@ describe('runs_data_table', () => {
     expect(onRangeSpy).toHaveBeenCalledOnceWith(['r1', 'r2']);
   });
 
-  it('highlights only selected runs on row hover and clears on leave', () => {
+  it('highlights only selected runs on row hover and clears on leave, virtual scroll, deselect, or destroy', () => {
     const chartSync = TestBed.inject(ChartSyncService);
+    const manyRuns = Array.from({length: 80}, (_, i) => ({
+      id: `run${i}`,
+      run: `Run ${i}`,
+      selected: i === 0,
+    }));
     const fixture = createComponent({
-      data: [
-        {id: 'sel', run: 'Selected', selected: true},
-        {id: 'unsel', run: 'Unselected', selected: false},
-      ],
+      data: manyRuns,
+      scrollTop: 0,
+      viewportHeight: 10 * 48,
     });
+    const hostEl = fixture.debugElement.query(By.directive(RunsDataTable))
+      .nativeElement as HTMLElement;
     const rows = fixture.debugElement.queryAll(
       By.css('tb-data-table-content-row')
     );
 
-    rows[1].triggerEventHandler('mouseenter', {});
+    // Unselected row does not highlight.
+    rows[1].nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
 
-    rows[0].triggerEventHandler('mouseenter', {});
-    expect(chartSync.highlightedRunId$.getValue()).toBe('sel');
+    // Selected row highlights.
+    rows[0].nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
 
-    rows[0].triggerEventHandler('mouseleave', {});
+    // Scrolling the hovered row out of the virtual viewport clears the highlight.
+    fixture.componentInstance.scrollTop = 60 * 48;
+    fixture.detectChanges();
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Scroll back, hover run0 again, then deselect it -> highlight clears.
+    fixture.componentInstance.scrollTop = 0;
+    fixture.detectChanges();
+    const firstRow = fixture.debugElement.query(
+      By.css('tb-data-table-content-row[data-id="run0"]')
+    );
+    firstRow.nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    fixture.componentInstance.data = manyRuns.map((r) => ({
+      ...r,
+      selected: false,
+    }));
+    fixture.detectChanges();
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Re-select, hover, and verify host mouseleave clears highlight.
+    fixture.componentInstance.data = manyRuns;
+    fixture.detectChanges();
+    fixture.debugElement
+      .query(By.css('tb-data-table-content-row[data-id="run0"]'))
+      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    hostEl.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Hover again and destroy -> highlight clears.
+    fixture.debugElement
+      .query(By.css('tb-data-table-content-row[data-id="run0"]'))
+      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    fixture.destroy();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
   });
 });

@@ -177,6 +177,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   columnFilters$;
 
   allRunsTableData$;
+  filteredRunsTableData$;
 
   private readonly ngUnsubscribe;
 
@@ -204,6 +205,29 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       hparamsSelectors.getNumDashboardHparamsToLoad
     );
     this.columnFilters$ = this.store.select(getCurrentColumnFilters);
+    const mapRunItemsToTableData = (
+      items: RunTableItem[]
+    ): TableData[] =>
+      items.map((runTableItem) => {
+        const tableData: TableData = {
+          ...Object.fromEntries(runTableItem.hparams.entries()),
+          id: runTableItem.run.id,
+          run: runTableItem.run.name,
+          experimentName: runTableItem.experimentName,
+          experimentAlias: runTableItem.experimentAlias,
+          selected: runTableItem.selected,
+          color: runTableItem.runColor,
+        };
+        return addRunStartTimeSortingMetadata(
+          tableData,
+          runTableItem.run.startTime
+        );
+      });
+
+    this.filteredRunsTableData$ = this.store
+      .select(getFilteredRenderableRuns)
+      .pipe(map(mapRunItemsToTableData));
+
     this.allRunsTableData$ = this.store
       .select(
         createSelector(
@@ -213,25 +237,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
           (filtered, runs, catalog) => (catalog ? runs : filtered)
         )
       )
-      .pipe(
-        map((filteredRenderableRuns) => {
-          return filteredRenderableRuns.map((runTableItem) => {
-            const tableData: TableData = {
-              ...Object.fromEntries(runTableItem.hparams.entries()),
-              id: runTableItem.run.id,
-              run: runTableItem.run.name,
-              experimentName: runTableItem.experimentName,
-              experimentAlias: runTableItem.experimentAlias,
-              selected: runTableItem.selected,
-              color: runTableItem.runColor,
-            };
-            return addRunStartTimeSortingMetadata(
-              tableData,
-              runTableItem.run.startTime
-            );
-          });
-        })
-      );
+      .pipe(map(mapRunItemsToTableData));
     this.ngUnsubscribe = new Subject<void>();
     this.store
       .select(getRunCatalogWindow)
@@ -252,13 +258,16 @@ export class RunsTableContainer implements OnInit, OnDestroy {
 
     this.sortedRunsTableData$ = combineLatest([
       this.allRunsTableData$,
+      this.filteredRunsTableData$,
       this.sortingInfo$,
       this.catalog$,
       this.showSelectedOnly$,
     ]).pipe(
-      map(([items, sortingInfo, catalog, showSelectedOnly]) => {
+      map(([items, filteredItems, sortingInfo, catalog, showSelectedOnly]) => {
         if (showSelectedOnly) {
-          const selectedItems = items.filter((item) =>
+          // Use `filteredItems` in both paged and non-paged modes so active
+          // regex/hparam/metric filters apply consistently to selected runs.
+          const selectedItems = filteredItems.filter((item) =>
             Boolean(item['selected'])
           );
           return sortTableDataItems(selectedItems, sortingInfo);

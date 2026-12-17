@@ -110,6 +110,41 @@ describe('chart_sync_service', () => {
       expect(reloaded.isSyncZoomEnabled()).toBeTrue();
     });
 
+    it('coalesces continuous synced X extent broadcasts via requestAnimationFrame and cancels on reset', () => {
+      const rafCallbacks: FrameRequestCallback[] = [];
+      let nextRafId = 1;
+      const cancelledIds = new Set<number>();
+      spyOn(window, 'requestAnimationFrame').and.callFake((cb) => {
+        const id = nextRafId++;
+        rafCallbacks.push((t) => {
+          if (!cancelledIds.has(id)) cb(t);
+        });
+        return id;
+      });
+      spyOn(window, 'cancelAnimationFrame').and.callFake((id) => {
+        cancelledIds.add(id);
+      });
+
+      const service = new ChartSyncService();
+      service.setSyncZoomEnabled(true);
+      const source = Symbol('a');
+      const events: SyncedXExtentEvent[] = [];
+      service.syncedXExtent$.subscribe((e) => events.push(e));
+
+      service.broadcastXExtent([1, 2], source, true);
+      service.broadcastXExtent([3, 4], source, true);
+      expect(events.length).toBe(0);
+
+      rafCallbacks.shift()!(16);
+      expect(events).toEqual([{x: [3, 4], sourceId: source}]);
+
+      // Pending coalesced pan is cancelled if reset arrives first.
+      service.broadcastXExtent([5, 6], source, true);
+      service.triggerResetAllZooms();
+      rafCallbacks.shift()!(32);
+      expect(events.length).toBe(1);
+    });
+
     it('tracks highlighted run and hovered card controls without clobbering newer owner', () => {
       const service = new ChartSyncService();
       const controlsA = {toggleLogScale: () => {}, resetZoom: () => {}};

@@ -175,15 +175,47 @@ export class ChartSyncService {
     this.setSyncZoomEnabled(!this.syncZoomEnabled$.getValue());
   }
 
-  broadcastXExtent(x: [number, number] | null, sourceId: symbol): void {
+  private pendingXExtentFrameId: number | null = null;
+  private pendingXExtent: SyncedXExtentEvent | null = null;
+
+  broadcastXExtent(
+    x: [number, number] | null,
+    sourceId: symbol,
+    coalesce: boolean = false
+  ): void {
     if (!this.syncZoomEnabled$.getValue()) {
       return;
     }
-    this.syncedXExtent$.next({x, sourceId});
+    if (x === null || !coalesce) {
+      this.cancelPendingXExtent();
+      this.syncedXExtent$.next({x, sourceId});
+      return;
+    }
+    this.pendingXExtent = {x, sourceId};
+    if (this.pendingXExtentFrameId !== null) {
+      return;
+    }
+    this.pendingXExtentFrameId = requestAnimationFrame(() => {
+      this.pendingXExtentFrameId = null;
+      const event = this.pendingXExtent;
+      this.pendingXExtent = null;
+      if (event && this.syncZoomEnabled$.getValue()) {
+        this.syncedXExtent$.next(event);
+      }
+    });
   }
 
   triggerResetAllZooms(): void {
+    this.cancelPendingXExtent();
     this.resetAllZooms$.next();
+  }
+
+  private cancelPendingXExtent(): void {
+    if (this.pendingXExtentFrameId !== null) {
+      cancelAnimationFrame(this.pendingXExtentFrameId);
+      this.pendingXExtentFrameId = null;
+    }
+    this.pendingXExtent = null;
   }
 
   setHighlightedRunId(runId: string | null): void {

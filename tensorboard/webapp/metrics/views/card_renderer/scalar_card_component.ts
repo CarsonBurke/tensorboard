@@ -19,13 +19,16 @@ import {
   Component,
   ElementRef,
   EventEmitter,
-  HostListener,
   Input,
+  NgZone,
   OnDestroy,
+  OnInit,
   Output,
   ViewChild,
 } from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
+import {fromEvent, Subject} from 'rxjs';
+import {takeUntil} from 'rxjs/operators';
 import {DataLoadState} from '../../../types/data';
 import {
   TimeSelection,
@@ -102,7 +105,7 @@ interface TooltipDataCache {
   styleUrls: ['scalar_card_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ScalarCardComponent<Downloader> implements OnDestroy {
+export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly DataLoadState = DataLoadState;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
@@ -173,6 +176,7 @@ export class ScalarCardComponent<Downloader> implements OnDestroy {
   @ViewChild('dataTableContainer')
   dataTableContainer?: ElementRef;
 
+  private readonly ngUnsubscribe = new Subject<void>();
   private readonly hoveredCardControls: HoveredCardControls = {
     toggleLogScale: () => {
       this.toggleYScaleType();
@@ -185,24 +189,32 @@ export class ScalarCardComponent<Downloader> implements OnDestroy {
   };
 
   constructor(
-    private readonly ref: ElementRef,
+    private readonly ref: ElementRef<HTMLElement>,
     private dialog: MatDialog,
     private readonly changeDetector: ChangeDetectorRef,
-    private readonly chartSync: ChartSyncService
+    private readonly chartSync: ChartSyncService,
+    private readonly ngZone: NgZone
   ) {}
 
-  @HostListener('mouseenter')
-  onHostMouseEnter() {
-    this.chartSync.setHoveredCardControls(this.hoveredCardControls);
-  }
-
-  @HostListener('mouseleave')
-  onHostMouseLeave() {
-    this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+  ngOnInit() {
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent(this.ref.nativeElement, 'mouseenter', {passive: true})
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe(() => {
+          this.chartSync.setHoveredCardControls(this.hoveredCardControls);
+        });
+      fromEvent(this.ref.nativeElement, 'mouseleave', {passive: true})
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe(() => {
+          this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+        });
+    });
   }
 
   ngOnDestroy() {
     this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
   }
 
   ngOnChanges() {

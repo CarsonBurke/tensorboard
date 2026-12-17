@@ -2530,21 +2530,101 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'z'}));
     expect(resetZoomSpy).toHaveBeenCalledTimes(1);
 
+    // '/' focuses tag filter input inside the view, 'f' focuses run filter input.
+    const tagFilterHost = fixture.nativeElement.querySelector(
+      'metrics-tag-filter'
+    ) as HTMLElement;
+    const tagInput = document.createElement('input');
+    tagFilterHost.appendChild(tagInput);
+    const runTable = document.createElement('runs-data-table');
+    const runFilterWrap = document.createElement('div');
+    runFilterWrap.className = 'run-filter';
+    const runInput = document.createElement('input');
+    runFilterWrap.appendChild(runInput);
+    runTable.appendChild(runFilterWrap);
+    document.body.appendChild(runTable);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
+      expect(document.activeElement).toBe(tagInput);
+      tagInput.blur();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'}));
+      expect(document.activeElement).toBe(runInput);
+      runInput.blur();
+    } finally {
+      tagInput.remove();
+      runTable.remove();
+    }
+
     document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Z', shiftKey: true})
     );
     expect(resetAllCount).toBe(1);
+    expect(dispatchedActions).toContain(actions.allCardViewBoxesReset());
 
-    // Shortcuts must be ignored while focused inside an input element.
+    // Modifier keys and key repeat are ignored.
+    const reloadCountBefore = dispatchedActions.filter(
+      (a) => a.type === manualReload.type
+    ).length;
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'r', ctrlKey: true})
+    );
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'r', repeat: true})
+    );
+    expect(
+      dispatchedActions.filter((a) => a.type === manualReload.type).length
+    ).toBe(reloadCountBefore);
+
+    // Shortcuts are ignored when a dialog backdrop is open.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    } finally {
+      dialog.remove();
+    }
+
+    // Shortcuts are ignored when the view is hidden (inactive plugin tab).
+    fixture.nativeElement.style.visibility = 'hidden';
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+    expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    fixture.nativeElement.style.visibility = '';
+
+    // Shortcuts must be ignored while focused inside an input (or Shadow DOM input)
+    // and Escape blurs the focused input.
     const input = document.createElement('input');
     document.body.appendChild(input);
+    const shadowHost = document.createElement('div');
+    const shadowRoot = shadowHost.attachShadow({mode: 'open'});
+    const shadowInput = document.createElement('input');
+    shadowRoot.appendChild(shadowInput);
+    document.body.appendChild(shadowHost);
     try {
+      input.focus();
       input.dispatchEvent(
         new KeyboardEvent('keydown', {key: 'x', bubbles: true})
       );
       expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})
+      );
+      expect(document.activeElement).not.toBe(input);
+
+      shadowInput.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'x',
+          bubbles: true,
+          composed: true,
+        })
+      );
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
     } finally {
       input.remove();
+      shadowHost.remove();
       sub.unsubscribe();
       chartSync.setHoveredCardControls(null);
       fixture.destroy();

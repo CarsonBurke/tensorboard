@@ -107,11 +107,7 @@ limitations under the License.
         [style.height.px]="topSpacerHeightInPx"
       ></div>
       <ng-container *ngFor="let dataRow of visibleData; trackBy: trackByRuns">
-        <tb-data-table-content-row
-          [attr.data-id]="dataRow.id"
-          (mouseenter)="onRowMouseEnter(dataRow)"
-          (mouseleave)="onRowMouseLeave(dataRow)"
-        >
+        <tb-data-table-content-row [attr.data-id]="dataRow.id">
           <ng-container *ngFor="let header of extendHeaders(headers)">
             <tb-data-table-content-cell
               [header]="header"

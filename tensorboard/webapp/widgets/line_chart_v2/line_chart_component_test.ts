@@ -31,6 +31,7 @@ import {
   tick,
 } from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
+import {ChartSyncService} from './chart_sync_service';
 import {ChartImpl} from './lib/chart';
 import {
   Chart,
@@ -74,6 +75,7 @@ class FakeGridComponent {
       [fixedViewBox]="fixedViewBox"
       [useDarkMode]="useDarkMode"
       [userViewBox]="userViewBox"
+      [enableChartSync]="enableChartSync"
       (viewBoxChanged)="viewBoxChanged.emit($event)"
     ></line-chart>
   `,
@@ -114,6 +116,9 @@ class TestableComponent {
 
   @Input()
   userViewBox: Extent | null = null;
+
+  @Input()
+  enableChartSync: boolean = false;
 
   @Output()
   viewBoxChanged = new EventEmitter();
@@ -1110,6 +1115,145 @@ describe('line_chart_v2/line_chart test', () => {
         x: [-0.2, 2.2],
         y: [-1.2, 1.2],
       });
+    });
+  });
+
+  describe('chart sync', () => {
+    beforeEach(() => {
+      window.localStorage.removeItem('tb_sync_zoom_enabled');
+    });
+
+    afterEach(() => {
+      window.localStorage.removeItem('tb_sync_zoom_enabled');
+    });
+
+    it('syncs peer X extent with auto-fitted Y on linear and log scales and handles empty windows', () => {
+      const chartSync = TestBed.inject(ChartSyncService);
+      chartSync.setSyncZoomEnabled(true);
+      const fixture = createComponent({
+        seriesData: [
+          buildSeries({
+            id: 'run1',
+            points: [
+              {x: 0, y: 1000},
+              {x: 3, y: 10},
+              {x: 5, y: 20},
+              {x: 10, y: 5000},
+            ],
+          }),
+        ],
+        seriesMetadataMap: {
+          run1: buildMetadata({id: 'run1', visible: true}),
+        },
+        yScaleType: ScaleType.LINEAR,
+      });
+      fixture.componentInstance.enableChartSync = true;
+      const emitted: Array<Extent | null> = [];
+      fixture.componentInstance.viewBoxChanged.subscribe((e) =>
+        emitted.push(e)
+      );
+      fixture.detectChanges();
+
+      const peer = Symbol('peer');
+      chartSync.broadcastXExtent([2, 6], peer);
+      expect(emitted.length).toBe(1);
+      expect(emitted[0]!.x).toEqual([2, 6]);
+      expect(emitted[0]!.y[0]).toBeLessThanOrEqual(10);
+      expect(emitted[0]!.y[1]).toBeGreaterThanOrEqual(20);
+      expect(emitted[0]!.y[1]).toBeLessThan(100);
+
+      // Empty X window falls back to current viewBox.y.
+      chartSync.broadcastXExtent([6, 8], peer);
+      expect(emitted.length).toBe(2);
+      expect(emitted[1]!.x).toEqual([6, 8]);
+      expect(emitted[1]!.y).toEqual(fixture.componentInstance.chart.viewBox.y);
+
+      // Invalid/degenerate X extents are ignored.
+      chartSync.broadcastXExtent([5, 5], peer);
+      chartSync.broadcastXExtent([NaN, 10], peer);
+      expect(emitted.length).toBe(2);
+
+      // Same-frame reset before userViewBox input round-trips still emits null.
+      chartSync.broadcastXExtent(null, peer);
+      expect(emitted.length).toBe(3);
+      expect(emitted[2]).toBeNull();
+
+      // Log Y scale ignores non-positive values when auto-fitting Y.
+      fixture.componentInstance.yScaleType = ScaleType.LOG10;
+      fixture.componentInstance.seriesData = [
+        buildSeries({
+          id: 'run1',
+          points: [
+            {x: 2, y: -5},
+            {x: 3, y: 1},
+            {x: 5, y: 100},
+          ],
+        }),
+      ];
+      fixture.detectChanges();
+      chartSync.broadcastXExtent([1, 6], peer);
+      expect(emitted.length).toBe(4);
+      expect(emitted[3]!.y[0]).toBeGreaterThan(0);
+      expect(emitted[3]!.y[1]).toBeGreaterThanOrEqual(100);
+    });
+
+    it('broadcasts X zoom only when X changes and ignores own broadcasts', () => {
+      const chartSync = TestBed.inject(ChartSyncService);
+      chartSync.setSyncZoomEnabled(true);
+      const fixture = createComponent({
+        seriesData: [buildSeries({id: 'run1'})],
+        seriesMetadataMap: {run1: buildMetadata({id: 'run1', visible: true})},
+        yScaleType: ScaleType.LINEAR,
+      });
+      fixture.componentInstance.enableChartSync = true;
+      fixture.detectChanges();
+
+      const syncedEvents: Array<[number, number] | null> = [];
+      const sub = chartSync.syncedXExtent$.subscribe((e) =>
+        syncedEvents.push(e.x)
+      );
+
+      // Y-only axis change must not broadcast X extent.
+      fixture.componentInstance.chart.onViewBoxChangedFromAxis([1, 2], 'y');
+      expect(syncedEvents.length).toBe(0);
+
+      // X axis change broadcasts X extent.
+      fixture.componentInstance.chart.onViewBoxChangedFromAxis([2, 8], 'x');
+      expect(syncedEvents).toEqual([[2, 8]]);
+
+      // Reset broadcasts null.
+      fixture.componentInstance.chart.viewBoxReset();
+      expect(syncedEvents).toEqual([[2, 8], null]);
+      sub.unsubscribe();
+    });
+
+    it('gates highlightedRunId forwarding on enableChartSync', () => {
+      const chartSync = TestBed.inject(ChartSyncService);
+      const fixture = createComponent({
+        seriesData: [buildSeries({id: 'run1'})],
+        seriesMetadataMap: {run1: buildMetadata({id: 'run1', visible: true})},
+        yScaleType: ScaleType.LINEAR,
+      });
+      fixture.detectChanges();
+      const chart = fixture.componentInstance.chart.getLineChartForTest()!;
+      const highlightSpy = jasmine.createSpy('setHighlightedSeriesPredicate');
+      chart.setHighlightedSeriesPredicate = highlightSpy;
+
+      chartSync.setHighlightedRunId('run1');
+      // enableChartSync is false -> null predicate.
+      expect(highlightSpy).toHaveBeenCalledWith(null);
+
+      highlightSpy.calls.reset();
+      fixture.componentInstance.enableChartSync = true;
+      fixture.detectChanges();
+      expect(highlightSpy).toHaveBeenCalledTimes(1);
+      const predicate = highlightSpy.calls.mostRecent().args[0] as (
+        id: string
+      ) => boolean;
+      expect(predicate('run1')).toBeTrue();
+      expect(predicate('run2')).toBeFalse();
+
+      chartSync.setHighlightedRunId(null);
     });
   });
 });

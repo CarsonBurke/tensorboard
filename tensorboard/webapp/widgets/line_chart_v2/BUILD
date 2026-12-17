@@ -44,7 +44,7 @@ tf_ng_module(
     ],
 )
 
-tf_ts_library(
+tf_ng_module(
     name = "chart_sync_service",
     srcs = [
         "chart_sync_service.ts",

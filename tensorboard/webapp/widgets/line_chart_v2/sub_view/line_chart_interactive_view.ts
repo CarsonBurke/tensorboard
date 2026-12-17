@@ -91,8 +91,10 @@ const SCROLL_ZOOM_SPEED_FACTOR = 0.01;
 const HORIZONTAL_ZOOM_MIN_WIDTH_PX = 12;
 // Vertical drag slack (px) below which a horizontal drag auto-fits Y.
 const HORIZONTAL_ZOOM_MAX_HEIGHT_PX = 18;
-// Aspect ratio threshold above which a wide drag also auto-fits Y.
-const HORIZONTAL_ZOOM_ASPECT_RATIO = 3;
+// Upper height cap (px) for the aspect-ratio horizontal zoom heuristic so
+// deliberate 2D box drags on wide charts are never hijacked.
+const HORIZONTAL_ZOOM_ASPECT_MAX_HEIGHT_PX = 36;
+const HORIZONTAL_ZOOM_ASPECT_RATIO = 5;
 
 /**
  * Inputs the cursored data is derived from. Typed against the component so a
@@ -535,7 +537,8 @@ export class LineChartInteractiveViewComponent
               this.isHorizontalDragZoom =
                 rawWidth >= HORIZONTAL_ZOOM_MIN_WIDTH_PX &&
                 (rawHeight < HORIZONTAL_ZOOM_MAX_HEIGHT_PX ||
-                  rawWidth > rawHeight * HORIZONTAL_ZOOM_ASPECT_RATIO);
+                  (rawHeight < HORIZONTAL_ZOOM_ASPECT_MAX_HEIGHT_PX &&
+                    rawWidth > rawHeight * HORIZONTAL_ZOOM_ASPECT_RATIO));
               this.zoomBoxInUiCoordinate = this.isHorizontalDragZoom
                 ? {
                     x: minX,

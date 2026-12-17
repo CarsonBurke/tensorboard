@@ -617,6 +617,62 @@ describe('runs_table', () => {
           runsActions.runPageSelectionToggled({runIds: ['id1']})
         );
       });
+
+      it('disables catalog paging and uses runPageSelectionToggled for Select All while showSelectedOnly is active', () => {
+        store.overrideSelector(getRunCatalog, {
+          runIds: ['id1', 'id2'],
+          totals: {exp1: 5000},
+          offset: 0,
+        });
+        store.overrideSelector(
+          getCurrentRouteRunSelection,
+          new Map([
+            ['id1', true],
+            ['id2', false],
+          ])
+        );
+        store.overrideSelector(getFilteredRenderableRuns, [
+          {
+            run: buildRun({id: 'id1', name: 'Run 1'}),
+            experimentAlias: {aliasNumber: 0, aliasText: 'hp'},
+            experimentName: 'HP',
+            selected: true,
+            runColor: 'fff',
+            hparams: new Map<string, any>(),
+            metrics: new Map<string, any>(),
+          },
+          {
+            run: buildRun({id: 'id2', name: 'Run 2'}),
+            experimentAlias: {aliasNumber: 0, aliasText: 'hp'},
+            experimentName: 'HP',
+            selected: false,
+            runColor: 'fff',
+            hparams: new Map<string, any>(),
+            metrics: new Map<string, any>(),
+          },
+        ]);
+
+        const fixture = createComponent(['exp1']);
+        const runsDataTable = fixture.debugElement.query(
+          By.directive(RunsDataTable)
+        );
+        expect(runsDataTable.componentInstance.catalog).not.toBeNull();
+
+        fixture.debugElement
+          .query(By.css('.selected-only-toggle'))
+          .nativeElement.click();
+        fixture.detectChanges();
+
+        expect(runsDataTable.componentInstance.catalog).toBeNull();
+        expect(
+          runsDataTable.componentInstance.data.map((d: any) => d.id)
+        ).toEqual(['id1']);
+
+        runsDataTable.componentInstance.handleSelectAll();
+        expect(dispatchSpy).toHaveBeenCalledWith(
+          runsActions.runPageSelectionToggled({runIds: ['id1']})
+        );
+      });
     });
   });
 });
