@@ -15,10 +15,12 @@
 """The TensorBoard metrics plugin."""
 
 import collections
+import concurrent.futures
 import hashlib
 import json
 import math
 import re
+import threading
 
 from werkzeug import exceptions
 from werkzeug import wrappers
@@ -319,6 +321,12 @@ class MetricsPlugin(base_plugin.TBPlugin):
             data_kind="image time series",
             latest_known_version=0,
         )
+        self._catalog_cache = collections.OrderedDict()
+        self._catalog_cache_bytes = 0
+        self._catalog_cache_lock = threading.Lock()
+        self._read_executor = concurrent.futures.ThreadPoolExecutor(
+            max_workers=8, thread_name_prefix="tb-metrics-read"
+        )
 
     def frontend_metadata(self):
         return base_plugin.FrontendMetadata(
@@ -405,9 +413,57 @@ class MetricsPlugin(base_plugin.TBPlugin):
                 page_number(group["limit"])
         except (ValueError, UnicodeError, re.error) as error:
             raise exceptions.BadRequest(str(error)) from error
-        result = self._data_provider.list_metrics_catalog(
-            plugin_util.context(request.environ), request=body
+        ctx = plugin_util.context(request.environ)
+        experiment = plugin_util.experiment_id(request.environ)
+        revision = self._data_provider.metadata_revision(
+            ctx, experiment_id=experiment
         )
+        revision = revision if isinstance(revision, str) and revision else None
+        token = None
+        if revision:
+            canonical_key = json.dumps(
+                [
+                    experiment,
+                    revision,
+                    sorted(set(body["runIds"])),
+                    body["query"],
+                    sorted(set(body["plugins"])),
+                    body["groupOffset"],
+                    body["groupLimit"],
+                    body["groups"],
+                    body["filteredOffset"],
+                    body["filteredLimit"],
+                    sorted(set(body["pinnedTags"])),
+                    sorted(set(body["pinnedRunIds"])),
+                ],
+                separators=(",", ":"),
+                sort_keys=True,
+            ).encode()
+            token = hashlib.sha256(canonical_key).hexdigest()
+        headers = [("Vary", "Accept-Encoding, X-TensorBoard-Metadata-Revision")]
+        if token:
+            headers.append(("ETag", 'W/"%s"' % token))
+            if request.if_none_match.contains_weak(token):
+                response = http_util.Respond(
+                    request, b"", "application/json", code=304, headers=headers
+                )
+                response.headers["Cache-Control"] = (
+                    "private, no-cache, must-revalidate"
+                )
+                return response
+            with self._catalog_cache_lock:
+                cached = self._catalog_cache.get(token)
+                if cached is not None:
+                    self._catalog_cache.move_to_end(token)
+            if cached is not None:
+                response = http_util.Respond(
+                    request, cached, "application/json", headers=headers
+                )
+                response.headers["Cache-Control"] = (
+                    "private, no-cache, must-revalidate"
+                )
+                return response
+        result = self._data_provider.list_metrics_catalog(ctx, request=body)
         for plugin_metadata in result["metadata"].values():
             plugin_metadata["tagDescriptions"] = {
                 tag: plugin_util.markdown_to_safe_html(description)
@@ -415,7 +471,41 @@ class MetricsPlugin(base_plugin.TBPlugin):
                     "tagDescriptions"
                 ].items()
             }
-        response = http_util.Respond(request, result, "application/json")
+        try:
+            payload = json.dumps(
+                result, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except (ValueError, TypeError):
+            payload = json.dumps(
+                json_util.Cleanse(result), separators=(",", ":")
+            ).encode("utf-8")
+        if (
+            token
+            and self._data_provider.metadata_revision(
+                ctx, experiment_id=experiment
+            )
+            != revision
+        ):
+            token = None
+            headers = [
+                ("Vary", "Accept-Encoding, X-TensorBoard-Metadata-Revision")
+            ]
+        elif token and len(payload) <= 4 * 1024 * 1024:
+            with self._catalog_cache_lock:
+                old = self._catalog_cache.pop(token, None)
+                if old is not None:
+                    self._catalog_cache_bytes -= len(old)
+                self._catalog_cache[token] = payload
+                self._catalog_cache_bytes += len(payload)
+                while (
+                    len(self._catalog_cache) > 16
+                    or self._catalog_cache_bytes > 8 * 1024 * 1024
+                ):
+                    _, evicted = self._catalog_cache.popitem(last=False)
+                    self._catalog_cache_bytes -= len(evicted)
+        response = http_util.Respond(
+            request, payload, "application/json", headers=headers
+        )
         response.headers["Cache-Control"] = "private, no-cache, must-revalidate"
         return response
 
@@ -787,19 +877,17 @@ class MetricsPlugin(base_plugin.TBPlugin):
                 )
             ].append(index)
 
-        for (plugin, runs), indices in groups.items():
+        def _read_group(plugin, runs, indices):
             tags = {series_requests[index].get("tag") for index in indices}
             if plugin == scalar_metadata.PLUGIN_NAME:
                 mapping, columnar = self._read_scalar_mapping(
                     ctx, experiment, tags, runs
                 )
-                for index in indices:
-                    tag = series_requests[index].get("tag")
-                    # Scalars are cleansed column-wise while being built.
-                    run_to_series = self._run_to_scalar_series(
-                        mapping, columnar, tag
-                    )
-                    responses[index]["runToSeries"] = run_to_series
+                return (
+                    plugin,
+                    indices,
+                    (mapping, columnar),
+                )
             elif plugin == histogram_metadata.PLUGIN_NAME:
                 mapping = self._data_provider.read_tensors(
                     ctx,
@@ -808,12 +896,7 @@ class MetricsPlugin(base_plugin.TBPlugin):
                     downsample=self._plugin_downsampling["histograms"],
                     run_tag_filter=provider.RunTagFilter(runs=runs, tags=tags),
                 )
-                for index in indices:
-                    tag = series_requests[index].get("tag")
-                    run_to_series = json_util.Cleanse(
-                        self._run_to_histogram_series(mapping, tag)
-                    )
-                    responses[index]["runToSeries"] = run_to_series
+                return (plugin, indices, mapping)
             else:
                 # `_get_invalid_request_error` admits no other plugin.
                 mapping = self._data_provider.read_blob_sequences(
@@ -823,6 +906,40 @@ class MetricsPlugin(base_plugin.TBPlugin):
                     downsample=self._plugin_downsampling["images"],
                     run_tag_filter=provider.RunTagFilter(runs=runs, tags=tags),
                 )
+                return (plugin, indices, mapping)
+
+        group_items = list(groups.items())
+        if len(group_items) > 1:
+            futures = [
+                self._read_executor.submit(_read_group, plugin, runs, indices)
+                for (plugin, runs), indices in group_items
+            ]
+            group_results = [future.result() for future in futures]
+        else:
+            group_results = [
+                _read_group(plugin, runs, indices)
+                for (plugin, runs), indices in group_items
+            ]
+
+        for plugin, indices, result_data in group_results:
+            if plugin == scalar_metadata.PLUGIN_NAME:
+                mapping, columnar = result_data
+                for index in indices:
+                    tag = series_requests[index].get("tag")
+                    # Scalars are cleansed column-wise while being built.
+                    run_to_series = self._run_to_scalar_series(
+                        mapping, columnar, tag
+                    )
+                    responses[index]["runToSeries"] = run_to_series
+            elif plugin == histogram_metadata.PLUGIN_NAME:
+                mapping = result_data
+                for index in indices:
+                    tag = series_requests[index].get("tag")
+                    responses[index]["runToSeries"] = (
+                        self._run_to_histogram_series(mapping, tag)
+                    )
+            else:
+                mapping = result_data
                 for index in indices:
                     series_request = series_requests[index]
                     run_to_series = json_util.Cleanse(
@@ -955,7 +1072,18 @@ class MetricsPlugin(base_plugin.TBPlugin):
             A list of `HistogramBin`s (see http_api.md).
         """
         numpy_list = datum.numpy.tolist()
-        bins = [{"min": x[0], "max": x[1], "count": x[2]} for x in numpy_list]
+        bins = []
+        isfinite = math.isfinite
+        cleanse = json_util.Cleanse
+        for x in numpy_list:
+            b0, b1, b2 = x[0], x[1], x[2]
+            bins.append(
+                {
+                    "min": b0 if isfinite(b0) else cleanse(b0),
+                    "max": b1 if isfinite(b1) else cleanse(b1),
+                    "count": b2 if isfinite(b2) else cleanse(b2),
+                }
+            )
         return bins
 
     def _run_to_histogram_series(self, mapping, tag):
@@ -970,18 +1098,24 @@ class MetricsPlugin(base_plugin.TBPlugin):
             A map from string run names to `HistogramStepDatum` (see http_api.md).
         """
         run_to_series = {}
+        isfinite = math.isfinite
+        cleanse = json_util.Cleanse
         for result_run, tag_data in mapping.items():
             if tag not in tag_data:
                 continue
             values = [
                 {
-                    "wallTime": datum.wall_time,
+                    "wallTime": (
+                        datum.wall_time
+                        if isfinite(datum.wall_time)
+                        else cleanse(datum.wall_time)
+                    ),
                     "step": datum.step,
                     "bins": self._format_histogram_datum_bins(datum),
                 }
                 for datum in tag_data[tag]
             ]
-            run_to_series[result_run] = values
+            run_to_series[cleanse(result_run)] = values
 
         return run_to_series
 

@@ -76,6 +76,7 @@ class LocalDataIngester(ingester.DataIngester):
         )
         self._reload_interval = flags.reload_interval
         self._reload_task = flags.reload_task
+        self._reload_lock = threading.Lock()
         if flags.logdir:
             self._path_to_run = {os.path.expanduser(flags.logdir): None}
         else:
@@ -101,11 +102,12 @@ class LocalDataIngester(ingester.DataIngester):
         ``start`` has already launched the background reloader.
         """
         del timeout
-        logger.info("TensorBoard on-demand reload beginning")
-        for path, name in self._path_to_run.items():
-            self._multiplexer.AddRunsFromDirectory(path, name)
-        self._multiplexer.Reload()
-        logger.info("TensorBoard on-demand reload finished")
+        with self._reload_lock:
+            logger.info("TensorBoard on-demand reload beginning")
+            for path, name in self._path_to_run.items():
+                self._multiplexer.AddRunsFromDirectory(path, name)
+            self._multiplexer.Reload()
+            logger.info("TensorBoard on-demand reload finished")
         return True
 
     def start(self):
@@ -114,13 +116,14 @@ class LocalDataIngester(ingester.DataIngester):
         def _reload():
             while True:
                 start = time.time()
-                logger.info("TensorBoard reload process beginning")
-                for path, name in self._path_to_run.items():
-                    self._multiplexer.AddRunsFromDirectory(path, name)
-                logger.info(
-                    "TensorBoard reload process: Reload the whole Multiplexer"
-                )
-                self._multiplexer.Reload()
+                with self._reload_lock:
+                    logger.info("TensorBoard reload process beginning")
+                    for path, name in self._path_to_run.items():
+                        self._multiplexer.AddRunsFromDirectory(path, name)
+                    logger.info(
+                        "TensorBoard reload process: Reload the whole Multiplexer"
+                    )
+                    self._multiplexer.Reload()
                 duration = time.time() - start
                 logger.info(
                     "TensorBoard done reloading. Load took %0.3f secs", duration

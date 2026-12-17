@@ -24,7 +24,6 @@ keyword argument overrides this.
 """
 
 
-import collections
 import math
 
 
@@ -47,7 +46,7 @@ def Cleanse(obj, encoding="utf-8"):
     Returns:
       Unicode JSON data structure.
     """
-    if isinstance(obj, int):
+    if isinstance(obj, (str, int)):
         return obj
     elif isinstance(obj, float):
         if obj == _INFINITY:
@@ -65,8 +64,8 @@ def Cleanse(obj, encoding="utf-8"):
     elif isinstance(obj, set):
         return [Cleanse(i, encoding) for i in sorted(obj)]
     elif isinstance(obj, dict):
-        return collections.OrderedDict(
-            (Cleanse(k, encoding), Cleanse(v, encoding)) for k, v in obj.items()
-        )
+        return {
+            Cleanse(k, encoding): Cleanse(v, encoding) for k, v in obj.items()
+        }
     else:
         return obj

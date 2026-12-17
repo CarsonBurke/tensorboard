@@ -20,16 +20,23 @@ use std::convert::TryInto;
 #[cfg(test)]
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::sync::RwLock;
 use std::time::Instant;
 use tonic::Status;
 
-use crate::commit::{BlobSequenceValue, Commit, ScalarValue, TimeSeries};
+use crate::commit::BlobSequenceValue;
+#[cfg(test)]
+use crate::commit::{Commit, ScalarValue, TimeSeries};
 use crate::data_compat::{EventValue, GraphDefValue, SummaryValue, TaggedRunMetadataValue};
 use crate::logdir::{EventFileBuf, FileFingerprint, Logdir};
 use crate::proto::tensorboard::{self as pb, data};
-use crate::reservoir::{Basin, Capacity, ReservoirControl};
-use crate::types::{PluginSamplingHint, Run, Step, Tag, WallTime};
+#[cfg(test)]
+use crate::reservoir::Basin;
+use crate::reservoir::{Capacity, ReservoirControl};
+use crate::types::{PluginSamplingHint, Step, WallTime};
+#[cfg(test)]
+use crate::types::{Run, Tag};
 
 type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
@@ -55,6 +62,8 @@ fn sample_tables_ddl(if_not_exists: &str, samples: &str, blobs: &str) -> String 
     )
 }
 
+const MAX_POOLED_READERS: usize = 8;
+
 #[derive(Debug)]
 pub struct DiskStore {
     path: PathBuf,
@@ -66,6 +75,79 @@ pub struct DiskStore {
     /// Paired with the file it opened, in case another process's repair
     /// replaced the index.
     loader: std::sync::Mutex<Option<(Connection, Option<FileId>)>>,
+    /// Reusable read-only connections for RPC queries so requests keep warm
+    /// page caches and prepared statements instead of re-opening SQLite on
+    /// every RPC.
+    readers: std::sync::Mutex<Vec<(Connection, Option<FileId>)>>,
+    /// Incremented on repair/migration/corruption so in-flight readers opened
+    /// against stale or damaged state are never returned to the pool.
+    reader_epoch: std::sync::atomic::AtomicU64,
+}
+
+struct PooledReader<'a> {
+    store: &'a DiskStore,
+    conn: Option<(Connection, Option<FileId>)>,
+    epoch: u64,
+    has_temp_state: bool,
+}
+
+impl PooledReader<'_> {
+    fn conn(&self) -> &Connection {
+        &self.conn.as_ref().expect("reader connection active").0
+    }
+
+    fn mark_temp_state(&mut self) {
+        self.has_temp_state = true;
+    }
+}
+
+impl std::ops::Deref for PooledReader<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.conn()
+    }
+}
+
+impl Drop for PooledReader<'_> {
+    fn drop(&mut self) {
+        let Some((c, id)) = self.conn.take() else {
+            return;
+        };
+        if self.store.reader_epoch.load(std::sync::atomic::Ordering::Acquire) != self.epoch {
+            return;
+        }
+        if !c.is_autocommit() && c.execute_batch("ROLLBACK").is_err() {
+            return;
+        }
+        if self.has_temp_state {
+            let cleaned = c.execute_batch(
+                "DROP TABLE IF EXISTS temp.requested_runs;
+                 DROP TABLE IF EXISTS temp.pinned_runs;
+                 DROP TABLE IF EXISTS temp.pinned_tags;
+                 DROP TABLE IF EXISTS temp.requested_names;
+                 DROP TABLE IF EXISTS temp.requested_tags;
+                 DROP TABLE IF EXISTS temp.selected_tags;
+                 DROP TABLE IF EXISTS temp.selected_series;
+                 DROP TABLE IF EXISTS temp.catalog_plugins;
+                 DROP TABLE IF EXISTS temp.catalog_selected_metadata;
+                 DROP TABLE IF EXISTS temp.catalog_totals;
+                 DROP TABLE IF EXISTS temp.catalog_filtered_spans;",
+            );
+            let rm_query = c.remove_function("matches_query", 1);
+            let rm_rank = c.remove_function("session_rank", 1);
+            if cleaned.is_err() || rm_query.is_err() || rm_rank.is_err() {
+                return;
+            }
+        }
+        if let Ok(mut pool) = self.store.readers.lock() {
+            if self.store.reader_epoch.load(std::sync::atomic::Ordering::Acquire) == self.epoch
+                && pool.len() < MAX_POOLED_READERS
+            {
+                pool.push((c, id));
+            }
+        }
+    }
 }
 
 /// Identifies the file behind a path, where the platform can say.
@@ -95,6 +177,7 @@ pub fn take_corruption_report() -> bool {
 }
 
 /// Maps a poisoned request-local lock; never an index problem.
+#[cfg(test)]
 fn lock_status<T>(e: std::sync::PoisonError<T>) -> Status {
     log::error!("Data index: {}", e);
     Status::internal("failed to access data index")
@@ -177,6 +260,8 @@ impl DiskStore {
             identity: identity.to_owned(),
             epoch: rand::random(),
             loader: Default::default(),
+            readers: Default::default(),
+            reader_epoch: std::sync::atomic::AtomicU64::new(0),
         };
         match store.initialize() {
             Err(e) if is_corruption(&*e) => store.repair()?,
@@ -469,9 +554,7 @@ impl DiskStore {
         migrated
     }
 
-    fn connect(&self) -> rusqlite::Result<Connection> {
-        // Every connection, including loader writers, must know index collations.
-        let c = Connection::open(&self.path)?;
+    fn configure_common(c: &Connection) -> rusqlite::Result<()> {
         c.create_collation("TAG_NAME", compare_legacy_tag_names)?;
         c.create_collation("TAG_NAME_V2", compare_tag_names)?;
         c.create_scalar_function(
@@ -487,6 +570,13 @@ impl DiskStore {
                     .map_or(false, |md| supported_metrics_metadata(&md)))
             },
         )?;
+        Ok(())
+    }
+
+    fn connect(&self) -> rusqlite::Result<Connection> {
+        // Every connection, including loader writers, must know index collations.
+        let c = Connection::open(&self.path)?;
+        Self::configure_common(&c)?;
         // Wait for short transactions, never fail a selected request because a
         // different process is committing a source record.
         c.busy_handler(Some(|_| {
@@ -499,10 +589,73 @@ impl DiskStore {
         Ok(c)
     }
 
+    fn invalidate_readers(&self) {
+        self.reader_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if let Ok(mut readers) = self.readers.lock() {
+            readers.clear();
+        }
+    }
+
+    fn open_reader_connection(&self) -> rusqlite::Result<Connection> {
+        let open_ro = || {
+            let c = Connection::open_with_flags(
+                &self.path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?;
+            Self::configure_common(&c)?;
+            c.busy_timeout(std::time::Duration::from_secs(30))?;
+            c.execute_batch(
+                "PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16384; PRAGMA mmap_size=268435456;",
+            )?;
+            Ok(c)
+        };
+        match open_ro() {
+            Ok(c) => Ok(c),
+            Err(rusqlite::Error::SqliteFailure(f, _))
+                if f.code == rusqlite::ErrorCode::ReadOnly =>
+            {
+                // Recover a WAL left behind by a crashed peer process, then reopen read-only.
+                let recovery = self.connect()?;
+                let _ = recovery.query_row("SELECT revision FROM info", [], |r| r.get::<_, i64>(0));
+                drop(recovery);
+                open_ro()
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn connect_reader(&self) -> rusqlite::Result<PooledReader<'_>> {
+        let epoch = self.reader_epoch.load(std::sync::atomic::Ordering::Acquire);
+        let current = file_id(&self.path);
+        if let Ok(mut pool) = self.readers.lock() {
+            while let Some((c, id)) = pool.pop() {
+                if id == current {
+                    return Ok(PooledReader {
+                        store: self,
+                        conn: Some((c, id)),
+                        epoch,
+                        has_temp_state: false,
+                    });
+                }
+            }
+        }
+        let c = self.open_reader_connection()?;
+        Ok(PooledReader {
+            store: self,
+            conn: Some((c, current)),
+            epoch,
+            has_temp_state: false,
+        })
+    }
+
     pub fn revision(&self) -> std::result::Result<String, Status> {
-        let c = self.connect().map_err(status)?;
+        let c = self.connect_reader().map_err(status)?;
         let n: i64 = c
-            .query_row("SELECT revision FROM info", [], |r| r.get(0))
+            .prepare_cached("SELECT revision FROM info")
+            .map_err(status)?
+            .query_row([], |r| r.get(0))
             .map_err(status)?;
         Ok(format!("{:032x}:{}", self.epoch, n))
     }
@@ -519,6 +672,7 @@ impl DiskStore {
             .loader
             .lock()
             .map_err(|_| "loader connection lock poisoned")? = None;
+        self.invalidate_readers();
         let reindexed = self.connect().and_then(|c| {
             c.execute_batch("REINDEX")?;
             // quick_check does not compare index order or contents.
@@ -596,12 +750,14 @@ impl DiskStore {
         self.reload_on(&mut c, logdir, hints, checksum)?;
         if migrated {
             // A static logdir may not write again to trigger the WAL size
-            // limit. Close this connection so SQLite can remove the WAL.
+            // limit. Close loader and idle reader connections so SQLite can
+            // remove the WAL.
+            self.invalidate_readers();
             return Ok(());
         }
-        // Keep the connection only after a clean cycle, with a cache trimmed
-        // to what an idle cycle touches (`runs`, `files`, interior pages).
-        c.execute_batch("PRAGMA cache_size=-4096;")?;
+        // Keep the connection only after a clean cycle, with enough cache to
+        // hold `runs`, `files`, and interior pages across 50k+ event files.
+        c.execute_batch("PRAGMA cache_size=-16384;")?;
         *loader = Some((c, id));
         Ok(())
     }
@@ -642,18 +798,26 @@ impl DiskStore {
             for run in &changes.reset_runs {
                 tx.prepare_cached("DELETE FROM series WHERE run=?1")?
                     .execute(params![run])?;
-                tx.prepare_cached("UPDATE runs SET start=NULL WHERE name=?1")?
+                let reset_start = tx
+                    .prepare_cached("UPDATE runs SET start=NULL WHERE name=?1 AND start IS NOT NULL")?
                     .execute(params![run])?;
-                tx.prepare_cached("UPDATE files SET offset=0,dead=0 WHERE run=?1")?
-                    .execute(params![run])?;
+                if reset_start > 0 {
+                    tx.prepare_cached("UPDATE info SET revision=revision+1")?
+                        .execute([])?;
+                }
+                tx.prepare_cached(
+                    "UPDATE files SET offset=0,dead=0,identity=NULL,modified=NULL,length=NULL WHERE run=?1",
+                )?
+                .execute(params![run])?;
             }
             for &i in &changes.new_files {
                 let d = &discovered[i];
-                let (identity, modified, length) = fingerprint_columns(&d.fingerprint);
+                // Leave fingerprints NULL until the file has been read at least
+                // once so 0-byte files are read once and then recognized as current.
                 tx.prepare_cached(
-                    "INSERT INTO files(path,run,identity,modified,length,present) VALUES(?1,?2,?3,?4,?5,1)",
+                    "INSERT INTO files(path,run,identity,modified,length,present) VALUES(?1,?2,NULL,NULL,NULL,1)",
                 )?
-                .execute(params![d.path, d.run, identity, modified, length])?;
+                .execute(params![d.path, d.run])?;
             }
             for &i in &changes.reappeared {
                 tx.prepare_cached("UPDATE files SET present=1 WHERE path=?1")?
@@ -714,6 +878,10 @@ impl DiskStore {
             let file = EventFileBuf(decode_path(&path)?);
             let source = match logdir.open_at(&file, offset as u64) {
                 Ok(x) => x,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    log::warn!("Skipping vanished event file {:?}: {}", file, e);
+                    continue;
+                }
                 Err(e) => {
                     log::warn!("Cannot open indexed event file {:?}: {}", file, e);
                     return Err(e.into());
@@ -727,10 +895,19 @@ impl DiskStore {
             // atomic; readers keep seeing the previous WAL snapshot meanwhile.
             let mut tx = c.unchecked_transaction()?;
             let mut last_commit = Instant::now();
+            let mut events_since_clock = 0u32;
+            let mut vanished = false;
             loop {
                 let record = match reader.read_record() {
                     Ok(x) => x,
                     Err(crate::tf_record::ReadRecordError::Truncated) => break,
+                    Err(crate::tf_record::ReadRecordError::Io(e))
+                        if e.kind() == std::io::ErrorKind::NotFound =>
+                    {
+                        log::warn!("Event file vanished mid-read {:?}: {}", file, e);
+                        vanished = true;
+                        break;
+                    }
                     Err(crate::tf_record::ReadRecordError::Io(e)) => {
                         checkpoint(&tx, &mut ingest, path, offset)?;
                         tx.commit()?;
@@ -768,22 +945,31 @@ impl DiskStore {
                 };
                 offset += record.data.len() as i64 + 16;
                 ingest.event(&tx, event, hints)?;
-                if last_commit.elapsed() >= crate::run::COMMIT_INTERVAL {
-                    checkpoint(&tx, &mut ingest, path, offset)?;
-                    tx.commit()?;
-                    tx = c.unchecked_transaction()?;
-                    last_commit = Instant::now();
+                events_since_clock += 1;
+                if events_since_clock >= 256 {
+                    events_since_clock = 0;
+                    if last_commit.elapsed() >= crate::run::COMMIT_INTERVAL {
+                        checkpoint(&tx, &mut ingest, path, offset)?;
+                        tx.commit()?;
+                        tx = c.unchecked_transaction()?;
+                        last_commit = Instant::now();
+                    }
                 }
             }
             checkpoint(&tx, &mut ingest, path, offset)?;
+            // Fold the fingerprint update into the same WAL commit so offset,
+            // samples, and fingerprint stay atomic with half the commits.
+            if !vanished
+                && (identity != old_identity.as_deref()
+                    || modified != old_modified.as_deref()
+                    || length != old_length)
+            {
+                tx.prepare_cached(
+                    "UPDATE files SET identity=?2,modified=?3,length=?4 WHERE path=?1",
+                )?
+                .execute(params![path, identity, modified, length])?;
+            }
             tx.commit()?;
-            // Remote logdirs without fingerprints re-read every cycle; skip the
-            // write when nothing about the file changed.
-            c.prepare_cached(
-                "UPDATE files SET identity=?2,modified=?3,length=?4 WHERE path=?1
-                    AND (identity IS NOT ?2 OR modified IS NOT ?3 OR length IS NOT ?4)",
-            )?
-            .execute(params![path, identity, modified, length])?;
         }
         Ok(())
     }
@@ -872,7 +1058,10 @@ fn is_current(
     length: Option<i64>,
 ) -> bool {
     let (new_identity, new_modified, new_length) = fingerprint_columns(fingerprint);
-    offset != 0
+    // Require `offset != 0` for non-empty files so unread rows written by older
+    // binaries (which stored fingerprints before reading) are never skipped,
+    // while still skipping unchanged 0-byte files once read.
+    (offset != 0 || new_length == Some(0))
         && new_identity.is_some()
         && new_identity == identity.as_deref()
         && new_modified == modified.as_deref()
@@ -1400,10 +1589,15 @@ impl<'a> Ingest<'a> {
             s.dirty = false;
         }
         if let (true, Some(Some(start))) = (self.start_dirty, self.start) {
-            c.prepare_cached(
-                "UPDATE runs SET start=?2 WHERE name=?1 AND (start IS NULL OR start>?2)",
-            )?
-            .execute(params![self.run, start])?;
+            let updated = c
+                .prepare_cached(
+                    "UPDATE runs SET start=?2 WHERE name=?1 AND (start IS NULL OR start>?2)",
+                )?
+                .execute(params![self.run, start])?;
+            if updated > 0 {
+                c.prepare_cached("UPDATE info SET revision=revision+1")?
+                    .execute([])?;
+            }
             self.start_dirty = false;
         }
         Ok(())
@@ -1503,14 +1697,28 @@ pub(crate) fn matches_query(regex: &regex::Regex, prefix: &str, name: &str) -> b
 fn register_query(c: &Connection, query: &str, prefix: &str) -> std::result::Result<(), Status> {
     let regex = regex::Regex::new(query)
         .map_err(|e| Status::invalid_argument(format!("invalid query regex: {}", e)))?;
-    let prefix = prefix.to_owned();
+    let prefix_matches = !prefix.is_empty() && regex.is_match(prefix);
+    let prefix_with_slash = if prefix.is_empty() || prefix_matches {
+        String::new()
+    } else {
+        format!("{}/", prefix)
+    };
     c.create_scalar_function(
         "matches_query",
         1,
         rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
         move |ctx| {
-            let name = ctx.get::<String>(0)?;
-            Ok(matches_query(&regex, &prefix, &name))
+            let name = ctx.get_raw(0).as_str()?;
+            if prefix_matches || regex.is_match(name) {
+                return Ok(true);
+            }
+            if prefix_with_slash.is_empty() {
+                return Ok(false);
+            }
+            let mut full = String::with_capacity(prefix_with_slash.len() + name.len());
+            full.push_str(&prefix_with_slash);
+            full.push_str(name);
+            Ok(regex.is_match(&full))
         },
     )
     .map_err(status)
@@ -1622,6 +1830,10 @@ impl Iterator for TagTokens<'_> {
             // cannot fail; `total_cmp` keeps the order total regardless.
             return Some(TagToken::Number(number.parse().unwrap_or(f64::NAN)));
         }
+        if first < 0x80 {
+            self.rest = &self.rest[1..];
+            return Some(TagToken::Unit(first as u16));
+        }
         let c = self.rest.chars().next()?;
         self.rest = &self.rest[c.len_utf8()..];
         let mut units = [0; 2];
@@ -1660,6 +1872,9 @@ fn number_end(s: &[u8]) -> usize {
 /// under a total token order, broken by byte order, which is total by
 /// construction. See `COLLATION_VERSION` for schema compatibility.
 pub(crate) fn compare_tag_names(a: &str, b: &str) -> Ordering {
+    if a == b {
+        return Ordering::Equal;
+    }
     let tokens = |rest| TagTokens {
         rest,
         low_surrogate: None,
@@ -1746,13 +1961,15 @@ fn catalog_runs_table(
         table
     ))?;
     let mut insert = c.prepare(&format!("INSERT OR IGNORE INTO {} VALUES(?1,?2,?3)", table))?;
+    let mut run_id = String::new();
     for run in runs {
         let run = run.borrow();
-        insert.execute(params![
-            run.experiment_id,
-            run.name,
-            format!("{}/{}", run.experiment_id, run.name)
-        ])?;
+        run_id.clear();
+        run_id.reserve(run.experiment_id.len() + 1 + run.name.len());
+        run_id.push_str(&run.experiment_id);
+        run_id.push('/');
+        run_id.push_str(&run.name);
+        insert.execute(params![run.experiment_id, run.name, run_id])?;
     }
     Ok(())
 }
@@ -1761,12 +1978,12 @@ fn catalog_runs_table(
 /// spans, never a recursive SQL sample expansion or an in-memory sample array.
 fn catalog_spans(group: bool, filtered: bool) -> String {
     format!(
-        "SELECT m.plugin,m.tag,CASE m.plugin WHEN 'scalars' THEN '' ELSE r.run_id END AS run_id,
+        "SELECT m.plugin,m.tag COLLATE BINARY AS tag,CASE m.plugin WHEN 'scalars' THEN '' ELSE r.run_id END AS run_id,
             max(m.cards) AS cards,p.rank
          FROM requested_runs r CROSS JOIN catalog_plugins p
          CROSS JOIN metrics_catalog m INDEXED BY metrics_catalog_scope
          WHERE m.run=r.name AND m.plugin=p.name AND m.cards>0 {} {}
-         GROUP BY m.plugin,m.tag,CASE m.plugin WHEN 'scalars' THEN '' ELSE r.run_id END",
+         GROUP BY m.plugin,m.tag COLLATE BINARY,CASE m.plugin WHEN 'scalars' THEN '' ELSE r.run_id END",
         if group { "AND m.category=?1" } else { "" },
         if filtered {
             "AND matches_query(m.tag)"
@@ -1779,6 +1996,7 @@ fn catalog_spans(group: bool, filtered: bool) -> String {
 fn catalog_window(
     c: &Connection,
     category: Option<&str>,
+    filtered_table: Option<&str>,
     offset: u64,
     limit: u64,
     response: &mut data::MetricsCatalogResponse,
@@ -1792,7 +2010,10 @@ fn catalog_window(
     if limit == 0 {
         return Ok(());
     }
-    let spans = catalog_spans(category.is_some(), category.is_none());
+    let spans = match filtered_table {
+        Some(table) => format!("SELECT plugin,tag,run_id,cards,rank FROM {}", table),
+        None => catalog_spans(category.is_some(), category.is_none()),
+    };
     let sql = format!(
         "WITH spans AS ({}), positions AS (
             SELECT plugin,tag,run_id,cards,
@@ -1838,7 +2059,9 @@ fn query_metrics_catalog(
     c: &Connection,
     req: data::MetricsCatalogRequest,
 ) -> std::result::Result<data::MetricsCatalogResponse, Status> {
-    register_query(c, &req.query, "")?;
+    if !req.query.is_empty() {
+        register_query(c, &req.query, "")?;
+    }
     let group_offset = page_number(req.group_offset)?;
     let group_limit = page_number(req.group_limit)?;
     c.execute_batch("BEGIN;
@@ -1848,9 +2071,12 @@ fn query_metrics_catalog(
         CREATE TEMP TABLE catalog_totals(category TEXT PRIMARY KEY,cards INTEGER NOT NULL) WITHOUT ROWID;"
     ).map_err(status)?;
     catalog_runs_table(c, "requested_runs", &req.runs).map_err(status)?;
-    catalog_runs_table(c, "pinned_runs", req.runs.iter().chain(&req.pinned_runs))
-        .map_err(status)?;
-    names_table(c, "pinned_tags", &req.pinned_tags).map_err(status)?;
+    let has_pins = !req.pinned_tags.is_empty();
+    if has_pins {
+        catalog_runs_table(c, "pinned_runs", req.runs.iter().chain(&req.pinned_runs))
+            .map_err(status)?;
+        names_table(c, "pinned_tags", &req.pinned_tags).map_err(status)?;
+    }
     for (rank, plugin) in ["scalars", "histograms", "images"].iter().enumerate() {
         if req.plugins.is_empty() || req.plugins.iter().any(|p| p == plugin) {
             c.execute(
@@ -1873,33 +2099,84 @@ fn query_metrics_catalog(
         let run_count: i64 = c
             .query_row("SELECT count(*) FROM requested_names", [], |r| r.get(0))
             .map_err(status)?;
-        // For multiple selected runs scalar union requires an index-only tag
-        // distinct. All other counts, and single-run scalars, use group totals:
-        // opening a category never reads another category's members.
-        let scalars = if run_count <= 1 {
-            "SELECT g.category,g.cards FROM requested_names r
-             CROSS JOIN metrics_catalog_groups g
-             WHERE g.run=r.name AND g.plugin='scalars'
-             AND EXISTS(SELECT 1 FROM catalog_plugins WHERE name='scalars')"
+        let include_scalars =
+            req.plugins.is_empty() || req.plugins.iter().any(|p| p == "scalars");
+        // Non-scalar plugins and single-run scalars use pre-aggregated group
+        // totals so opening a category never reads another category's members.
+        if !include_scalars || run_count <= 1 {
+            let scalars = if include_scalars {
+                "UNION ALL SELECT g.category,g.cards FROM requested_names r
+                 CROSS JOIN metrics_catalog_groups g
+                 WHERE g.run=r.name AND g.plugin='scalars'"
+            } else {
+                ""
+            };
+            c.execute_batch(&format!(
+                "INSERT INTO catalog_totals
+                 SELECT category,sum(cards) FROM (
+                    SELECT g.category,g.cards FROM requested_runs r CROSS JOIN catalog_plugins p
+                    CROSS JOIN metrics_catalog_groups g
+                    WHERE g.run=r.name AND g.plugin=p.name AND p.name!='scalars'
+                    {})
+                 GROUP BY category;",
+                scalars
+            ))
+            .map_err(status)?;
         } else {
-            "SELECT category,count(*) AS cards FROM (
-                SELECT m.category,m.tag FROM requested_names r
-                CROSS JOIN metrics_catalog m INDEXED BY metrics_catalog_scope
-                WHERE m.run=r.name AND m.plugin='scalars' AND m.cards>0
-                AND EXISTS(SELECT 1 FROM catalog_plugins WHERE name='scalars')
-                GROUP BY m.category,m.tag) GROUP BY category"
-        };
-        c.execute_batch(&format!(
-            "INSERT INTO catalog_totals
-             SELECT category,sum(cards) FROM (
-                SELECT g.category,g.cards FROM requested_runs r CROSS JOIN catalog_plugins p
-                CROSS JOIN metrics_catalog_groups g
-                WHERE g.run=r.name AND g.plugin=p.name AND p.name!='scalars'
-                UNION ALL {})
-             GROUP BY category;",
-            scalars
-        ))
-        .map_err(status)?;
+            // For multiple selected runs, scalar union must deduplicate tags
+            // across runs. Deduplicating in a Rust HashMap avoids sorting 1M+
+            // (category, tag) rows through the TAG_NAME_V2 collation in SQLite.
+            let mut totals: HashMap<String, i64> = HashMap::new();
+            {
+                let mut non_scalar = c
+                    .prepare(
+                        "SELECT g.category,sum(g.cards) FROM requested_runs r
+                         CROSS JOIN catalog_plugins p CROSS JOIN metrics_catalog_groups g
+                         WHERE g.run=r.name AND g.plugin=p.name AND p.name!='scalars'
+                         GROUP BY g.category",
+                    )
+                    .map_err(status)?;
+                let mut rows = non_scalar.query([]).map_err(status)?;
+                while let Some(row) = rows.next().map_err(status)? {
+                    let category: String = row.get(0).map_err(status)?;
+                    let cards: i64 = row.get(1).map_err(status)?;
+                    *totals.entry(category).or_insert(0) += cards;
+                }
+            }
+            {
+                let mut scalar_tags: HashMap<String, HashSet<String>> = HashMap::new();
+                let mut stmt = c
+                    .prepare(
+                        "SELECT m.category,m.tag FROM requested_names r
+                         CROSS JOIN metrics_catalog m INDEXED BY metrics_catalog_scope
+                         WHERE m.run=r.name AND m.plugin='scalars' AND m.cards>0",
+                    )
+                    .map_err(status)?;
+                let mut rows = stmt.query([]).map_err(status)?;
+                while let Some(row) = rows.next().map_err(status)? {
+                    let cat = row.get_ref(0).map_err(status)?.as_str().map_err(status)?;
+                    let tag = row.get_ref(1).map_err(status)?.as_str().map_err(status)?;
+                    if let Some(tags) = scalar_tags.get_mut(cat) {
+                        if !tags.contains(tag) {
+                            tags.insert(tag.to_owned());
+                        }
+                    } else {
+                        let mut tags = HashSet::new();
+                        tags.insert(tag.to_owned());
+                        scalar_tags.insert(cat.to_owned(), tags);
+                    }
+                }
+                for (cat, tags) in scalar_tags {
+                    *totals.entry(cat).or_insert(0) += tags.len() as i64;
+                }
+            }
+            let mut insert_total = c
+                .prepare("INSERT INTO catalog_totals VALUES(?1,?2)")
+                .map_err(status)?;
+            for (cat, cards) in totals {
+                insert_total.execute(params![cat, cards]).map_err(status)?;
+            }
+        }
         let (groups, cards): (i64, i64) = c
             .query_row(
                 "SELECT count(*),coalesce(sum(cards),0) FROM catalog_totals",
@@ -1925,18 +2202,23 @@ fn query_metrics_catalog(
             catalog_window(
                 c,
                 Some(&group.name),
+                None,
                 group.offset,
                 group.limit,
                 &mut response,
             )?;
         }
     } else {
+        // Materialize matching spans once so total_cards and the card window
+        // do not evaluate the regex scan and GROUP BY twice.
+        c.execute_batch(&format!(
+            "CREATE TEMP TABLE catalog_filtered_spans AS {};",
+            catalog_spans(false, true)
+        ))
+        .map_err(status)?;
         let count: i64 = c
             .query_row(
-                &format!(
-                    "SELECT coalesce(sum(cards),0) FROM ({})",
-                    catalog_spans(false, true)
-                ),
+                "SELECT coalesce(sum(cards),0) FROM catalog_filtered_spans",
                 [],
                 |r| r.get(0),
             )
@@ -1945,20 +2227,23 @@ fn query_metrics_catalog(
         catalog_window(
             c,
             None,
+            Some("catalog_filtered_spans"),
             req.filtered_offset,
             req.filtered_limit,
             &mut response,
         )?;
     }
-    // Pins are independent of visible plugins, regex, and both windows. Exact
-    // indexed run/tag lookups include explicitly pinned runs outside selection.
-    c.execute_batch(
-        "INSERT OR IGNORE INTO catalog_selected_metadata
-         SELECT m.id,r.run_id FROM pinned_runs r CROSS JOIN pinned_tags t
-         CROSS JOIN metrics_catalog m INDEXED BY metrics_catalog_tag
-         WHERE m.run=r.name AND m.tag=t.name;",
-    )
-    .map_err(status)?;
+    if has_pins {
+        // Pins are independent of visible plugins, regex, and both windows. Exact
+        // indexed run/tag lookups include explicitly pinned runs outside selection.
+        c.execute_batch(
+            "INSERT OR IGNORE INTO catalog_selected_metadata
+             SELECT m.id,r.run_id FROM pinned_runs r CROSS JOIN pinned_tags t
+             CROSS JOIN metrics_catalog m INDEXED BY metrics_catalog_tag
+             WHERE m.run=r.name AND m.tag=t.name;",
+        )
+        .map_err(status)?;
+    }
     let mut stmt = c
         .prepare(
             "SELECT m.plugin,m.tag,x.run_id,s.metadata,m.cards
@@ -1969,10 +2254,21 @@ fn query_metrics_catalog(
         )
         .map_err(status)?;
     let mut rows = stmt.query([]).map_err(status)?;
+    // Summary metadata blobs are usually identical across thousands of runs.
+    // Memoize by raw SQLite bytes to avoid hundreds of thousands of protobuf decodes.
+    let mut description_cache: HashMap<Vec<u8>, String> = HashMap::new();
     while let Some(row) = rows.next().map_err(status)? {
         let plugin: String = row.get(0).map_err(status)?;
-        let bytes: Vec<u8> = row.get(3).map_err(status)?;
-        let metadata = pb::SummaryMetadata::decode(bytes.as_slice()).map_err(status)?;
+        let raw_md = row.get_ref(3).map_err(status)?.as_blob().map_err(status)?;
+        let description = match description_cache.get(raw_md) {
+            Some(desc) => desc.clone(),
+            None => {
+                let metadata = pb::SummaryMetadata::decode(raw_md).map_err(status)?;
+                let desc = metadata.summary_description;
+                description_cache.insert(raw_md.to_vec(), desc.clone());
+                desc
+            }
+        };
         response.series.push(data::MetricSeries {
             max_samples: if plugin == "images" {
                 row.get::<_, i64>(4).map_err(status)? as u64
@@ -1982,7 +2278,7 @@ fn query_metrics_catalog(
             plugin,
             tag: row.get(1).map_err(status)?,
             run_id: row.get(2).map_err(status)?,
-            description: metadata.summary_description,
+            description,
         });
     }
     response.cards.sort_by(|a, b| {
@@ -2068,7 +2364,8 @@ impl DiskStore {
         &self,
         req: data::MetricsCatalogRequest,
     ) -> std::result::Result<data::MetricsCatalogResponse, Status> {
-        let c = self.connect().map_err(status)?;
+        let mut c = self.connect_reader().map_err(status)?;
+        c.mark_temp_state();
         query_metrics_catalog(&c, req)
     }
 
@@ -2076,11 +2373,17 @@ impl DiskStore {
         &self,
         req: data::ListRunsRequest,
     ) -> std::result::Result<data::ListRunsResponse, Status> {
-        let c = self.connect().map_err(status)?;
-        register_query(&c, &req.query, &req.query_prefix)?;
+        let mut c = self.connect_reader().map_err(status)?;
+        let has_query = !req.query.is_empty();
         let has_session_filter =
             req.default_rank < 0 || req.session_ranks.iter().any(|entry| entry.rank < 0);
         let has_session_order = req.sort_by == "session_rank" && !req.session_ranks.is_empty();
+        if has_query || has_session_filter || has_session_order || req.names.is_some() {
+            c.mark_temp_state();
+        }
+        if has_query {
+            register_query(&c, &req.query, &req.query_prefix)?;
+        }
         if has_session_filter || has_session_order {
             let ranks = SessionRanks::new(&req.session_ranks, req.default_rank);
             c.create_scalar_function(
@@ -2090,17 +2393,6 @@ impl DiskStore {
                 move |ctx| Ok(ranks.rank(ctx.get_raw(0).as_str()?)),
             )
             .map_err(status)?;
-        }
-        let mut predicate = "start IS NOT NULL".to_owned();
-        if has_session_filter {
-            predicate.push_str(" AND session_rank(name)>=0");
-        }
-        if !req.query.is_empty() {
-            predicate.push_str(" AND matches_query(name)");
-        }
-        if let Some(names) = req.names {
-            names_table(&c, "requested_runs", &names.names).map_err(status)?;
-            predicate.push_str(" AND name IN (SELECT name FROM requested_runs)");
         }
         let order = match req.sort_by.as_str() {
             "" | "start_time" => "start",
@@ -2120,38 +2412,81 @@ impl DiskStore {
             page_number(req.limit)?
         };
         let offset = page_number(req.offset)?;
+        // Start the read transaction before populating temp tables so
+        // `names_table` does not execute thousands of autocommit inserts.
         c.execute_batch("BEGIN").map_err(status)?;
-        let total: i64 = c
-            .query_row(
-                &format!("SELECT count(*) FROM runs WHERE {}", predicate),
-                [],
-                |r| r.get(0),
-            )
-            .map_err(status)?;
+        let mut predicate = "start IS NOT NULL".to_owned();
+        if has_session_filter {
+            predicate.push_str(" AND session_rank(name)>=0");
+        }
+        if has_query {
+            predicate.push_str(" AND matches_query(name)");
+        }
+        if let Some(names) = req.names {
+            names_table(&c, "requested_runs", &names.names).map_err(status)?;
+            predicate.push_str(" AND name IN (SELECT name FROM requested_runs)");
+        }
+        if limit == -1 && offset == 0 {
+            let mut stmt = c
+                .prepare(&format!(
+                    "SELECT name,start FROM runs WHERE {} ORDER BY {} {},name {}",
+                    predicate, order, direction, direction
+                ))
+                .map_err(status)?;
+            let runs: Vec<data::Run> = stmt
+                .query_map([], |r| {
+                    Ok(data::Run {
+                        name: r.get(0)?,
+                        start_time: r.get(1)?,
+                    })
+                })
+                .map_err(status)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(status)?;
+            let total = runs.len() as u64;
+            return Ok(data::ListRunsResponse { runs, total });
+        }
         let mut stmt = c
             .prepare(&format!(
-                "SELECT name,start FROM runs WHERE {} ORDER BY {} {},name {} LIMIT ?1 OFFSET ?2",
+                "SELECT name,start,count(*) OVER () FROM runs WHERE {} ORDER BY {} {},name {} LIMIT ?1 OFFSET ?2",
                 predicate, order, direction, direction
             ))
             .map_err(status)?;
-        let rows = stmt
-            .query_map(params![limit, offset], |r| {
-                Ok(data::Run {
-                    name: r.get(0)?,
-                    start_time: r.get(1)?,
-                })
-            })
-            .map_err(status)?;
+        let mut rows = stmt.query(params![limit, offset]).map_err(status)?;
+        let mut runs = Vec::new();
+        let mut total: Option<i64> = None;
+        while let Some(r) = rows.next().map_err(status)? {
+            if total.is_none() {
+                total = Some(r.get(2).map_err(status)?);
+            }
+            runs.push(data::Run {
+                name: r.get(0).map_err(status)?,
+                start_time: r.get(1).map_err(status)?,
+            });
+        }
+        drop(rows);
+        drop(stmt);
+        let total = match total {
+            Some(total) => total,
+            None if offset == 0 => 0,
+            None => c
+                .query_row(
+                    &format!("SELECT count(*) FROM runs WHERE {}", predicate),
+                    [],
+                    |r| r.get(0),
+                )
+                .map_err(status)?,
+        };
         Ok(data::ListRunsResponse {
-            runs: rows.collect::<rusqlite::Result<_>>().map_err(status)?,
+            runs,
             total: total as u64,
         })
     }
 
     pub fn plugins(&self) -> std::result::Result<data::ListPluginsResponse, Status> {
-        let c = self.connect().map_err(status)?;
+        let c = self.connect_reader().map_err(status)?;
         let mut stmt = c
-            .prepare("SELECT name FROM plugins ORDER BY name")
+            .prepare_cached("SELECT name FROM plugins ORDER BY name")
             .map_err(status)?;
         let rows = stmt
             .query_map([], |r| Ok(data::Plugin { name: r.get(0)? }))
@@ -2161,19 +2496,33 @@ impl DiskStore {
         })
     }
 
-    fn selected(
+    fn prepare_series_query(
         &self,
         plugin: &str,
         class: pb::DataClass,
         filter: Option<&data::RunTagFilter>,
         list: bool,
-    ) -> std::result::Result<(Connection, u64), Status> {
-        let c = self.connect().map_err(status)?;
+    ) -> std::result::Result<(PooledReader<'_>, String, bool, u64), Status> {
+        let mut c = self.connect_reader().map_err(status)?;
         let default = data::RunTagFilter::default();
         let filter = filter.unwrap_or(&default);
-        register_query(&c, &filter.tag_query, "")?;
+        let paginated = filter.tag_limit != 0 || filter.tag_offset != 0;
+        let has_tag_query = !filter.tag_query.is_empty();
+        if paginated || has_tag_query || filter.runs.is_some() || filter.tags.is_some() {
+            c.mark_temp_state();
+        }
+        if has_tag_query {
+            register_query(&c, &filter.tag_query, "")?;
+        }
+        let limit = if filter.tag_limit == 0 {
+            -1
+        } else {
+            page_number(filter.tag_limit)?
+        };
+        let offset = page_number(filter.tag_offset)?;
+        c.execute_batch("BEGIN").map_err(status)?;
         let mut predicate = "plugin=?1 AND class=?2".to_owned();
-        if !filter.tag_query.is_empty() {
+        if has_tag_query {
             predicate.push_str(" AND matches_query(tag)");
         }
         if list {
@@ -2196,22 +2545,24 @@ impl DiskStore {
             names_table(&c, "requested_tags", &tags.names).map_err(status)?;
             predicate.push_str(" AND tag IN (SELECT name FROM requested_tags)");
         }
-        let limit = if filter.tag_limit == 0 {
-            -1
-        } else {
-            page_number(filter.tag_limit)?
-        };
-        let offset = page_number(filter.tag_offset)?;
         let source = match (list, filter.runs.is_some()) {
             (true, true) => "series INDEXED BY series_list_run_plugin_tag",
             (true, false) => "series INDEXED BY series_list_plugin_tag",
             (false, true) => "series INDEXED BY series_run_plugin_tag",
             (false, false) => "series INDEXED BY series_plugin_tag",
         };
-        c.execute_batch("BEGIN; CREATE TEMP TABLE selected_tags(name TEXT PRIMARY KEY) WITHOUT ROWID; CREATE TEMP TABLE selected_series(id INTEGER PRIMARY KEY);").map_err(status)?;
+        if !paginated {
+            return Ok((
+                c,
+                format!("FROM {} WHERE {}", source, predicate),
+                false,
+                0,
+            ));
+        }
+        c.execute_batch("CREATE TEMP TABLE selected_tags(name TEXT PRIMARY KEY) WITHOUT ROWID; CREATE TEMP TABLE selected_series(id INTEGER PRIMARY KEY);").map_err(status)?;
         let total: i64 = if list
             && single_run.is_some()
-            && filter.tag_query.is_empty()
+            && !has_tag_query
             && filter.tags.is_none()
         {
             c.query_row(
@@ -2239,7 +2590,12 @@ impl DiskStore {
         };
         c.execute(&format!("INSERT INTO selected_tags SELECT {}tag FROM {} WHERE {} ORDER BY tag LIMIT ?3 OFFSET ?4",distinct,source,predicate),params![plugin,class as i32,limit,offset]).map_err(status)?;
         c.execute(&format!("INSERT INTO selected_series SELECT id FROM {} WHERE {} AND tag IN (SELECT name FROM selected_tags)",source,predicate),params![plugin,class as i32]).map_err(status)?;
-        Ok((c, total as u64))
+        Ok((
+            c,
+            "FROM series WHERE id IN (SELECT id FROM selected_series)".to_owned(),
+            true,
+            total as u64,
+        ))
     }
 
     pub(crate) fn listing(
@@ -2248,29 +2604,318 @@ impl DiskStore {
         class: pb::DataClass,
         filter: Option<&data::RunTagFilter>,
     ) -> std::result::Result<Listing, Status> {
-        let (c, total) = self.selected(plugin, class, filter, true)?;
-        let mut stmt = c.prepare("SELECT run,tag,metadata,max_step,max_wall,coalesce(max_length,0) FROM series WHERE id IN (SELECT id FROM selected_series) ORDER BY run,tag").map_err(status)?;
-        let mut rows = stmt.query([]).map_err(status)?;
+        let (c, from_where, paginated, total) = self.prepare_series_query(plugin, class, filter, true)?;
+        let sql = format!(
+            "SELECT run,tag,metadata,max_step,max_wall,coalesce(max_length,0) {} ORDER BY run,tag",
+            from_where
+        );
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, class as i32]).map_err(status)?
+        };
         let mut result = Vec::new();
+        let mut metadata_cache: HashMap<Vec<u8>, pb::SummaryMetadata> = HashMap::new();
+        let mut distinct_tags: HashSet<String> = HashSet::new();
         while let Some(r) = rows.next().map_err(status)? {
-            let encoded: Vec<u8> = r.get(2).map_err(status)?;
+            let raw_md = r.get_ref(2).map_err(status)?.as_blob().map_err(status)?;
+            let metadata = match metadata_cache.get(raw_md) {
+                Some(md) => md.clone(),
+                None => {
+                    let md = pb::SummaryMetadata::decode(raw_md).map_err(status)?;
+                    metadata_cache.insert(raw_md.to_vec(), md.clone());
+                    md
+                }
+            };
+            let tag: String = r.get(1).map_err(status)?;
+            if !paginated && !distinct_tags.contains(&tag) {
+                distinct_tags.insert(tag.clone());
+            }
             result.push(SeriesMetadata {
                 run: r.get(0).map_err(status)?,
-                tag: r.get(1).map_err(status)?,
-                metadata: pb::SummaryMetadata::decode(encoded.as_slice()).map_err(status)?,
+                tag,
+                metadata,
                 max_step: r.get(3).map_err(status)?,
                 max_wall: r.get(4).map_err(status)?,
                 max_length: r.get(5).map_err(status)?,
             });
         }
+        let total = if paginated {
+            total
+        } else {
+            distinct_tags.len() as u64
+        };
         Ok(Listing {
             total,
             rows: result,
         })
     }
 
+    pub(crate) fn list_scalars(
+        &self,
+        plugin: &str,
+        filter: Option<&data::RunTagFilter>,
+        skip_statistics: bool,
+        dedup_names: bool,
+    ) -> std::result::Result<data::ListScalarsResponse, Status> {
+        let (c, from_where, paginated, total) =
+            self.prepare_series_query(plugin, pb::DataClass::Scalar, filter, true)?;
+        let sql = if skip_statistics {
+            format!("SELECT run,tag,metadata {} ORDER BY run,tag", from_where)
+        } else {
+            format!(
+                "SELECT run,tag,metadata,max_step,max_wall {} ORDER BY run,tag",
+                from_where
+            )
+        };
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, pb::DataClass::Scalar as i32])
+                .map_err(status)?
+        };
+        let mut res = data::ListScalarsResponse {
+            total_tags: total,
+            ..Default::default()
+        };
+        let mut tags: HashMap<String, u32> = HashMap::new();
+        let mut metadata_indices: HashMap<Vec<u8>, u32> = HashMap::new();
+        let mut metadata_decoded: HashMap<Vec<u8>, pb::SummaryMetadata> = HashMap::new();
+        let mut distinct_tags: HashSet<String> = HashSet::new();
+        while let Some(r) = rows.next().map_err(status)? {
+            let run_name: String = r.get(0).map_err(status)?;
+            let tag: String = r.get(1).map_err(status)?;
+            let raw_md = r.get_ref(2).map_err(status)?.as_blob().map_err(status)?;
+            let (max_step, max_wall_time) = if skip_statistics {
+                (0, 0.0)
+            } else {
+                (r.get(3).map_err(status)?, r.get(4).map_err(status)?)
+            };
+            let (tag_name, tag_index, summary_metadata, summary_metadata_index) = if dedup_names {
+                let tag_index = match tags.get(tag.as_str()) {
+                    Some(&index) => index,
+                    None => {
+                        let index = res.tag_names.len() as u32;
+                        tags.insert(tag.clone(), index);
+                        res.tag_names.push(tag);
+                        index
+                    }
+                };
+                let md_index = match metadata_indices.get(raw_md) {
+                    Some(&index) => index,
+                    None => {
+                        let md = pb::SummaryMetadata::decode(raw_md).map_err(status)?;
+                        let index = res.summary_metadata_table.len() as u32;
+                        res.summary_metadata_table.push(md);
+                        metadata_indices.insert(raw_md.to_vec(), index);
+                        index
+                    }
+                };
+                (String::new(), tag_index, None, md_index)
+            } else {
+                if !paginated && !distinct_tags.contains(&tag) {
+                    distinct_tags.insert(tag.clone());
+                }
+                let md = match metadata_decoded.get(raw_md) {
+                    Some(md) => md.clone(),
+                    None => {
+                        let md = pb::SummaryMetadata::decode(raw_md).map_err(status)?;
+                        metadata_decoded.insert(raw_md.to_vec(), md.clone());
+                        md
+                    }
+                };
+                (tag, 0, Some(md), 0)
+            };
+            if res.runs.last().map_or(true, |r| r.run_name != run_name) {
+                res.runs.push(data::list_scalars_response::RunEntry {
+                    run_name,
+                    tags: Vec::new(),
+                });
+            }
+            res.runs
+                .last_mut()
+                .unwrap()
+                .tags
+                .push(data::list_scalars_response::TagEntry {
+                    tag_name,
+                    tag_index,
+                    metadata: Some(data::ScalarMetadata {
+                        max_step,
+                        max_wall_time,
+                        summary_metadata,
+                        summary_metadata_index,
+                    }),
+                });
+        }
+        if !paginated {
+            res.total_tags = if dedup_names {
+                res.tag_names.len() as u64
+            } else {
+                distinct_tags.len() as u64
+            };
+        }
+        Ok(res)
+    }
+
+    pub(crate) fn read_scalars(
+        &self,
+        plugin: &str,
+        filter: Option<&data::RunTagFilter>,
+        num_points: usize,
+    ) -> std::result::Result<data::ReadScalarsResponse, Status> {
+        let (c, from_where, paginated, _) =
+            self.prepare_series_query(plugin, pb::DataClass::Scalar, filter, false)?;
+        let sql = format!("SELECT id,run,tag {} ORDER BY run,tag", from_where);
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, pb::DataClass::Scalar as i32])
+                .map_err(status)?
+        };
+        let sample_sql = match num_points {
+            0 => None,
+            1 => Some("SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step DESC LIMIT 1"),
+            _ => Some("SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step ASC"),
+        };
+        let mut sample_stmt = match sample_sql {
+            Some(sql) => Some(c.prepare_cached(sql).map_err(status)?),
+            None => None,
+        };
+        let mut res = data::ReadScalarsResponse::default();
+        while let Some(r) = rows.next().map_err(status)? {
+            let id: i64 = r.get(0).map_err(status)?;
+            let run_name: String = r.get(1).map_err(status)?;
+            let tag_name: String = r.get(2).map_err(status)?;
+            let mut points: Vec<(i64, f64, f32)> = Vec::new();
+            if let Some(sample_stmt) = sample_stmt.as_mut() {
+                let mut samples = sample_stmt.query(params![id]).map_err(status)?;
+                while let Some(sample) = samples.next().map_err(status)? {
+                    let step: i64 = sample.get(0).map_err(status)?;
+                    let wall_raw: f64 = sample.get(1).map_err(status)?;
+                    let wall = WallTime::new(wall_raw)
+                        .ok_or_else(|| status("invalid stored wall time"))?;
+                    let payload = sample.get_ref(2).map_err(status)?.as_blob().map_err(status)?;
+                    let bytes: [u8; 4] = payload.try_into().map_err(status)?;
+                    points.push((step, wall.into(), f32::from_le_bytes(bytes)));
+                }
+                if num_points > 1 {
+                    crate::downsample::downsample(&mut points, num_points);
+                }
+            }
+            let n = points.len();
+            let mut step = Vec::with_capacity(n);
+            let mut wall_time = Vec::with_capacity(n);
+            let mut value = Vec::with_capacity(n);
+            for (s, w, v) in points {
+                step.push(s);
+                wall_time.push(w);
+                value.push(v);
+            }
+            if res.runs.last().map_or(true, |r| r.run_name != run_name) {
+                res.runs.push(data::read_scalars_response::RunEntry {
+                    run_name,
+                    tags: Vec::new(),
+                });
+            }
+            res.runs
+                .last_mut()
+                .unwrap()
+                .tags
+                .push(data::read_scalars_response::TagEntry {
+                    tag_name,
+                    data: Some(data::ScalarData {
+                        step,
+                        wall_time,
+                        value,
+                    }),
+                });
+        }
+        Ok(res)
+    }
+
+    pub(crate) fn read_tensors(
+        &self,
+        plugin: &str,
+        filter: Option<&data::RunTagFilter>,
+        num_points: usize,
+    ) -> std::result::Result<data::ReadTensorsResponse, Status> {
+        let (c, from_where, paginated, _) =
+            self.prepare_series_query(plugin, pb::DataClass::Tensor, filter, false)?;
+        let sql = format!("SELECT id,run,tag {} ORDER BY run,tag", from_where);
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, pb::DataClass::Tensor as i32])
+                .map_err(status)?
+        };
+        let sample_sql = match num_points {
+            0 => None,
+            1 => Some("SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step DESC LIMIT 1"),
+            _ => Some("SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step ASC"),
+        };
+        let mut sample_stmt = match sample_sql {
+            Some(sql) => Some(c.prepare_cached(sql).map_err(status)?),
+            None => None,
+        };
+        let mut res = data::ReadTensorsResponse::default();
+        while let Some(r) = rows.next().map_err(status)? {
+            let id: i64 = r.get(0).map_err(status)?;
+            let run_name: String = r.get(1).map_err(status)?;
+            let tag_name: String = r.get(2).map_err(status)?;
+            let mut raw_points: Vec<(i64, f64, Vec<u8>)> = Vec::new();
+            if let Some(sample_stmt) = sample_stmt.as_mut() {
+                let mut samples = sample_stmt.query(params![id]).map_err(status)?;
+                while let Some(sample) = samples.next().map_err(status)? {
+                    let step: i64 = sample.get(0).map_err(status)?;
+                    let wall_raw: f64 = sample.get(1).map_err(status)?;
+                    let wall = WallTime::new(wall_raw)
+                        .ok_or_else(|| status("invalid stored wall time"))?;
+                    let payload: Vec<u8> = sample.get(2).map_err(status)?;
+                    raw_points.push((step, wall.into(), payload));
+                }
+                if num_points > 1 {
+                    // Downsample before decoding TensorProtos so dropped steps never decode.
+                    crate::downsample::downsample(&mut raw_points, num_points);
+                }
+            }
+            let n = raw_points.len();
+            let mut step = Vec::with_capacity(n);
+            let mut wall_time = Vec::with_capacity(n);
+            let mut value = Vec::with_capacity(n);
+            for (s, w, payload) in raw_points {
+                step.push(s);
+                wall_time.push(w);
+                value.push(pb::TensorProto::decode(payload.as_slice()).map_err(status)?);
+            }
+            if res.runs.last().map_or(true, |r| r.run_name != run_name) {
+                res.runs.push(data::read_tensors_response::RunEntry {
+                    run_name,
+                    tags: Vec::new(),
+                });
+            }
+            res.runs
+                .last_mut()
+                .unwrap()
+                .tags
+                .push(data::read_tensors_response::TagEntry {
+                    tag_name,
+                    data: Some(data::TensorData {
+                        step,
+                        wall_time,
+                        value,
+                    }),
+                });
+        }
+        Ok(res)
+    }
+
     /// Materialize only explicitly requested sampled series, owned by this RPC.
-    /// The legacy response/downsampling code consumes this short-lived snapshot.
+    /// Kept for unit tests verifying DiskStore snapshot parity with Commit.
+    #[cfg(test)]
     pub(crate) fn read(
         &self,
         plugin: &str,
@@ -2283,45 +2928,56 @@ impl DiskStore {
                 "payload snapshots require scalar or tensor data",
             ));
         }
-        let (c, _) = self.selected(plugin, class, filter, false)?;
+        let (c, from_where, paginated, _) =
+            self.prepare_series_query(plugin, class, filter, false)?;
         let result = Commit::new();
         let mut runs = result.runs.write().map_err(lock_status)?;
-        let mut stmt = c.prepare("SELECT id,run,tag,metadata FROM series WHERE id IN (SELECT id FROM selected_series)").map_err(status)?;
-        let mut rows = stmt.query([]).map_err(status)?;
+        let sql = format!("SELECT id,run,tag,metadata {}", from_where);
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, class as i32]).map_err(status)?
+        };
+        let order = match num_points {
+            0 => "ASC LIMIT 0",
+            1 => "DESC LIMIT 1",
+            _ => "ASC",
+        };
+        let mut sample_stmt = c
+            .prepare_cached(&format!(
+                "SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step {}",
+                order
+            ))
+            .map_err(status)?;
         while let Some(r) = rows.next().map_err(status)? {
             let id: i64 = r.get(0).map_err(status)?;
             let run: String = r.get(1).map_err(status)?;
             let tag = Tag(r.get(2).map_err(status)?);
-            let bytes: Vec<u8> = r.get(3).map_err(status)?;
-            let metadata = Box::new(pb::SummaryMetadata::decode(bytes.as_slice()).map_err(status)?);
+            let raw_md = r.get_ref(3).map_err(status)?.as_blob().map_err(status)?;
+            let metadata = Box::new(pb::SummaryMetadata::decode(raw_md).map_err(status)?);
             let run = runs
                 .entry(Run(run))
                 .or_insert_with(|| RwLock::new(result.new_run_data()));
             let mut run = run.write().map_err(lock_status)?;
-            let order = match num_points {
-                0 => "ASC LIMIT 0",
-                1 => "DESC LIMIT 1",
-                _ => "ASC",
-            };
-            let mut samples = c.prepare(&format!("SELECT step,wall,value FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step {}",order)).map_err(status)?;
-            let mut samples = samples.query(params![id]).map_err(status)?;
+            let mut samples = sample_stmt.query(params![id]).map_err(status)?;
             let mut scalars = Vec::new();
             let mut tensors = Vec::new();
             while let Some(sample) = samples.next().map_err(status)? {
                 let step = Step(sample.get(0).map_err(status)?);
                 let wall = WallTime::new(sample.get(1).map_err(status)?)
                     .ok_or_else(|| status("invalid stored wall time"))?;
-                let payload: Vec<u8> = sample.get(2).map_err(status)?;
+                let payload = sample.get_ref(2).map_err(status)?.as_blob().map_err(status)?;
                 match class {
                     pb::DataClass::Scalar => {
-                        let bytes: [u8; 4] = payload.as_slice().try_into().map_err(status)?;
+                        let bytes: [u8; 4] = payload.try_into().map_err(status)?;
                         scalars.push((step, (wall, Ok(ScalarValue(f32::from_le_bytes(bytes))))));
                     }
                     pb::DataClass::Tensor => tensors.push((
                         step,
                         (
                             wall,
-                            Ok(pb::TensorProto::decode(payload.as_slice()).map_err(status)?),
+                            Ok(pb::TensorProto::decode(payload).map_err(status)?),
                         ),
                     )),
                     _ => (),
@@ -2360,27 +3016,39 @@ impl DiskStore {
         filter: Option<&data::RunTagFilter>,
         num_points: usize,
     ) -> std::result::Result<data::ReadBlobSequencesResponse, Status> {
-        let (c, _) = self.selected(plugin, pb::DataClass::BlobSequence, filter, false)?;
-        let mut stmt = c.prepare("SELECT id,run,tag FROM series WHERE id IN (SELECT id FROM selected_series) ORDER BY run,tag").map_err(status)?;
-        let mut rows = stmt.query([]).map_err(status)?;
+        let (c, from_where, paginated, _) =
+            self.prepare_series_query(plugin, pb::DataClass::BlobSequence, filter, false)?;
+        let sql = format!("SELECT id,run,tag {} ORDER BY run,tag", from_where);
+        let mut stmt = c.prepare(&sql).map_err(status)?;
+        let mut rows = if paginated {
+            stmt.query([]).map_err(status)?
+        } else {
+            stmt.query(params![plugin, pb::DataClass::BlobSequence as i32])
+                .map_err(status)?
+        };
+        let sample_sql = match num_points {
+            0 => None,
+            1 => Some("SELECT step,wall,length FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step DESC LIMIT 1"),
+            _ => Some("SELECT step,wall,length FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step ASC"),
+        };
+        let mut sample_stmt = match sample_sql {
+            Some(sql) => Some(c.prepare_cached(sql).map_err(status)?),
+            None => None,
+        };
         let mut result = data::ReadBlobSequencesResponse::default();
         while let Some(row) = rows.next().map_err(status)? {
             let id: i64 = row.get(0).map_err(status)?;
             let run: String = row.get(1).map_err(status)?;
             let tag: String = row.get(2).map_err(status)?;
             let mut points = Vec::<(i64, f64, i64)>::new();
-            if num_points > 0 {
-                let order = if num_points == 1 {
-                    "DESC LIMIT 1"
-                } else {
-                    "ASC"
-                };
-                let mut samples = c.prepare(&format!("SELECT step,wall,length FROM samples WHERE series=?1 AND value IS NOT NULL ORDER BY step {}",order)).map_err(status)?;
-                let samples = samples
+            if let Some(sample_stmt) = sample_stmt.as_mut() {
+                let samples = sample_stmt
                     .query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                     .map_err(status)?;
                 points = samples.collect::<rusqlite::Result<_>>().map_err(status)?;
-                crate::downsample::downsample(&mut points, num_points);
+                if num_points > 1 {
+                    crate::downsample::downsample(&mut points, num_points);
+                }
             }
             let mut series = data::BlobSequenceData::default();
             for (step, wall, length) in points {
@@ -2427,8 +3095,16 @@ impl DiskStore {
         &self,
         key: &crate::blob_key::BlobKey,
     ) -> std::result::Result<Bytes, Status> {
-        let c = self.connect().map_err(status)?;
-        let bytes: Option<Vec<u8>> = c.query_row("SELECT b.value FROM series s JOIN blobs b ON b.series=s.id WHERE s.run=?1 AND s.tag=?2 AND b.step=?3 AND b.idx=?4",params![key.run.as_ref(),key.tag.as_ref(),key.step.0,key.index as i64],|r|r.get(0)).optional().map_err(status)?;
+        let c = self.connect_reader().map_err(status)?;
+        let bytes: Option<Vec<u8>> = c
+            .prepare_cached("SELECT b.value FROM series s JOIN blobs b ON b.series=s.id WHERE s.run=?1 AND s.tag=?2 AND b.step=?3 AND b.idx=?4")
+            .map_err(status)?
+            .query_row(
+                params![key.run.as_ref(), key.tag.as_ref(), key.step.0, key.index as i64],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(status)?;
         bytes
             .map(Bytes::from)
             .ok_or_else(|| Status::not_found("blob not found; it may have been evicted"))
@@ -3059,6 +3735,8 @@ mod tests {
                 identity: "revision-test".into(),
                 epoch: 0,
                 loader: Default::default(),
+                readers: Default::default(),
+                reader_epoch: std::sync::atomic::AtomicU64::new(0),
             };
             DiskStore::at(path.clone(), "revision-test")?;
             assert!(seen.insert(store.revision()?), "revision reissued");
@@ -4130,6 +4808,145 @@ mod tests {
         let store = DiskStore::at(path, "transient-test")?;
         store.reload(&source, &PluginSamplingHint::default(), true)?;
         assert_eq!(values(&store), vec![(Step(0), 1.0), (Step(1), 2.0)]);
+        Ok(())
+    }
+
+    #[test]
+    fn pooled_readers_reuse_connections_and_clean_temp_state() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let logdir_path = dir.path().join("logs");
+        fs::create_dir_all(logdir_path.join("run_a"))?;
+        fs::create_dir_all(logdir_path.join("run_b"))?;
+        let mut fa = File::create(logdir_path.join("run_a/events.out.tfevents.1"))?;
+        fa.write_scalar(
+            &Tag("loss/train".into()),
+            Step(1),
+            WallTime::new(10.0).unwrap(),
+            0.5,
+        )?;
+        fa.write_scalar(
+            &Tag("loss/train".into()),
+            Step(2),
+            WallTime::new(20.0).unwrap(),
+            0.25,
+        )?;
+        let mut fb = File::create(logdir_path.join("run_b/events.out.tfevents.1"))?;
+        fb.write_scalar(
+            &Tag("loss/train".into()),
+            Step(1),
+            WallTime::new(15.0).unwrap(),
+            0.75,
+        )?;
+        let logdir = DiskLogdir::new(logdir_path);
+        let store = DiskStore::at(dir.path().join("index.sqlite"), "pool-test")?;
+        store.reload(&logdir, &PluginSamplingHint::default(), true)?;
+
+        // Repeated queries with different filters reuse pooled readers cleanly.
+        for _ in 0..3 {
+            let runs = store.list_runs(data::ListRunsRequest {
+                query: "run_".into(),
+                limit: 1,
+                offset: 0,
+                ..Default::default()
+            })?;
+            assert_eq!(runs.total, 2);
+            assert_eq!(runs.runs.len(), 1);
+
+            let catalog = store.metrics_catalog(data::MetricsCatalogRequest {
+                runs: vec![
+                    data::MetricsCatalogRun {
+                        experiment_id: "e".into(),
+                        name: "run_a".into(),
+                    },
+                    data::MetricsCatalogRun {
+                        experiment_id: "e".into(),
+                        name: "run_b".into(),
+                    },
+                ],
+                query: "loss".into(),
+                filtered_limit: 10,
+                ..Default::default()
+            })?;
+            assert_eq!(catalog.total_cards, 1);
+            assert_eq!(catalog.series.len(), 2);
+
+            let listed = store.list_scalars("scalars", None, true, true)?;
+            assert_eq!(listed.total_tags, 1);
+            assert_eq!(listed.tag_names, vec!["loss/train"]);
+            assert_eq!(listed.runs.len(), 2);
+
+            let scalars = store.read_scalars("scalars", None, 10)?;
+            assert_eq!(scalars.runs.len(), 2);
+            assert_eq!(scalars.runs[0].tags[0].data.as_ref().unwrap().step, vec![1, 2]);
+        }
+        assert!(
+            !store.readers.lock().unwrap().is_empty(),
+            "expected pooled reader connection to be retained"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn empty_file_is_not_reopened_and_vanished_file_does_not_abort_reload() -> Result<()> {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct CountingLogdir {
+            inner: DiskLogdir,
+            empty_opens: AtomicUsize,
+            vanish_name: String,
+        }
+        impl Logdir for CountingLogdir {
+            type File = <DiskLogdir as Logdir>::File;
+            fn discover(&self) -> io::Result<std::collections::HashMap<Run, Vec<EventFileBuf>>> {
+                self.inner.discover()
+            }
+            fn visit(
+                &self,
+                sink: &mut dyn FnMut(Run, EventFileBuf, Option<FileFingerprint>) -> io::Result<()>,
+            ) -> io::Result<()> {
+                self.inner.visit(sink)
+            }
+            fn open(&self, file: &EventFileBuf) -> io::Result<Self::File> {
+                self.open_at(file, 0)
+            }
+            fn open_at(&self, file: &EventFileBuf, offset: u64) -> io::Result<Self::File> {
+                if file.0.to_string_lossy().contains(&self.vanish_name) {
+                    return Err(io::Error::new(io::ErrorKind::NotFound, "vanished"));
+                }
+                if file.0.to_string_lossy().contains("empty_run") {
+                    self.empty_opens.fetch_add(1, Ordering::SeqCst);
+                }
+                self.inner.open_at(file, offset)
+            }
+        }
+        let dir = tempfile::tempdir()?;
+        let logdir_path = dir.path().join("logs");
+        fs::create_dir_all(logdir_path.join("empty_run"))?;
+        fs::create_dir_all(logdir_path.join("vanishing_run"))?;
+        fs::create_dir_all(logdir_path.join("good_run"))?;
+        File::create(logdir_path.join("empty_run/events.out.tfevents.1"))?;
+        File::create(logdir_path.join("vanishing_run/events.out.tfevents.1"))?;
+        let mut good = File::create(logdir_path.join("good_run/events.out.tfevents.1"))?;
+        good.write_scalar(
+            &Tag("acc".into()),
+            Step(1),
+            WallTime::new(1.0).unwrap(),
+            0.9,
+        )?;
+        let logdir = CountingLogdir {
+            inner: DiskLogdir::new(logdir_path),
+            empty_opens: AtomicUsize::new(0),
+            vanish_name: "vanishing_run".into(),
+        };
+        let store = DiskStore::at(dir.path().join("index.sqlite"), "empty-vanish-test")?;
+        store.reload(&logdir, &PluginSamplingHint::default(), true)?;
+        assert_eq!(logdir.empty_opens.load(Ordering::SeqCst), 1);
+        // Good run was ingested despite vanishing_run returning NotFound.
+        let scalars = store.read_scalars("scalars", None, 10)?;
+        assert_eq!(scalars.runs.len(), 1);
+        assert_eq!(scalars.runs[0].run_name, "good_run");
+        // Second reload does not reopen the unchanged 0-byte file.
+        store.reload(&logdir, &PluginSamplingHint::default(), true)?;
+        assert_eq!(logdir.empty_opens.load(Ordering::SeqCst), 1);
         Ok(())
     }
 }

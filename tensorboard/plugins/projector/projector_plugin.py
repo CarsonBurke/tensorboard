@@ -20,6 +20,7 @@ import functools
 import mimetypes
 import os
 import threading
+import time
 
 import numpy as np
 from werkzeug import wrappers
@@ -261,6 +262,9 @@ class ProjectorPlugin(base_plugin.TBPlugin):
         # The running thread that is currently determining whether the plugin is
         # active. If such a thread exists, do not start a duplicate thread.
         self._thread_for_determining_is_active = None
+        # Last metadata revision and timestamp scanned by background is_active checks.
+        self._last_is_active_revision = None
+        self._last_is_active_check_time = 0.0
 
     def get_plugin_apps(self):
         asset_prefix = "tf_projector_plugin"
@@ -308,6 +312,25 @@ class ProjectorPlugin(base_plugin.TBPlugin):
             # a separate thread.
             return self._is_active
 
+        # Skip redundant 5,000-run filesystem scans when the data revision has
+        # not changed since our last background check within the cooldown window.
+        # Still periodically re-check after 60s so newly written projector
+        # configs/checkpoints without event updates are discovered.
+        if (
+            self._last_is_active_revision is not None
+            and time.monotonic() - self._last_is_active_check_time < 60.0
+        ):
+            ctx = context.RequestContext()
+            revision = self.data_provider.metadata_revision(
+                ctx, experiment_id=""
+            )
+            if (
+                isinstance(revision, str)
+                and revision
+                and revision == self._last_is_active_revision
+            ):
+                return False
+
         # The plugin is currently not active. The frontend might check again later.
         # For now, spin off a separate thread to determine whether the plugin is
         # active.
@@ -332,10 +355,25 @@ class ProjectorPlugin(base_plugin.TBPlugin):
         offer an immediate response to whether it is active and
         determine whether it should be active in a separate thread.
         """
-        self._update_configs()
-        if self._configs:
-            self._is_active = True
-        self._thread_for_determining_is_active = None
+        try:
+            ctx = context.RequestContext()
+            revision = self.data_provider.metadata_revision(
+                ctx, experiment_id=""
+            )
+            self._update_configs()
+            if self._configs:
+                self._is_active = True
+            elif isinstance(revision, str) and revision:
+                if (
+                    self.data_provider.metadata_revision(
+                        ctx, experiment_id=""
+                    )
+                    == revision
+                ):
+                    self._last_is_active_revision = revision
+                    self._last_is_active_check_time = time.monotonic()
+        finally:
+            self._thread_for_determining_is_active = None
 
     def _update_configs(self):
         """Updates `self._configs` and `self._run_paths`."""
