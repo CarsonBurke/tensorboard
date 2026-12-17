@@ -491,57 +491,71 @@ export class LineChartComponent
     this.recoverRendererIfNeeded();
     if (!this.lineChart || this.disableUpdate) return;
 
-    if (this.scaleUpdated) {
-      this.scaleUpdated = false;
-      this.lineChart.setXScaleType(this.xScaleType);
-      this.lineChart.setYScaleType(this.yScaleType);
+    let shouldDetectChanges = false;
+    const applyUpdates = () => {
+      if (!this.lineChart) return;
+      if (this.scaleUpdated) {
+        this.scaleUpdated = false;
+        this.lineChart.setXScaleType(this.xScaleType);
+        this.lineChart.setYScaleType(this.yScaleType);
+      }
+
+      if (this.isMetadataUpdated) {
+        this.isMetadataUpdated = false;
+        this.lineChart.setMetadata(this.seriesMetadataMap);
+      }
+
+      if (this.isDataUpdated) {
+        this.isDataUpdated = false;
+        this.lineChart.setData(this.seriesData);
+      }
+
+      if (this.useDarkModeUpdated) {
+        this.useDarkModeUpdated = false;
+        this.lineChart.setUseDarkMode(this.useDarkMode);
+      }
+
+      if (this.userViewBoxUpdated) {
+        this.userViewBoxUpdated = false;
+      }
+
+      if (this.isViewBoxOverridden && !!this.userViewBox) {
+        this.viewBox = this.userViewBox;
+      } else if (!this.isViewBoxOverridden && this.fixedViewBox) {
+        this.viewBox = this.fixedViewBox;
+      } else if (!this.isViewBoxOverridden && this.isViewBoxChanged) {
+        const dataExtent = computeDataSeriesExtent(
+          this.seriesData,
+          this.seriesMetadataMap,
+          this.ignoreYOutliers,
+          this.xScale.isSafeNumber,
+          this.yScale.isSafeNumber
+        );
+        this.viewBox = {
+          x: this.xScale.niceDomain(dataExtent.x ?? DEFAULT_EXTENT.x),
+          y: this.yScale.niceDomain(dataExtent.y ?? DEFAULT_EXTENT.y),
+        };
+      }
+
+      // There are below conditions in which the viewBox changes.
+      const shouldSetViewBox =
+        this.isFixedViewBoxUpdated || this.isViewBoxChanged;
+
+      if (shouldSetViewBox) {
+        this.isFixedViewBoxUpdated = false;
+        this.isViewBoxChanged = false;
+        this.lineChart.setViewBox(this.viewBox);
+        shouldDetectChanges = true;
+      }
+    };
+
+    if (this.lineChart.batch) {
+      this.lineChart.batch(applyUpdates);
+    } else {
+      applyUpdates();
     }
 
-    if (this.isMetadataUpdated) {
-      this.isMetadataUpdated = false;
-      this.lineChart.setMetadata(this.seriesMetadataMap);
-    }
-
-    if (this.isDataUpdated) {
-      this.isDataUpdated = false;
-      this.lineChart.setData(this.seriesData);
-    }
-
-    if (this.useDarkModeUpdated) {
-      this.useDarkModeUpdated = false;
-      this.lineChart.setUseDarkMode(this.useDarkMode);
-    }
-
-    if (this.userViewBoxUpdated) {
-      this.userViewBoxUpdated = false;
-    }
-
-    if (this.isViewBoxOverridden && !!this.userViewBox) {
-      this.viewBox = this.userViewBox;
-    } else if (!this.isViewBoxOverridden && this.fixedViewBox) {
-      this.viewBox = this.fixedViewBox;
-    } else if (!this.isViewBoxOverridden && this.isViewBoxChanged) {
-      const dataExtent = computeDataSeriesExtent(
-        this.seriesData,
-        this.seriesMetadataMap,
-        this.ignoreYOutliers,
-        this.xScale.isSafeNumber,
-        this.yScale.isSafeNumber
-      );
-      this.viewBox = {
-        x: this.xScale.niceDomain(dataExtent.x ?? DEFAULT_EXTENT.x),
-        y: this.yScale.niceDomain(dataExtent.y ?? DEFAULT_EXTENT.y),
-      };
-    }
-
-    // There are below conditions in which the viewBox changes.
-    const shouldSetViewBox =
-      this.isFixedViewBoxUpdated || this.isViewBoxChanged;
-
-    if (shouldSetViewBox) {
-      this.isFixedViewBoxUpdated = false;
-      this.isViewBoxChanged = false;
-      this.lineChart.setViewBox(this.viewBox);
+    if (shouldDetectChanges) {
       // When viewBox is updated, we should also detect changes in child components.
       this.changeDetector.detectChanges();
     }

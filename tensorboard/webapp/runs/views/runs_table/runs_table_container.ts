@@ -287,10 +287,26 @@ export class RunsTableContainer implements OnInit, OnDestroy {
           return areSameRouteKindAndExperiments(prevRoute, currRoute);
         }),
         switchMap(() => {
-          return rawAllUnsortedRunTableItems$.pipe(
-            filter((runTableItems: RunTableItem[]) => {
-              return runTableItems.length > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT;
-            }),
+          // In paged catalog mode, check `catalog.total` directly instead of
+          // keeping `rawAllUnsortedRunTableItems$` subscribed forever on every
+          // checkbox toggle or color change.
+          return this.catalog$.pipe(
+            switchMap((catalog) =>
+              catalog
+                ? of(
+                    this.experimentIds.reduce(
+                      (sum, id) => sum + (catalog.totals[id] ?? 0),
+                      0
+                    ) > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT
+                  )
+                : rawAllUnsortedRunTableItems$.pipe(
+                    map(
+                      (runTableItems: RunTableItem[]) =>
+                        runTableItems.length > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT
+                    )
+                  )
+            ),
+            filter(Boolean),
             take(1)
           );
         })

@@ -60,7 +60,7 @@ import {
   getMetricsCardRangeSelectionEnabled,
   getRun,
   getRunColorMap,
-  getRunSelectionMap,
+  getSelectedRunOrderMap,
   getCurrentRouteRunSelection,
   getGroupedHeadersForCard,
   getMultiRunCardLoadState,
@@ -454,13 +454,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
         // smoothing work. The shared map preserves the full selection history
         // even when this card is destroyed and recreated by virtualization.
         return data$.pipe(
-          combineLatestWith(this.store.select(getRunSelectionMap)),
-          map(([series, selection]) => {
-            const runOrder = new Map(
-              [...selection]
-                .filter(([, selected]) => selected)
-                .map(([runId], index) => [runId, index])
-            );
+          combineLatestWith(this.store.select(getSelectedRunOrderMap)),
+          map(([series, runOrder]) => {
             const ordered = [...runsData].sort(
               (a, b) =>
                 (runOrder.get(a.runId) ?? -1) - (runOrder.get(b.runId) ?? -1)
@@ -512,10 +507,18 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
       })
     );
 
-    this.stepOrLinkedTimeSelection$ = this.store.select(
-      getMetricsCardTimeSelection,
-      this.cardId
-    );
+    this.stepOrLinkedTimeSelection$ = this.store
+      .select(getMetricsCardTimeSelection, this.cardId)
+      .pipe(
+        distinctUntilChanged(
+          (a, b) =>
+            a === b ||
+            (Boolean(a) &&
+              Boolean(b) &&
+              a!.start.step === b!.start.step &&
+              a!.end?.step === b!.end?.step)
+        )
+      );
 
     this.columnHeaders$ = this.store.select(
       getGroupedHeadersForCard(this.cardId)

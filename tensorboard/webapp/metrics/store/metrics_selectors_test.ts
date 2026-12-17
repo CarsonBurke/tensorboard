@@ -986,6 +986,52 @@ describe('metrics selectors', () => {
           end: {step: 4},
         });
       });
+
+      it('preserves TimeSelection identity for untouched cards when another card pans', () => {
+        const card2State = {
+          dataMinMax: {minStep: 0, maxStep: 100},
+        };
+        const state1 = appStateFromMetricsState(
+          buildMetricsState({
+            ...partialState,
+            cardStateMap: {
+              card1: {dataMinMax: {minStep: 0, maxStep: 100}},
+              card2: card2State,
+            },
+          })
+        );
+        const card1First = selectors.getMetricsCardTimeSelection(
+          state1,
+          'card1'
+        );
+        const card2First = selectors.getMetricsCardTimeSelection(
+          state1,
+          'card2'
+        );
+        // Pan card1 (replaces cardStateMap and card1 entry, keeps card2 ref).
+        const state2 = appStateFromMetricsState(
+          buildMetricsState({
+            ...partialState,
+            cardStateMap: {
+              card1: {
+                dataMinMax: {minStep: 0, maxStep: 100},
+                userViewBox: {x: [10, 50], y: [0, 1]},
+              },
+              card2: card2State,
+            },
+          })
+        );
+        const card1Second = selectors.getMetricsCardTimeSelection(
+          state2,
+          'card1'
+        );
+        const card2Second = selectors.getMetricsCardTimeSelection(
+          state2,
+          'card2'
+        );
+        expect(card1Second).not.toEqual(card1First);
+        expect(card2Second).toBe(card2First);
+      });
     });
   });
 

@@ -33,9 +33,9 @@ limitations under the License.
         (click)="resetDomain()"
         [title]="
             !lineChart || !(lineChart.getIsViewBoxOverridden() | async) ?
-                'Fit line chart domains to data' :
                 'Line chart is already fitted to data. When data updates, the line chart '
-                  + 'will auto fit to its domain.'
+                  + 'will auto fit to its domain.' :
+                'Fit line chart domains to data'
         "
         i18n-aria-label="A button that resets line chart domain to the data"
         aria-label="Fit line chart domains to data"

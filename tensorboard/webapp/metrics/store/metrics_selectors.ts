@@ -420,12 +420,23 @@ export const getLastPinnedCardTime = createSelector(
   }
 );
 
-const selectSettings = createSelector(
+const selectRawSettings = createSelector(
   selectMetricsState,
-  (state): MetricsSettings => {
+  (state): MetricsSettings => state.settings
+);
+
+const selectSettingOverrides = createSelector(
+  selectMetricsState,
+  (state): Partial<MetricsSettings> => state.settingOverrides
+);
+
+const selectSettings = createSelector(
+  selectRawSettings,
+  selectSettingOverrides,
+  (settings, settingOverrides): MetricsSettings => {
     return {
-      ...state.settings,
-      ...state.settingOverrides,
+      ...settings,
+      ...settingOverrides,
     };
   }
 );
@@ -707,6 +718,22 @@ export const getMetricsCardUserViewBox = createSelector(
   }
 );
 
+// Per-card memoization so panning/updating one card (which replaces
+// `cardStateMap`) returns the cached TimeSelection reference for every
+// untouched card instead of thrashing a 1-slot props selector and forcing
+// every mounted ScalarCardDataTable to re-sort on every animation frame.
+const cardTimeSelectionCache = new Map<
+  CardId,
+  {
+    cardState: Partial<CardState> | undefined;
+    globalStepSelectionEnabled: boolean;
+    globalRangeSelectionEnabled: boolean;
+    linkedTimeEnabled: boolean;
+    linkedTimeSelection: TimeSelection | null;
+    result: TimeSelection | undefined;
+  }
+>();
+
 /**
  * Gets the time selection of a metrics card.
  */
@@ -725,69 +752,101 @@ export const getMetricsCardTimeSelection = createSelector(
     cardId: CardId
   ): TimeSelection | undefined => {
     const cardState = cardStateMap[cardId];
-    if (!cardState) {
-      return;
-    }
-    const minMaxStep = getMinMaxStepFromCardState(cardState);
-    if (!minMaxStep) {
-      return;
+    const cached = cardTimeSelectionCache.get(cardId);
+    if (
+      cached &&
+      cached.cardState === cardState &&
+      cached.globalStepSelectionEnabled === globalStepSelectionEnabled &&
+      cached.globalRangeSelectionEnabled === globalRangeSelectionEnabled &&
+      cached.linkedTimeEnabled === linkedTimeEnabled &&
+      cached.linkedTimeSelection === linkedTimeSelection
+    ) {
+      return cached.result;
     }
 
-    // Handling Linked Time
-    if (linkedTimeEnabled && linkedTimeSelection) {
-      return formatTimeSelection(
-        linkedTimeSelection,
-        minMaxStep,
-        // Note that globalRangeSelection should always be used with linked time.
+    const compute = (): TimeSelection | undefined => {
+      if (!cardState) {
+        return;
+      }
+      const minMaxStep = getMinMaxStepFromCardState(cardState);
+      if (!minMaxStep) {
+        return;
+      }
+
+      // Handling Linked Time
+      if (linkedTimeEnabled && linkedTimeSelection) {
+        return formatTimeSelection(
+          linkedTimeSelection,
+          minMaxStep,
+          // Note that globalRangeSelection should always be used with linked time.
+          globalRangeSelectionEnabled
+        );
+      }
+
+      // If the user has disabled step selection, nothing should be returned.
+      if (
+        !getCardSelectionStateToBoolean(
+          cardState.stepSelectionOverride,
+          globalStepSelectionEnabled
+        )
+      ) {
+        return;
+      }
+
+      const rangeSelectionEnabled = getCardSelectionStateToBoolean(
+        cardState.rangeSelectionOverride,
         globalRangeSelectionEnabled
       );
-    }
 
-    // If the user has disabled step selection, nothing should be returned.
-    if (
-      !getCardSelectionStateToBoolean(
-        cardState.stepSelectionOverride,
-        globalStepSelectionEnabled
-      )
-    ) {
-      return;
-    }
-
-    const rangeSelectionEnabled = getCardSelectionStateToBoolean(
-      cardState.rangeSelectionOverride,
-      globalRangeSelectionEnabled
-    );
-
-    let timeSelection = cardState.timeSelection;
-    if (!timeSelection) {
-      timeSelection = {
-        start: {step: minMaxStep.minStep},
-        end: {step: minMaxStep.maxStep},
-      };
-    }
-    if (rangeSelectionEnabled) {
-      if (!timeSelection.end) {
-        // Enabling range selection from single selection selects the first
-        // step as the start of the range. The previous start step from single
-        // selection is now the end step.
+      let timeSelection = cardState.timeSelection;
+      if (!timeSelection) {
         timeSelection = {
           start: {step: minMaxStep.minStep},
-          end: timeSelection.start,
+          end: {step: minMaxStep.maxStep},
         };
       }
-    } else {
-      // Disabling range selection keeps the largest step from the range.
-      timeSelection = {
-        start: timeSelection.end ?? timeSelection.start,
-        end: null,
-      };
-    }
+      if (rangeSelectionEnabled) {
+        if (!timeSelection.end) {
+          // Enabling range selection from single selection selects the first
+          // step as the start of the range. The previous start step from single
+          // selection is now the end step.
+          timeSelection = {
+            start: {step: minMaxStep.minStep},
+            end: timeSelection.start,
+          };
+        }
+      } else {
+        // Disabling range selection keeps the largest step from the range.
+        timeSelection = {
+          start: timeSelection.end ?? timeSelection.start,
+          end: null,
+        };
+      }
 
-    return formatTimeSelection(
-      timeSelection,
-      minMaxStep,
-      rangeSelectionEnabled
-    );
+      return formatTimeSelection(
+        timeSelection,
+        minMaxStep,
+        rangeSelectionEnabled
+      );
+    };
+
+    const result = compute();
+    if (cardState === undefined) {
+      cardTimeSelectionCache.delete(cardId);
+    } else {
+      if (cardTimeSelectionCache.size > 512) {
+        cardTimeSelectionCache.clear();
+      }
+      cardTimeSelectionCache.set(cardId, {
+        cardState,
+        globalStepSelectionEnabled,
+        globalRangeSelectionEnabled,
+        linkedTimeEnabled,
+        linkedTimeSelection,
+        result,
+      });
+    }
+    return result;
   }
 );
 
