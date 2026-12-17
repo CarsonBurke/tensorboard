@@ -17,6 +17,7 @@ import {CommonModule} from '@angular/common';
 import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
+import {ChartSyncService} from '../chart_sync_service';
 import {
   DataSeries,
   DataSeriesMetadataMap,
@@ -51,6 +52,8 @@ interface Coord {
       [domDim]="domDim"
       [tooltipOriginEl]="tooltipOrigin"
       [disableTooltip]="disableTooltip"
+      [enableChartSync]="enableChartSync"
+      [chartSyncId]="chartSyncId"
       (onViewExtentChange)="onViewExtentChange($event)"
       (onViewExtentReset)="onViewExtentReset()"
       (onInteractionStateChange)="onInteractionStateChange($event)"
@@ -88,6 +91,12 @@ class TestableComponent {
 
   @Input()
   disableTooltip: boolean = false;
+
+  @Input()
+  enableChartSync: boolean = false;
+
+  @Input()
+  chartSyncId?: symbol;
 
   @Input()
   onViewExtentChange!: (extent: Extent) => void;
@@ -630,6 +639,144 @@ describe('line_chart_v2/sub_view/interactive_view test', () => {
         ...createPartialMouseEvent([MouseEventButtons.MIDDLE]),
       });
       expect(fixture.debugElement.query(ByCss.SVG_PANNING)).toBeNull();
+    });
+  });
+
+  describe('horizontal X-only auto-Y drag zoom', () => {
+    it('auto-fits Y to visible series points in the dragged X window', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.seriesData = [
+        {
+          id: 'foo',
+          points: [
+            {x: 0, y: 100},
+            {x: 3, y: 20},
+            {x: 5, y: 30},
+            {x: 10, y: 500},
+          ],
+        },
+      ];
+      fixture.componentInstance.seriesMetadataMap = {
+        foo: buildMetadata({id: 'foo', displayName: 'Foo'}),
+      };
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0, 500]};
+      fixture.componentInstance.domDim = {width: 100, height: 200};
+      fixture.detectChanges();
+
+      // Horizontal drag from x=20px (data x=2) to x=60px (data x=6), y=50 -> 54 (dy=4 < 18).
+      emitEvent(fixture, 'mouseenter', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousedown', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousemove', {clientX: 60, clientY: 54});
+      const zoomRect = fixture.debugElement.query(By.css('.zoom-box'));
+      expect(zoomRect.classes['horizontal-zoom']).toBeTrue();
+      expect(Number(zoomRect.attributes['height'])).toBe(200);
+
+      emitEvent(fixture, 'mouseup', {clientX: 60, clientY: 54});
+
+      expect(onViewExtentChange).toHaveBeenCalledTimes(1);
+      const emitted = onViewExtentChange.calls.mostRecent().args[0].dataExtent;
+      expect(emitted.x).toEqual([2, 6]);
+      // Points inside [2, 6] have y in [20, 30], so auto-fitted Y stays tightly around [20, 30].
+      expect(emitted.y[0]).toBeLessThanOrEqual(20);
+      expect(emitted.y[1]).toBeGreaterThanOrEqual(30);
+      expect(emitted.y[1]).toBeLessThan(100);
+    });
+
+    it('keeps deliberate wide 2D box drags as 2D zooms and falls back to viewExtent.y on empty X range', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.seriesData = [
+        {
+          id: 'foo',
+          points: [
+            {x: 0, y: 10},
+            {x: 10, y: 500},
+          ],
+        },
+      ];
+      fixture.componentInstance.seriesMetadataMap = {
+        foo: buildMetadata({id: 'foo', displayName: 'Foo'}),
+      };
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0, 500]};
+      fixture.componentInstance.domDim = {width: 400, height: 200};
+      fixture.detectChanges();
+
+      // Wide 2D drag (200x50px, height >= 36px) must NOT snap to horizontal X-only zoom.
+      emitEvent(fixture, 'mouseenter', {clientX: 40, clientY: 20});
+      emitEvent(fixture, 'mousedown', {clientX: 40, clientY: 20});
+      emitEvent(fixture, 'mousemove', {clientX: 240, clientY: 70});
+      const zoomRect = fixture.debugElement.query(By.css('.zoom-box'));
+      expect(zoomRect.classes['horizontal-zoom']).toBeFalsy();
+      expect(Number(zoomRect.attributes['height'])).toBe(50);
+      emitEvent(fixture, 'mouseup', {clientX: 240, clientY: 70});
+      expect(onViewExtentChange).toHaveBeenCalledTimes(1);
+      expect(
+        onViewExtentChange.calls.mostRecent().args[0].dataExtent.y
+      ).toEqual([325, 450]);
+
+      // Horizontal drag over empty X range [2, 6] falls back to current viewExtent.y.
+      onViewExtentChange.calls.reset();
+      emitEvent(fixture, 'mousedown', {clientX: 80, clientY: 50});
+      emitEvent(fixture, 'mousemove', {clientX: 240, clientY: 54});
+      emitEvent(fixture, 'mouseup', {clientX: 240, clientY: 54});
+      expect(onViewExtentChange).toHaveBeenCalledTimes(1);
+      expect(onViewExtentChange.calls.mostRecent().args[0].dataExtent).toEqual({
+        x: [2, 6],
+        y: [0, 500],
+      });
+    });
+
+    it('auto-fits Y on log10 scale while ignoring non-positive points', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.yScale = createScale(ScaleType.LOG10);
+      fixture.componentInstance.seriesData = [
+        {
+          id: 'foo',
+          points: [
+            {x: 3, y: -10},
+            {x: 4, y: 1},
+            {x: 5, y: 100},
+          ],
+        },
+      ];
+      fixture.componentInstance.seriesMetadataMap = {
+        foo: buildMetadata({id: 'foo', displayName: 'Foo'}),
+      };
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0.01, 10000]};
+      fixture.componentInstance.domDim = {width: 100, height: 200};
+      fixture.detectChanges();
+
+      emitEvent(fixture, 'mouseenter', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousedown', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousemove', {clientX: 60, clientY: 52});
+      emitEvent(fixture, 'mouseup', {clientX: 60, clientY: 52});
+
+      const emitted = onViewExtentChange.calls.mostRecent().args[0].dataExtent;
+      expect(emitted.x).toEqual([2, 6]);
+      expect(emitted.y[0]).toBeGreaterThan(0);
+      expect(emitted.y[1]).toBeGreaterThanOrEqual(100);
+    });
+  });
+
+  describe('cross-chart synced crosshair', () => {
+    it('renders synced vertical crosshair from another chart and hides when cleared', () => {
+      const chartSync = TestBed.inject(ChartSyncService);
+      const fixture = createComponent();
+      fixture.componentInstance.enableChartSync = true;
+      fixture.componentInstance.chartSyncId = Symbol('this-chart');
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0, 10]};
+      fixture.componentInstance.domDim = {width: 500, height: 200};
+      fixture.detectChanges();
+
+      expect(fixture.debugElement.query(By.css('.synced-crosshair'))).toBeNull();
+
+      const peerId = Symbol('peer-chart');
+      chartSync.setHover(5, peerId);
+      const line = fixture.debugElement.query(By.css('.synced-crosshair'));
+      expect(line).not.toBeNull();
+      expect(Number(line.attributes['x1'])).toBeCloseTo(250, 3);
+
+      chartSync.clearHover(peerId);
+      expect(fixture.debugElement.query(By.css('.synced-crosshair'))).toBeNull();
     });
   });
 });

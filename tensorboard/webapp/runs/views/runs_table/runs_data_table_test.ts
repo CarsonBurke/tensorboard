@@ -40,6 +40,7 @@ import {
   TableData,
 } from '../../../widgets/data_table/types';
 import {FilterInputModule} from '../../../widgets/filter_input/filter_input_module';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {RunsDataTable} from './runs_data_table';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
@@ -57,6 +58,7 @@ import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
       (sortDataBy)="sortDataBy($event)"
       (orderColumns)="orderColumns($event)"
       (onSelectionToggle)="onSelectionToggle($event)"
+      (onRangeSelectionToggle)="onRangeSelectionToggle($event)"
       (onAllSelectionToggle)="onAllSelectionToggle($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
       (onSelectionDblClick)="onSelectionDblClick($event)"
@@ -74,6 +76,7 @@ class TestableComponent {
   @Input() viewportHeight = 0;
 
   @Input() onSelectionToggle!: (runId: string) => void;
+  @Input() onRangeSelectionToggle: (runIds: string[]) => void = () => {};
   @Input() onAllSelectionToggle!: (runIds: string[]) => void;
   @Input() onRegexFilterChange!: (regex: string) => void;
   @Input() onSelectionDblClick!: (runId: string) => void;
@@ -540,4 +543,131 @@ describe('runs_data_table', () => {
     tick();
     expect(requested[1].offset).toBe(0);
   }));
+
+  it('supports shift-click range selection and deselection', () => {
+    const onRangeSpy = jasmine.createSpy('onRangeSelectionToggle');
+    const fixture = createComponent({
+      data: [
+        {id: 'r0', run: 'Run 0', selected: false},
+        {id: 'r1', run: 'Run 1', selected: false},
+        {id: 'r2', run: 'Run 2', selected: false},
+        {id: 'r3', run: 'Run 3', selected: false},
+      ],
+    });
+    fixture.componentInstance.onRangeSelectionToggle = onRangeSpy;
+    fixture.detectChanges();
+
+    const dataTable = fixture.debugElement.query(By.directive(RunsDataTable))
+      .componentInstance as RunsDataTable;
+
+    // Select r0, then shift-click r2 to select r1 and r2.
+    dataTable.selectionClick(new MouseEvent('click', {detail: 1}), 'r0');
+    fixture.componentInstance.data = [
+      {id: 'r0', run: 'Run 0', selected: true},
+      {id: 'r1', run: 'Run 1', selected: false},
+      {id: 'r2', run: 'Run 2', selected: false},
+      {id: 'r3', run: 'Run 3', selected: false},
+    ];
+    fixture.detectChanges();
+
+    dataTable.selectionClick(
+      new MouseEvent('click', {detail: 1, shiftKey: true}),
+      'r2'
+    );
+    expect(onRangeSpy).toHaveBeenCalledOnceWith(['r1', 'r2']);
+
+    // Now all of r0..r2 are selected; clicking r0 deselects it, and shift-clicking r2 deselects r1..r2.
+    onRangeSpy.calls.reset();
+    fixture.componentInstance.data = [
+      {id: 'r0', run: 'Run 0', selected: true},
+      {id: 'r1', run: 'Run 1', selected: true},
+      {id: 'r2', run: 'Run 2', selected: true},
+      {id: 'r3', run: 'Run 3', selected: false},
+    ];
+    fixture.detectChanges();
+    dataTable.selectionClick(new MouseEvent('click', {detail: 1}), 'r0');
+    fixture.componentInstance.data = [
+      {id: 'r0', run: 'Run 0', selected: false},
+      {id: 'r1', run: 'Run 1', selected: true},
+      {id: 'r2', run: 'Run 2', selected: true},
+      {id: 'r3', run: 'Run 3', selected: false},
+    ];
+    fixture.detectChanges();
+    dataTable.selectionClick(
+      new MouseEvent('click', {detail: 1, shiftKey: true}),
+      'r2'
+    );
+    expect(onRangeSpy).toHaveBeenCalledOnceWith(['r1', 'r2']);
+  });
+
+  it('highlights only selected runs on row hover and clears on leave, virtual scroll, deselect, or destroy', () => {
+    const chartSync = TestBed.inject(ChartSyncService);
+    const manyRuns = Array.from({length: 80}, (_, i) => ({
+      id: `run${i}`,
+      run: `Run ${i}`,
+      selected: i === 0,
+    }));
+    const fixture = createComponent({
+      data: manyRuns,
+      scrollTop: 0,
+      viewportHeight: 10 * 48,
+    });
+    const hostEl = fixture.debugElement.query(By.directive(RunsDataTable))
+      .nativeElement as HTMLElement;
+    const rows = fixture.debugElement.queryAll(
+      By.css('tb-data-table-content-row')
+    );
+
+    // Unselected row does not highlight.
+    rows[1].nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Selected row highlights.
+    rows[0].nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+
+    // Scrolling the hovered row out of the virtual viewport clears the highlight.
+    fixture.componentInstance.scrollTop = 60 * 48;
+    fixture.detectChanges();
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Scroll back, hover run0 again, then deselect it -> highlight clears.
+    fixture.componentInstance.scrollTop = 0;
+    fixture.detectChanges();
+    const firstRow = fixture.debugElement.query(
+      By.css('tb-data-table-content-row[data-id="run0"]')
+    );
+    firstRow.nativeElement.dispatchEvent(
+      new MouseEvent('mouseover', {bubbles: true})
+    );
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    fixture.componentInstance.data = manyRuns.map((r) => ({
+      ...r,
+      selected: false,
+    }));
+    fixture.detectChanges();
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Re-select, hover, and verify host mouseleave clears highlight.
+    fixture.componentInstance.data = manyRuns;
+    fixture.detectChanges();
+    fixture.debugElement
+      .query(By.css('tb-data-table-content-row[data-id="run0"]'))
+      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    hostEl.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+
+    // Hover again and destroy -> highlight clears.
+    fixture.debugElement
+      .query(By.css('tb-data-table-content-row[data-id="run0"]'))
+      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+    expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
+    fixture.destroy();
+    expect(chartSync.highlightedRunId$.getValue()).toBeNull();
+  });
 });

@@ -22,6 +22,7 @@ import {Chart, ChartCallbacks, UPlotChartOptions} from './chart_types';
 import {ScaleType} from './scale_types';
 
 const MAX_POINTS_PER_PIXEL = 4;
+const DIMMED_SERIES_ALPHA = 0.12;
 
 type UPlotConstructor = {
   new (
@@ -122,6 +123,8 @@ export class UPlotChart implements Chart {
   private yScaleType = ScaleType.LINEAR;
   private plot: uPlotModule | null = null;
   private disposed = false;
+  private highlightedSeriesPredicate: ((seriesId: string) => boolean) | null =
+    null;
 
   // True when any visible series exceeded the decimation budget on the last
   // build, so zooming/panning in X must re-decimate to the visible slice.
@@ -345,6 +348,23 @@ export class UPlotChart implements Chart {
     // inherits the card background, so a theme change needs no canvas clear.
   }
 
+  setHighlightedSeriesPredicate(
+    predicate: ((seriesId: string) => boolean) | null
+  ): void {
+    if (this.disposed) return;
+    if (this.highlightedSeriesPredicate === predicate) return;
+    this.highlightedSeriesPredicate = predicate;
+    if (this.batchDepth > 0) {
+      this.pendingMetadataSync = true;
+      return;
+    }
+    if (!this.plot || this.data.length === 0) return;
+    this.plot.batch(() => {
+      this.applySeriesMetadata();
+      this.plot!.redraw(false);
+    });
+  }
+
   dispose(): void {
     this.disposed = true;
     this.plot?.destroy();
@@ -352,14 +372,25 @@ export class UPlotChart implements Chart {
     this.container.replaceChildren();
   }
 
+  private computeSeriesAlpha(seriesId: string): number {
+    const baseAlpha = this.metadata[seriesId]?.opacity ?? 1;
+    if (!this.highlightedSeriesPredicate) {
+      return baseAlpha;
+    }
+    return this.highlightedSeriesPredicate(seriesId)
+      ? baseAlpha
+      : Math.min(baseAlpha, DIMMED_SERIES_ALPHA);
+  }
+
   private applySeriesMetadata(): void {
     if (!this.plot) return;
     for (let index = 0; index < this.data.length; index++) {
       const series = this.plot.series[index + 1];
       if (!series) continue;
-      const metadata = this.metadata[this.data[index].id];
+      const seriesId = this.data[index].id;
+      const metadata = this.metadata[seriesId];
       series.show = metadata?.visible ?? false;
-      series.alpha = metadata?.opacity ?? 1;
+      series.alpha = this.computeSeriesAlpha(seriesId);
     }
   }
 
@@ -445,7 +476,7 @@ export class UPlotChart implements Chart {
       show: metadata?.visible ?? false,
       stroke,
       width: 2,
-      alpha: metadata?.opacity ?? 1,
+      alpha: this.computeSeriesAlpha(series.id),
       spanGaps: false,
       points: {
         // In mode 2 uPlot does not supply aligned point indices. Explicitly

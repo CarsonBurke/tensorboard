@@ -43,6 +43,14 @@ export interface Chart {
    */
   batch?(fn: () => void): void;
 
+  /**
+   * Optional solo-highlight filter: when non-null, series not matching the
+   * predicate are visually dimmed so the matching series stands out.
+   */
+  setHighlightedSeriesPredicate?(
+    predicate: ((seriesId: string) => boolean) | null
+  ): void;
+
   dispose(): void;
 }
 

@@ -23,6 +23,30 @@ limitations under the License.
     placeholder="Filter runs (regex)"
   ></tb-filter-input>
 </div>
+<div
+  class="selection-status-bar"
+  *ngIf="selectedCount > 0 || showSelectedOnly"
+>
+  <button
+    mat-button
+    class="selected-only-toggle"
+    [class.active]="showSelectedOnly"
+    [attr.aria-pressed]="showSelectedOnly"
+    title="Show only selected runs"
+    (click)="onToggleShowSelectedOnly.emit()"
+  >
+    Selected ({{ selectedCount }})
+  </button>
+  <button
+    *ngIf="selectedCount > 0"
+    mat-button
+    class="clear-selection-button"
+    title="Deselect all runs"
+    (click)="onClearSelection.emit()"
+  >
+    Clear
+  </button>
+</div>
 <filterbar></filterbar>
 <div class="table-container">
   <tb-data-table

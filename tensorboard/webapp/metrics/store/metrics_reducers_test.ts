@@ -4905,6 +4905,44 @@ describe('metrics reducers', () => {
       });
     });
 
+    describe('#allCardViewBoxesReset', () => {
+      it('resets userViewBox across all cards while preserving other card state', () => {
+        const state1 = buildMetricsState({
+          cardStateMap: {
+            card1: {
+              userViewBox: {x: [1, 5], y: [2, 5]},
+              logScale: true,
+            },
+            card2: {
+              userViewBox: {x: [10, 20], y: [0, 1]},
+            },
+            card3: {
+              logScale: false,
+            },
+          },
+        });
+
+        const state2 = reducers(state1, actions.allCardViewBoxesReset());
+
+        expect(state2.cardStateMap).toEqual({
+          card1: {
+            userViewBox: null,
+            logScale: true,
+          },
+          card2: {
+            userViewBox: null,
+          },
+          card3: {
+            logScale: false,
+          },
+        });
+
+        // No-op when no cards have an overridden viewBox.
+        const state3 = reducers(state2, actions.allCardViewBoxesReset());
+        expect(state3).toBe(state2);
+      });
+    });
+
     describe('#linkedTimeToggled', () => {
       const imageCardId = 'test image card id "plugin":"images"';
       const cardMetadataMap = {

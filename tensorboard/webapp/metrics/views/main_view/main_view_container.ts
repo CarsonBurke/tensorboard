@@ -12,13 +12,25 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {ChangeDetectionStrategy, Component} from '@angular/core';
-import {Store} from '@ngrx/store';
-import {Observable} from 'rxjs';
-import {map, takeWhile} from 'rxjs/operators';
-import {State} from '../../../app_state';
-import {DataLoadState} from '../../../types/data';
+import {DOCUMENT} from '@angular/common';
 import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Inject,
+  NgZone,
+  OnDestroy,
+  OnInit,
+} from '@angular/core';
+import {Store} from '@ngrx/store';
+import {fromEvent, Observable, Subject} from 'rxjs';
+import {map, takeUntil, takeWhile} from 'rxjs/operators';
+import {State} from '../../../app_state';
+import {manualReload} from '../../../core/actions';
+import {DataLoadState} from '../../../types/data';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {
+  allCardViewBoxesReset,
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
   metricsShowAllPlugins,
@@ -33,6 +45,27 @@ import {
 } from '../../store';
 import {PluginType} from '../../types';
 
+const BLOCKING_OVERLAY_SELECTOR =
+  '.cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
+
+function getDeepEventTarget(event: Event): EventTarget | null {
+  const path = event.composedPath?.();
+  return path && path.length > 0 ? path[0] : event.target;
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tagName = target.tagName;
+  return (
+    tagName === 'INPUT' ||
+    tagName === 'TEXTAREA' ||
+    tagName === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
 @Component({
   standalone: false,
   selector: 'metrics-main-view',
@@ -43,16 +76,27 @@ import {PluginType} from '../../types';
       [initialTagsLoading]="initialTagsLoading$ | async"
       [filteredPluginTypes]="filteredPluginTypes$ | async"
       [slideOutMenuOpen]="isSlideoutMenuOpen$ | async"
+      [syncZoomEnabled]="syncZoomEnabled$ | async"
       (onSettingsButtonClicked)="onSettingsButtonClicked()"
       (onCloseSidepaneButtonClicked)="onCloseSidepaneButtonClicked()"
       (onPluginTypeToggled)="onPluginVisibilityToggled($event)"
       (onPluginTypeAllToggled)="onShowAllPlugins()"
+      (onSyncZoomToggled)="onSyncZoomToggled()"
+      (onResetAllZooms)="onResetAllZooms()"
     ></metrics-main-view-component>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MainViewContainer {
-  constructor(private readonly store: Store<State>) {
+export class MainViewContainer implements OnInit, OnDestroy {
+  private readonly ngUnsubscribe = new Subject<void>();
+
+  constructor(
+    private readonly store: Store<State>,
+    private readonly chartSync: ChartSyncService,
+    private readonly ngZone: NgZone,
+    private readonly hostRef: ElementRef<HTMLElement>,
+    @Inject(DOCUMENT) private readonly document: Document
+  ) {
     this.isSidepaneOpen$ = this.store.select(isMetricsSettingsPaneOpen);
     this.initialTagsLoading$ = this.store
       .select(getMetricsTagMetadataLoadState)
@@ -77,6 +121,7 @@ export class MainViewContainer {
       getMetricsFilteredPluginTypes
     );
     this.isSlideoutMenuOpen$ = this.store.select(isMetricsSlideoutMenuOpen);
+    this.syncZoomEnabled$ = this.chartSync.syncZoomEnabled$;
   }
 
   readonly isSidepaneOpen$: Observable<boolean>;
@@ -88,6 +133,138 @@ export class MainViewContainer {
   readonly filteredPluginTypes$;
 
   readonly isSlideoutMenuOpen$: Observable<boolean>;
+
+  readonly syncZoomEnabled$: Observable<boolean>;
+
+  ngOnInit() {
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent<KeyboardEvent>(this.document, 'keydown')
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe((event) => this.handleKeyDown(event));
+    });
+  }
+
+  ngOnDestroy() {
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
+  }
+
+  private isViewActive(): boolean {
+    const host = this.hostRef.nativeElement;
+    if (!host || !host.isConnected) {
+      return false;
+    }
+    const style = this.document.defaultView?.getComputedStyle(host);
+    if (style && (style.visibility === 'hidden' || style.display === 'none')) {
+      return false;
+    }
+    return true;
+  }
+
+  private handleKeyDown(event: KeyboardEvent): void {
+    if (
+      event.defaultPrevented ||
+      event.repeat ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.isComposing
+    ) {
+      return;
+    }
+
+    if (!this.isViewActive()) {
+      return;
+    }
+
+    if (this.document.querySelector(BLOCKING_OVERLAY_SELECTOR)) {
+      return;
+    }
+
+    const target = getDeepEventTarget(event);
+    if (isEditableElement(target)) {
+      if (event.key === 'Escape') {
+        (target as HTMLElement).blur();
+      }
+      return;
+    }
+
+    const host = this.hostRef.nativeElement;
+    switch (event.key) {
+      case '/': {
+        const tagInput = host.querySelector<HTMLInputElement>(
+          'metrics-tag-filter input'
+        );
+        if (tagInput) {
+          event.preventDefault();
+          tagInput.focus();
+          tagInput.select();
+        }
+        break;
+      }
+      case 'f': {
+        if (event.shiftKey) break;
+        const dashboardRoot = host.closest('metrics-dashboard') ?? this.document;
+        const runInput = dashboardRoot.querySelector<HTMLInputElement>(
+          'runs-data-table .run-filter input'
+        );
+        if (runInput) {
+          event.preventDefault();
+          runInput.focus();
+          runInput.select();
+        }
+        break;
+      }
+      case 'r': {
+        if (event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.store.dispatch(manualReload());
+        });
+        break;
+      }
+      case 'x': {
+        if (event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.chartSync.toggleSyncZoom();
+        });
+        break;
+      }
+      case 'l': {
+        if (event.shiftKey) break;
+        const controls = this.chartSync.getHoveredCardControls();
+        if (controls) {
+          event.preventDefault();
+          this.ngZone.run(() => {
+            controls.toggleLogScale();
+          });
+        }
+        break;
+      }
+      case 'z': {
+        if (event.shiftKey) break;
+        const controls = this.chartSync.getHoveredCardControls();
+        if (controls) {
+          event.preventDefault();
+          this.ngZone.run(() => {
+            controls.resetZoom();
+          });
+        }
+        break;
+      }
+      case 'Z': {
+        if (!event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.onResetAllZooms();
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  }
 
   onSettingsButtonClicked() {
     this.store.dispatch(metricsSettingsPaneToggled());
@@ -103,5 +280,14 @@ export class MainViewContainer {
 
   onShowAllPlugins() {
     this.store.dispatch(metricsShowAllPlugins());
+  }
+
+  onSyncZoomToggled() {
+    this.chartSync.toggleSyncZoom();
+  }
+
+  onResetAllZooms() {
+    this.store.dispatch(allCardViewBoxesReset());
+    this.chartSync.triggerResetAllZooms();
   }
 }

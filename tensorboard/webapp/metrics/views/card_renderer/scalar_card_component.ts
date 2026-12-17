@@ -15,14 +15,20 @@ limitations under the License.
 import {ComponentType} from '@angular/cdk/overlay';
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
   Input,
+  NgZone,
+  OnDestroy,
+  OnInit,
   Output,
   ViewChild,
 } from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
+import {fromEvent, Subject} from 'rxjs';
+import {takeUntil} from 'rxjs/operators';
 import {DataLoadState} from '../../../types/data';
 import {
   TimeSelection,
@@ -37,6 +43,10 @@ import {
   siNumberFormatter,
 } from '../../../widgets/line_chart_v2/lib/formatter';
 import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
+import {
+  ChartSyncService,
+  HoveredCardControls,
+} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {LineChartComponent} from '../../../widgets/line_chart_v2/line_chart_component';
 import {
   RendererType,
@@ -95,7 +105,7 @@ interface TooltipDataCache {
   styleUrls: ['scalar_card_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ScalarCardComponent<Downloader> {
+export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly DataLoadState = DataLoadState;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
@@ -166,7 +176,46 @@ export class ScalarCardComponent<Downloader> {
   @ViewChild('dataTableContainer')
   dataTableContainer?: ElementRef;
 
-  constructor(private readonly ref: ElementRef, private dialog: MatDialog) {}
+  private readonly ngUnsubscribe = new Subject<void>();
+  private readonly hoveredCardControls: HoveredCardControls = {
+    toggleLogScale: () => {
+      this.toggleYScaleType();
+      this.changeDetector.markForCheck();
+    },
+    resetZoom: () => {
+      this.resetDomain();
+      this.changeDetector.markForCheck();
+    },
+  };
+
+  constructor(
+    private readonly ref: ElementRef<HTMLElement>,
+    private dialog: MatDialog,
+    private readonly changeDetector: ChangeDetectorRef,
+    private readonly chartSync: ChartSyncService,
+    private readonly ngZone: NgZone
+  ) {}
+
+  ngOnInit() {
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent(this.ref.nativeElement, 'mouseenter', {passive: true})
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe(() => {
+          this.chartSync.setHoveredCardControls(this.hoveredCardControls);
+        });
+      fromEvent(this.ref.nativeElement, 'mouseleave', {passive: true})
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe(() => {
+          this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+        });
+    });
+  }
+
+  ngOnDestroy() {
+    this.chartSync.clearHoveredCardControls(this.hoveredCardControls);
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
+  }
 
   ngOnChanges() {
     if (this.cardState?.tableSorting) {

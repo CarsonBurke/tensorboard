@@ -38,7 +38,9 @@ import {Action, Store} from '@ngrx/store';
 import {MockStore, provideMockStore} from '@ngrx/store/testing';
 import {of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
+import {manualReload} from '../../../core/actions';
 import {CustomizationModule} from '../../../customization/customization_module';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import * as selectors from '../../../selectors';
 import {
   getMetricsCardMinWidth,
@@ -2447,5 +2449,185 @@ describe('customizable share button ', () => {
     fixture.detectChanges();
 
     expect(fixture.debugElement.query(By.css('test-share-button'))).toBeNull();
+  });
+});
+
+describe('chart sync toolbar and keyboard shortcuts', () => {
+  let store: MockStore<State>;
+  let chartSync: ChartSyncService;
+  let dispatchedActions: Action[];
+
+  beforeEach(async () => {
+    window.localStorage.removeItem('tb_sync_zoom_enabled');
+    await TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule, ScrollingModule],
+      declarations: [MainViewComponent, MainViewContainer],
+      providers: [
+        provideMockStore({
+          initialState: buildMockState(
+            appStateFromMetricsState(buildMetricsState())
+          ),
+        }),
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    }).compileComponents();
+
+    dispatchedActions = [];
+    store = TestBed.inject<Store<State>>(Store) as MockStore<State>;
+    (spyOn(store, 'dispatch') as jasmine.Spy).and.callFake((action: Action) => {
+      dispatchedActions.push(action);
+    });
+    store.overrideSelector(selectors.getMetricsTagFilter, '');
+    store.overrideSelector(
+      selectors.getMetricsFilteredPluginTypes,
+      new Set<PluginType>()
+    );
+    store.overrideSelector(selectors.getMetricsTagMetadataLoadState, {
+      state: DataLoadState.LOADED,
+      lastLoadedTimeInMs: 1,
+    });
+    store.overrideSelector(selectors.isMetricsSettingsPaneOpen, false);
+    store.overrideSelector(selectors.isMetricsSlideoutMenuOpen, false);
+    chartSync = TestBed.inject(ChartSyncService);
+    chartSync.setSyncZoomEnabled(false);
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem('tb_sync_zoom_enabled');
+    store?.resetSelectors();
+  });
+
+  it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {
+    const fixture = TestBed.createComponent(MainViewContainer);
+    fixture.detectChanges();
+
+    let resetAllCount = 0;
+    const sub = chartSync.resetAllZooms$.subscribe(() => resetAllCount++);
+    const toggleLogSpy = jasmine.createSpy('toggleLogScale');
+    const resetZoomSpy = jasmine.createSpy('resetZoom');
+    chartSync.setHoveredCardControls({
+      toggleLogScale: toggleLogSpy,
+      resetZoom: resetZoomSpy,
+    });
+
+    const syncBtn = fixture.debugElement.query(By.css('.sync-zoom-button'));
+    expect(syncBtn.attributes['aria-pressed']).toBe('false');
+    syncBtn.nativeElement.click();
+    fixture.detectChanges();
+    expect(chartSync.isSyncZoomEnabled()).toBeTrue();
+    expect(syncBtn.attributes['aria-pressed']).toBe('true');
+
+    // Keyboard shortcuts: x toggles sync zoom, r reloads, l toggles log scale, z resets card, Shift+Z resets all.
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+    expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'r'}));
+    expect(dispatchedActions).toContain(manualReload());
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'l'}));
+    expect(toggleLogSpy).toHaveBeenCalledTimes(1);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'z'}));
+    expect(resetZoomSpy).toHaveBeenCalledTimes(1);
+
+    // '/' focuses tag filter input inside the view, 'f' focuses run filter input.
+    const tagFilterHost = fixture.nativeElement.querySelector(
+      'metrics-tag-filter'
+    ) as HTMLElement;
+    const tagInput = document.createElement('input');
+    tagFilterHost.appendChild(tagInput);
+    const runTable = document.createElement('runs-data-table');
+    const runFilterWrap = document.createElement('div');
+    runFilterWrap.className = 'run-filter';
+    const runInput = document.createElement('input');
+    runFilterWrap.appendChild(runInput);
+    runTable.appendChild(runFilterWrap);
+    document.body.appendChild(runTable);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
+      expect(document.activeElement).toBe(tagInput);
+      tagInput.blur();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'}));
+      expect(document.activeElement).toBe(runInput);
+      runInput.blur();
+    } finally {
+      tagInput.remove();
+      runTable.remove();
+    }
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Z', shiftKey: true})
+    );
+    expect(resetAllCount).toBe(1);
+    expect(dispatchedActions).toContain(actions.allCardViewBoxesReset());
+
+    // Modifier keys and key repeat are ignored.
+    const reloadCountBefore = dispatchedActions.filter(
+      (a) => a.type === manualReload.type
+    ).length;
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'r', ctrlKey: true})
+    );
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'r', repeat: true})
+    );
+    expect(
+      dispatchedActions.filter((a) => a.type === manualReload.type).length
+    ).toBe(reloadCountBefore);
+
+    // Shortcuts are ignored when a dialog backdrop is open.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    document.body.appendChild(dialog);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    } finally {
+      dialog.remove();
+    }
+
+    // Shortcuts are ignored when the view is hidden (inactive plugin tab).
+    fixture.nativeElement.style.visibility = 'hidden';
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
+    expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    fixture.nativeElement.style.visibility = '';
+
+    // Shortcuts must be ignored while focused inside an input (or Shadow DOM input)
+    // and Escape blurs the focused input.
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const shadowHost = document.createElement('div');
+    const shadowRoot = shadowHost.attachShadow({mode: 'open'});
+    const shadowInput = document.createElement('input');
+    shadowRoot.appendChild(shadowInput);
+    document.body.appendChild(shadowHost);
+    try {
+      input.focus();
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'x', bubbles: true})
+      );
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape', bubbles: true})
+      );
+      expect(document.activeElement).not.toBe(input);
+
+      shadowInput.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'x',
+          bubbles: true,
+          composed: true,
+        })
+      );
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    } finally {
+      input.remove();
+      shadowHost.remove();
+      sub.unsubscribe();
+      chartSync.setHoveredCardControls(null);
+      fixture.destroy();
+    }
   });
 });

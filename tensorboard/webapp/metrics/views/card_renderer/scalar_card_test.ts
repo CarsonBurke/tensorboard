@@ -86,6 +86,7 @@ import {
   siNumberFormatter,
 } from '../../../widgets/line_chart_v2/lib/formatter';
 import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   DataSeries,
   DataSeriesMetadataMap,
@@ -5540,5 +5541,32 @@ describe('scalar card', () => {
       x: [0, 1],
       y: [11, 22],
     });
+  }));
+
+  it('registers hoveredCardControls on mouseenter and clears on mouseleave and destroy', fakeAsync(() => {
+    const chartSync = TestBed.inject(ChartSyncService);
+    const fixture = createComponent('card1');
+    fixture.detectChanges();
+
+    const cardEl = fixture.debugElement.query(By.css('scalar-card-component'))
+      .nativeElement as HTMLElement;
+    expect(chartSync.getHoveredCardControls()).toBeNull();
+
+    cardEl.dispatchEvent(new MouseEvent('mouseenter'));
+    const controls = chartSync.getHoveredCardControls();
+    expect(controls).not.toBeNull();
+
+    controls!.toggleLogScale();
+    expect(dispatchedActions).toContain(
+      metricsCardStateUpdated({cardId: 'card1', settings: {logScale: true}})
+    );
+
+    cardEl.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(chartSync.getHoveredCardControls()).toBeNull();
+
+    cardEl.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(chartSync.getHoveredCardControls()).not.toBeNull();
+    fixture.destroy();
+    expect(chartSync.getHoveredCardControls()).toBeNull();
   }));
 });
