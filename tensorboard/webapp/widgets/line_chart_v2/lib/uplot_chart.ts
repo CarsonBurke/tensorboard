@@ -138,7 +138,6 @@ export class UPlotChart implements Chart {
   private pendingDataRefresh = false;
   private pendingMetadataSync = false;
   private pendingScaleUpdate = false;
-  private pendingRedraw = false;
 
   constructor(options: UPlotChartOptions) {
     this.callbacks = options.callbacks;
@@ -168,7 +167,6 @@ export class UPlotChart implements Chart {
     const dataRefresh = this.pendingDataRefresh;
     const metadataSync = this.pendingMetadataSync;
     const scaleUpdate = this.pendingScaleUpdate;
-    const redraw = this.pendingRedraw;
 
     this.pendingRecreate = false;
     this.pendingSeriesSync = false;
@@ -176,12 +174,15 @@ export class UPlotChart implements Chart {
     this.pendingDataRefresh = false;
     this.pendingMetadataSync = false;
     this.pendingScaleUpdate = false;
-    this.pendingRedraw = false;
 
     if (recreate || !this.plot || this.data.length === 0) {
       if (recreate || seriesSync || dataRefresh || this.data.length === 0) {
         this.recreate();
       }
+      return;
+    }
+
+    if (!seriesSync && !metadataSync && !dataRefresh && !scaleUpdate) {
       return;
     }
 
@@ -207,9 +208,6 @@ export class UPlotChart implements Chart {
           min: this.viewBox.y[0],
           max: this.viewBox.y[1],
         });
-      }
-      if (!scaleUpdate && (dataRefresh || metadataSync || redraw)) {
-        this.plot!.redraw(false);
       }
     });
   }
@@ -558,7 +556,10 @@ export class UPlotChart implements Chart {
 
     for (let bucket = 0; bucket < bucketCount; bucket++) {
       const start = sliceStart + Math.floor(bucket * stride);
-      const end = Math.min(sliceEnd, sliceStart + Math.floor((bucket + 1) * stride));
+      const end =
+        bucket === bucketCount - 1
+          ? sliceEnd
+          : Math.min(sliceEnd, sliceStart + Math.floor((bucket + 1) * stride));
       if (end <= start) continue;
 
       let minIdx = -1;

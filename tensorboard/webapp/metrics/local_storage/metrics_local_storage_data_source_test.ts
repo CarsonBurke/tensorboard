@@ -274,6 +274,33 @@ describe('metrics_local_storage_data_source', () => {
     );
   });
 
+  it('persists logScale toggles on existing cards', () => {
+    dataSource.setState('namespace1', ['foo'], {
+      tagGroupExpanded: new Map(),
+      tagGroupPageIndex: new Map(),
+      cardState: new Map([['card1', {chartHeight: 420}]]),
+    });
+    dataSource.setState('namespace1', ['foo'], {
+      tagGroupExpanded: new Map(),
+      tagGroupPageIndex: new Map(),
+      cardState: new Map([['card1', {chartHeight: 420, logScale: true}]]),
+    });
+    expect(
+      new MetricsLocalStorageDataSource().getState('namespace1', ['foo'])
+        .cardState
+    ).toEqual(new Map([['card1', {chartHeight: 420, logScale: true}]]));
+
+    dataSource.setState('namespace1', ['foo'], {
+      tagGroupExpanded: new Map(),
+      tagGroupPageIndex: new Map(),
+      cardState: new Map([['card1', {chartHeight: 420, logScale: false}]]),
+    });
+    expect(
+      new MetricsLocalStorageDataSource().getState('namespace1', ['foo'])
+        .cardState
+    ).toEqual(new Map([['card1', {chartHeight: 420, logScale: false}]]));
+  });
+
   it('keeps stored card state for cards the caller did not pass', () => {
     dataSource.setState('namespace1', ['foo'], {
       tagGroupExpanded: new Map(),

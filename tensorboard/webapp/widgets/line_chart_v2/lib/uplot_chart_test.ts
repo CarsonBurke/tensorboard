@@ -375,6 +375,14 @@ describe('line_chart_v2/lib/uplot_chart test', () => {
         chart.setViewBox({x: [0, 11], y: [0, 11]});
       });
       expect(drawCount).toBe(1);
+
+      // No-op batches (e.g. theme toggles or unrelated Angular inputs) must
+      // not clear or redraw the canvas.
+      drawCount = 0;
+      chart.batch(() => {
+        chart.setUseDarkMode(true);
+      });
+      expect(drawCount).toBe(0);
     } finally {
       chart.dispose();
     }

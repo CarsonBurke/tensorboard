@@ -294,8 +294,8 @@ export class RunsTableContainer implements OnInit, OnDestroy {
             switchMap((catalog) =>
               catalog
                 ? of(
-                    Object.values(catalog.totals).reduce(
-                      (sum, n) => sum + n,
+                    this.experimentIds.reduce(
+                      (sum, id) => sum + (catalog.totals[id] ?? 0),
                       0
                     ) > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT
                   )

@@ -417,10 +417,20 @@ export class LineChartInteractiveViewComponent
               });
               break;
             }
-            case InteractionState.NONE:
+            case InteractionState.NONE: {
+              const wasAttached = this.tooltipDisplayAttached;
               this.updateTooltip(event);
-              this.changeDetector.detectChanges();
+              if (this.tooltipDisplayAttached && !wasAttached) {
+                // Re-enter NgZone on false -> true overlay attachment so CDK's
+                // afterNextRender positioning runs on ApplicationRef.tick().
+                this.ngZone.run(() => {
+                  this.changeDetector.markForCheck();
+                });
+              } else {
+                this.changeDetector.detectChanges();
+              }
               break;
+            }
             case InteractionState.PANNING: {
               const deltaX = -event.movementX;
               const deltaY = -event.movementY;

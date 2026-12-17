@@ -228,6 +228,7 @@ function cardStateFingerprint(
       value?.tableExpanded,
       value?.chartHeight,
       value?.tableHeight,
+      value?.logScale,
     ])
   );
 }
