@@ -51,6 +51,7 @@ export interface PersistedCardState {
   tableExpanded?: boolean;
   chartHeight?: number;
   tableHeight?: number;
+  logScale?: boolean;
 }
 
 export interface MetricsLocalStorageState {
@@ -167,6 +168,9 @@ function sanitizeCardState(value: unknown): PersistedCardState | null {
   }
   if (isPersistedDimension(stored.tableHeight)) {
     sanitized.tableHeight = stored.tableHeight;
+  }
+  if (typeof stored.logScale === 'boolean') {
+    sanitized.logScale = stored.logScale;
   }
   return Object.keys(sanitized).length === 0 ? null : sanitized;
 }

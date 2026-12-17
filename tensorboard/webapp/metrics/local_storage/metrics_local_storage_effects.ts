@@ -77,6 +77,9 @@ function projectPersistedCardState(
     if (cardState.tableHeight !== undefined) {
       persisted.tableHeight = cardState.tableHeight;
     }
+    if (cardState.logScale !== undefined) {
+      persisted.logScale = cardState.logScale;
+    }
     if (Object.keys(persisted).length > 0) {
       projected.set(cardId, persisted);
     }
