@@ -27,7 +27,9 @@ import {
   ElementRef,
   EventEmitter,
   HostBinding,
+  Injectable,
   Input,
+  NgZone,
   OnChanges,
   OnDestroy,
   Output,
@@ -38,12 +40,21 @@ import {
 import {
   BehaviorSubject,
   fromEvent,
+  merge,
+  Observable,
   of,
   Subject,
-  Subscription,
   timer,
 } from 'rxjs';
-import {filter, map, switchMap, takeUntil, tap} from 'rxjs/operators';
+import {
+  distinctUntilChanged,
+  filter,
+  map,
+  shareReplay,
+  switchMap,
+  takeUntil,
+  tap,
+} from 'rxjs/operators';
 import {MouseEventButtons} from '../../../util/dom';
 import {
   DataSeries,
@@ -100,6 +111,38 @@ export interface TooltipTemplateContext {
 }
 
 export type TooltipTemplate = TemplateRef<TooltipTemplateContext>;
+
+/**
+ * Shares a single pair of window keydown/keyup listeners across all mounted
+ * charts (instead of 2 Zone-patched listeners per chart). Listeners are
+ * attached outside Angular's zone and automatically torn down when the last
+ * subscriber unsubscribes via `refCount: true`.
+ */
+@Injectable({providedIn: 'root'})
+export class PanModifierKeyService {
+  readonly specialKeyPressed$: Observable<boolean>;
+
+  constructor(ngZone: NgZone) {
+    this.specialKeyPressed$ = new Observable<boolean>((subscriber) => {
+      return ngZone.runOutsideAngular(() => {
+        const sub = merge(
+          fromEvent<KeyboardEvent>(window, 'keydown', {passive: true}).pipe(
+            map((event) => Boolean(event.shiftKey || event.altKey))
+          ),
+          fromEvent<KeyboardEvent>(window, 'keyup', {passive: true}).pipe(
+            map((event) => Boolean(event.shiftKey || event.altKey))
+          ),
+          fromEvent<FocusEvent>(window, 'blur', {passive: true}).pipe(
+            map(() => false)
+          )
+        )
+          .pipe(distinctUntilChanged())
+          .subscribe(subscriber);
+        return () => sub.unsubscribe();
+      });
+    }).pipe(shareReplay({bufferSize: 1, refCount: true}));
+  }
+}
 
 @Component({
   standalone: false,
@@ -234,29 +277,21 @@ export class LineChartInteractiveViewComponent
   // the recompute can be deferred until it becomes observable again.
   private cursoredDataStale = false;
   private readonly ngUnsubscribe = new Subject<void>();
-  private readonly subscriptions: Subscription[] = [];
 
   constructor(
     private readonly changeDetector: ChangeDetectorRef,
-    readonly scrollStrategy: RepositionScrollStrategy
+    readonly scrollStrategy: RepositionScrollStrategy,
+    private readonly ngZone: NgZone,
+    private readonly panModifierKeys: PanModifierKeyService
   ) {}
 
   ngAfterViewInit() {
-    this.subscriptions.push(
-      this.state.subscribe((state) => {
-        if (state === InteractionState.NONE && this.cursoredDataStale) {
-          this.updateCursoredDataAndTooltipVisibility();
-        }
-        this.onInteractionStateChange.emit(state);
-      })
-    );
-    this.ngUnsubscribe.pipe(
-      map(() => {
-        this.subscriptions.forEach((subscription) =>
-          subscription.unsubscribe()
-        );
-      })
-    );
+    this.state.pipe(takeUntil(this.ngUnsubscribe)).subscribe((state) => {
+      if (state === InteractionState.NONE && this.cursoredDataStale) {
+        this.updateCursoredDataAndTooltipVisibility();
+      }
+      this.onInteractionStateChange.emit(state);
+    });
     // dblclick event cannot be prevented. Using css to disallow selecting instead.
     fromEvent<MouseEvent>(this.dotsContainer.nativeElement, 'dblclick', {
       passive: true,
@@ -268,27 +303,12 @@ export class LineChartInteractiveViewComponent
         this.changeDetector.markForCheck();
       });
 
-    fromEvent<MouseEvent>(window, 'keydown', {
-      passive: true,
-    })
+    this.panModifierKeys.specialKeyPressed$
       .pipe(takeUntil(this.ngUnsubscribe))
-      .subscribe((event) => {
-        const newState = this.shouldPan(event);
+      .subscribe((newState) => {
         if (newState !== this.specialKeyPressed) {
           this.specialKeyPressed = newState;
-          this.changeDetector.markForCheck();
-        }
-      });
-
-    fromEvent<MouseEvent>(window, 'keyup', {
-      passive: true,
-    })
-      .pipe(takeUntil(this.ngUnsubscribe))
-      .subscribe((event) => {
-        const newState = this.shouldPan(event);
-        if (newState !== this.specialKeyPressed) {
-          this.specialKeyPressed = newState;
-          this.changeDetector.markForCheck();
+          this.changeDetector.detectChanges();
         }
       });
 
@@ -380,56 +400,64 @@ export class LineChartInteractiveViewComponent
         this.changeDetector.markForCheck();
       });
 
-    fromEvent<MouseEvent>(this.dotsContainer.nativeElement, 'mousemove', {
-      passive: true,
-    })
-      .pipe(takeUntil(this.ngUnsubscribe))
-      .subscribe((event) => {
-        switch (this.state.getValue()) {
-          case InteractionState.SCROLL_ZOOMING: {
-            this.state.next(InteractionState.NONE);
-            this.updateTooltip(event);
-            this.changeDetector.markForCheck();
-            break;
-          }
-          case InteractionState.NONE:
-            this.updateTooltip(event);
-            this.changeDetector.markForCheck();
-            break;
-          case InteractionState.PANNING: {
-            const deltaX = -event.movementX;
-            const deltaY = -event.movementY;
-            const {width: domWidth, height: domHeight} = this.domDim;
-            const xMin = this.getDataX(deltaX);
-            const xMax = this.getDataX(domWidth + deltaX);
-            const yMin = this.getDataY(domHeight + deltaY);
-            const yMax = this.getDataY(deltaY);
-            this.onViewExtentChange.emit({
-              dataExtent: {
-                x: [xMin, xMax],
-                y: [yMin, yMax],
-              },
-            });
-            break;
-          }
-          case InteractionState.DRAG_ZOOMING:
-            {
+    // Run high-frequency mousemove outside Angular's zone so hovering a chart
+    // only updates this interactive overlay instead of ticking the entire app.
+    this.ngZone.runOutsideAngular(() => {
+      fromEvent<MouseEvent>(this.dotsContainer.nativeElement, 'mousemove', {
+        passive: true,
+      })
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe((event) => {
+          switch (this.state.getValue()) {
+            case InteractionState.SCROLL_ZOOMING: {
+              this.ngZone.run(() => {
+                this.state.next(InteractionState.NONE);
+                this.updateTooltip(event);
+                this.changeDetector.markForCheck();
+              });
+              break;
+            }
+            case InteractionState.NONE:
+              this.updateTooltip(event);
+              this.changeDetector.detectChanges();
+              break;
+            case InteractionState.PANNING: {
+              const deltaX = -event.movementX;
+              const deltaY = -event.movementY;
+              const {width: domWidth, height: domHeight} = this.domDim;
+              const xMin = this.getDataX(deltaX);
+              const xMax = this.getDataX(domWidth + deltaX);
+              const yMin = this.getDataY(domHeight + deltaY);
+              const yMax = this.getDataY(deltaY);
+              this.ngZone.run(() => {
+                this.onViewExtentChange.emit({
+                  dataExtent: {
+                    x: [xMin, xMax],
+                    y: [yMin, yMax],
+                  },
+                });
+              });
+              break;
+            }
+            case InteractionState.DRAG_ZOOMING:
               if (!this.dragStartCoord) {
                 break;
               }
-              const xs = [this.dragStartCoord.x, event.offsetX];
-              const ys = [this.dragStartCoord.y, event.offsetY];
+              const minX = Math.min(this.dragStartCoord.x, event.offsetX);
+              const maxX = Math.max(this.dragStartCoord.x, event.offsetX);
+              const minY = Math.min(this.dragStartCoord.y, event.offsetY);
+              const maxY = Math.max(this.dragStartCoord.y, event.offsetY);
               this.zoomBoxInUiCoordinate = {
-                x: Math.min(...xs),
-                width: Math.max(...xs) - Math.min(...xs),
-                y: Math.min(...ys),
-                height: Math.max(...ys) - Math.min(...ys),
+                x: minX,
+                width: maxX - minX,
+                y: minY,
+                height: maxY - minY,
               };
-            }
-            this.changeDetector.markForCheck();
-            break;
-        }
-      });
+              this.changeDetector.detectChanges();
+              break;
+          }
+        });
+    });
 
     fromEvent<WheelEvent>(this.dotsContainer.nativeElement, 'wheel', {
       passive: false,
@@ -587,39 +615,32 @@ export class LineChartInteractiveViewComponent
       return;
     }
 
-    this.cursoredData = this.isCursorInside
-      ? (this.seriesData
-          .map((seriesDatum) => {
-            return {
-              seriesDatum: seriesDatum,
-              metadata: this.seriesMetadataMap[seriesDatum.id],
-            };
-          })
-          .filter(({seriesDatum, metadata}) => {
-            // Series without points have no point to put in the tooltip.
-            return (
-              seriesDatum.points.length > 0 &&
-              metadata &&
-              metadata.visible &&
-              !Boolean(metadata.aux)
-            );
-          })
-          .map(({seriesDatum, metadata}) => {
-            const index = findClosestIndex(seriesDatum.points, cursorLoc.x);
-            const dataPoint = seriesDatum.points[index];
-            return {
-              id: seriesDatum.id,
-              closestPointIndex: index,
-              dataPoint,
-              domPoint: {
-                x: this.getDomX(dataPoint.x),
-                y: this.getDomY(dataPoint.y),
-              },
-              metadata,
-            };
-          })
-          .filter((tooltipDatumOrNull) => tooltipDatumOrNull) as TooltipDatum[])
-      : [];
-    this.tooltipDisplayAttached = Boolean(this.cursoredData.length);
+    if (!this.isCursorInside) {
+      this.cursoredData = [];
+      this.tooltipDisplayAttached = false;
+      return;
+    }
+
+    const cursoredData: TooltipDatum[] = [];
+    for (let i = 0; i < this.seriesData.length; i++) {
+      const seriesDatum = this.seriesData[i];
+      if (seriesDatum.points.length === 0) continue;
+      const metadata = this.seriesMetadataMap[seriesDatum.id];
+      if (!metadata || !metadata.visible || Boolean(metadata.aux)) continue;
+      const index = findClosestIndex(seriesDatum.points, cursorLoc.x);
+      const dataPoint = seriesDatum.points[index];
+      cursoredData.push({
+        id: seriesDatum.id,
+        closestPointIndex: index,
+        dataPoint,
+        domPoint: {
+          x: this.getDomX(dataPoint.x),
+          y: this.getDomY(dataPoint.y),
+        },
+        metadata,
+      });
+    }
+    this.cursoredData = cursoredData;
+    this.tooltipDisplayAttached = cursoredData.length > 0;
   }
 }

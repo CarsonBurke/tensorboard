@@ -37,6 +37,12 @@ export interface Chart {
 
   setUseDarkMode(useDarkMode: boolean): void;
 
+  /**
+   * Optional batch wrapper allowing callers to coalesce multiple mutations
+   * (metadata, data, viewBox, scale) into a single redraw pass.
+   */
+  batch?(fn: () => void): void;
+
   dispose(): void;
 }
 
