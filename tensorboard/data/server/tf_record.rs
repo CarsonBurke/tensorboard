@@ -270,11 +270,13 @@ impl<R: Read> TfRecordReader<R> {
         }
 
         let data_length = self.data_plus_footer.len() - FOOTER_LENGTH;
-        let data_crc_buf = self.data_plus_footer.split_off(data_length);
+        let data_crc = MaskedCrc(LittleEndian::read_u32(
+            &self.data_plus_footer[data_length..],
+        ));
+        self.data_plus_footer.truncate(data_length);
         // Take ownership of the data vector out of `self` so that we can hand it off to the
         // caller. This leaves an empty vector (`Vec::default()`) in `self`.
         let data = std::mem::take(&mut self.data_plus_footer);
-        let data_crc = MaskedCrc(LittleEndian::read_u32(&data_crc_buf));
         self.header.clear(); // reset; caller may use this again
         Ok(TfRecord { data, data_crc })
     }

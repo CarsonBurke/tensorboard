@@ -331,4 +331,99 @@ describe('line_chart_v2/lib/uplot_chart test', () => {
     expect(container.querySelector('.uplot')).toBeNull();
     chart.dispose();
   });
+
+  it('re-decimates dense series to full resolution when zoomed into a narrow window', async () => {
+    const chart = new UPlotChart(options);
+    try {
+      // 10,000 points exceed the 100px * 4 = 400-point decimation budget.
+      // Place a narrow spike inside [5000, 5020] that would be thinned if not
+      // re-decimated on zoom, and verify zooming into [4990, 5030] paints it.
+      const points = Array.from({length: 10000}, (_, i) => ({
+        x: i,
+        y: i === 5010 ? 10 : 0,
+      }));
+      chart.setMetadata(metadata('#f00'));
+      chart.setData([{id: 'run1', points}]);
+      chart.setViewBox({x: [0, 9999], y: [0, 10]});
+      chart.setViewBox({x: [4990, 5030], y: [5, 10]});
+      expect((await paintedPixels()).red).toBeGreaterThan(0);
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('coalesces metadata, data, and viewBox updates inside batch() into a single draw', () => {
+    let drawCount = 0;
+    const chart = new UPlotChart({
+      ...options,
+      callbacks: {
+        ...options.callbacks,
+        onDrawEnd: () => {
+          drawCount++;
+        },
+      },
+    });
+    try {
+      chart.setMetadata(metadata('#f00'));
+      chart.setData([makeSeries('run1', 10)]);
+      chart.setViewBox({x: [0, 9], y: [0, 9]});
+      drawCount = 0;
+
+      chart.batch(() => {
+        chart.setMetadata(metadata('#00f'));
+        chart.setData([makeSeries('run1', 12)]);
+        chart.setViewBox({x: [0, 11], y: [0, 11]});
+      });
+      expect(drawCount).toBe(1);
+
+      // No-op batches (e.g. theme toggles or unrelated Angular inputs) must
+      // not clear or redraw the canvas.
+      drawCount = 0;
+      chart.batch(() => {
+        chart.setUseDarkMode(true);
+      });
+      expect(drawCount).toBe(0);
+    } finally {
+      chart.dispose();
+    }
+  });
+
+  it('dims non-matching series when setHighlightedSeriesPredicate is set and restores on null', () => {
+    const chart = new UPlotChart(options);
+    try {
+      chart.setMetadata({
+        run1: {
+          id: 'run1',
+          displayName: 'run1',
+          visible: true,
+          color: '#f00',
+          opacity: 1,
+        },
+        run2: {
+          id: 'run2',
+          displayName: 'run2',
+          visible: true,
+          color: '#00f',
+          opacity: 0.8,
+        },
+      });
+      chart.setData([makeSeries('run1', 5), makeSeries('run2', 5)]);
+      chart.setViewBox({x: [0, 4], y: [0, 4]});
+
+      const plot = (chart as unknown as {plot: {series: Array<{alpha?: number}>}})
+        .plot;
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBe(0.8);
+
+      chart.setHighlightedSeriesPredicate((id) => id === 'run1');
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBeCloseTo(0.12, 5);
+
+      chart.setHighlightedSeriesPredicate(null);
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBe(0.8);
+    } finally {
+      chart.dispose();
+    }
+  });
 });

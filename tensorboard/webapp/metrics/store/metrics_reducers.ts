@@ -1782,6 +1782,20 @@ const reducer = createReducer(
       cardStateMap: nextCardStateMap,
     };
   }),
+  on(actions.allCardViewBoxesReset, (state) => {
+    let changed = false;
+    const nextCardStateMap = {...state.cardStateMap};
+    for (const cardId of Object.keys(nextCardStateMap)) {
+      if (nextCardStateMap[cardId]?.userViewBox) {
+        nextCardStateMap[cardId] = {
+          ...nextCardStateMap[cardId],
+          userViewBox: null,
+        };
+        changed = true;
+      }
+    }
+    return changed ? {...state, cardStateMap: nextCardStateMap} : state;
+  }),
   on(actions.stepSelectorToggled, (state, {affordance, cardId}) => {
     const nextCardStateMap = {...state.cardStateMap};
     if (cardId) {

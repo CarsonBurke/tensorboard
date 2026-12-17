@@ -177,14 +177,15 @@ export class RunsEffects {
                     !this.requestedRetainedIds.has(pin.runId)
                 );
               }
-              return (
-                action.type !== actions.runLocalStorageHydrated.type ||
-                [...selection].some(
-                  ([id, selected]) =>
-                    selected &&
-                    !runs.has(id) &&
-                    !this.requestedRetainedIds.has(id)
-                )
+              // Only refetch retained run metadata when at least one selected
+              // run is actually missing from the local run map. Toggling runs
+              // already loaded in the current catalog window needs no HTTP
+              // round-trip.
+              return [...selection].some(
+                ([id, selected]) =>
+                  selected &&
+                  !runs.has(id) &&
+                  !this.requestedRetainedIds.has(id)
               );
             }),
             map(([, ids]) => ({

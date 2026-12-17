@@ -37,6 +37,20 @@ export interface Chart {
 
   setUseDarkMode(useDarkMode: boolean): void;
 
+  /**
+   * Optional batch wrapper allowing callers to coalesce multiple mutations
+   * (metadata, data, viewBox, scale) into a single redraw pass.
+   */
+  batch?(fn: () => void): void;
+
+  /**
+   * Optional solo-highlight filter: when non-null, series not matching the
+   * predicate are visually dimmed so the matching series stands out.
+   */
+  setHighlightedSeriesPredicate?(
+    predicate: ((seriesId: string) => boolean) | null
+  ): void;
+
   dispose(): void;
 }
 

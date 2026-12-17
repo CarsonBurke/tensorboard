@@ -22,6 +22,14 @@ limitations under the License.
   [class.panning]="state.getValue() === InteractionState.PANNING"
 >
   <ng-container *ngIf="state.getValue() === InteractionState.NONE">
+    <line
+      *ngIf="syncedCrosshairX !== null"
+      class="synced-crosshair"
+      [attr.x1]="syncedCrosshairX"
+      [attr.x2]="syncedCrosshairX"
+      y1="0"
+      [attr.y2]="domDim.height"
+    ></line>
     <ng-container
       *ngFor="let datum of cursoredData; trackBy: trackBySeriesName"
     >
@@ -37,6 +45,7 @@ limitations under the License.
   <rect
     *ngIf="state.getValue() === InteractionState.DRAG_ZOOMING"
     class="zoom-box"
+    [class.horizontal-zoom]="isHorizontalDragZoom"
     [attr.x]="zoomBoxInUiCoordinate.x"
     [attr.width]="zoomBoxInUiCoordinate.width"
     [attr.y]="zoomBoxInUiCoordinate.y"

@@ -25,6 +25,7 @@ tf_ng_module(
         ":line_chart_styles",
     ],
     deps = [
+        ":chart_sync_service",
         ":internal_utils",
         "//tensorboard/webapp/angular:expect_angular_cdk_overlay",
         "//tensorboard/webapp/widgets:resize_detector",
@@ -43,12 +44,26 @@ tf_ng_module(
     ],
 )
 
+tf_ng_module(
+    name = "chart_sync_service",
+    srcs = [
+        "chart_sync_service.ts",
+    ],
+    deps = [
+        "@npm//@angular/core",
+        "@npm//rxjs",
+    ],
+)
+
 tf_ts_library(
     name = "internal_utils",
     srcs = [
         "line_chart_internal_utils.ts",
     ],
-    visibility = ["//visibility:private"],
+    visibility = [
+        "//tensorboard/webapp/widgets/line_chart_v2:__pkg__",
+        "//tensorboard/webapp/widgets/line_chart_v2/sub_view:__pkg__",
+    ],
     deps = [
         "//tensorboard/webapp/third_party:d3",
         "//tensorboard/webapp/widgets/line_chart_v2/lib:public_types",
@@ -99,11 +114,13 @@ tf_ts_library(
     name = "line_chart_v2_tests",
     testonly = True,
     srcs = [
+        "chart_sync_service_test.ts",
         "data_transformer_test.ts",
         "line_chart_component_test.ts",
         "line_chart_internal_utils_test.ts",
     ],
     deps = [
+        ":chart_sync_service",
         ":smoothing_kernel",
         ":internal_utils",
         ":line_chart_utils",

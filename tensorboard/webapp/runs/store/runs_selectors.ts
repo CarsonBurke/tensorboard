@@ -324,6 +324,24 @@ export const getRunSelectionMap = createSelector(
   }
 );
 
+/**
+ * Shared map from selected runId to its 0-based selection order index so every
+ * scalar card does not re-scan the entire selection map independently.
+ */
+export const getSelectedRunOrderMap = createSelector(
+  getRunSelectionMap,
+  (selection: Map<string, boolean>): ReadonlyMap<string, number> => {
+    const order = new Map<string, number>();
+    let index = 0;
+    for (const [runId, selected] of selection) {
+      if (selected) {
+        order.set(runId, index++);
+      }
+    }
+    return order;
+  }
+);
+
 export const getRunColorOverride = createSelector(
   getDataState,
   (state: RunsDataState): Map<string, string> => {

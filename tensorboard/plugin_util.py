@@ -15,6 +15,7 @@
 """Provides utilities that may be especially useful to plugins."""
 
 from google.protobuf import json_format
+import functools
 from importlib import metadata
 from packaging import version
 import threading
@@ -106,6 +107,14 @@ def safe_html(unsafe_string):
     return _CLEANER_STORE.cleaner.clean(unsafe_string)
 
 
+_MAX_CACHED_MARKDOWN_LEN = 4096
+
+
+@functools.lru_cache(maxsize=2048)
+def _markdown_to_safe_html_cached(markdown_string):
+    return markdowns_to_safe_html([markdown_string], lambda xs: xs[0])
+
+
 def markdown_to_safe_html(markdown_string):
     """Convert Markdown to HTML that's safe to splice into the DOM.
 
@@ -116,6 +125,13 @@ def markdown_to_safe_html(markdown_string):
     Returns:
       A string containing safe HTML.
     """
+    if markdown_string == "" or markdown_string == b"":
+        return ""
+    if (
+        isinstance(markdown_string, (str, bytes))
+        and len(markdown_string) <= _MAX_CACHED_MARKDOWN_LEN
+    ):
+        return _markdown_to_safe_html_cached(markdown_string)
     return markdowns_to_safe_html([markdown_string], lambda xs: xs[0])
 
 
@@ -199,12 +215,7 @@ def experiment_id(environ):
     return environ.get(_experiment_id.WSGI_ENVIRON_KEY, "")
 
 
-def proto_to_json(proto):
-    """Utility method to convert proto to JSON, accounting for different version support.
-
-    Args:
-      proto: The proto to convert to JSON.
-    """
+def _protobuf_uses_always_print_fields_with_no_presence():
     # Fallback for internal usage, since non third-party code doesn't really
     # have the concept of "versions" in a monorepo. The package version chosen
     # below is the minimum value to choose the non-deprecated kwarg to
@@ -213,7 +224,21 @@ def proto_to_json(proto):
         current_version = metadata.version("protobuf")
     except metadata.PackageNotFoundError:
         current_version = "5.0.0"
-    if version.parse(current_version) >= version.parse("5.0.0"):
+    return version.parse(current_version) >= version.parse("5.0.0")
+
+
+_PROTOBUF_ALWAYS_PRINT_NO_PRESENCE = (
+    _protobuf_uses_always_print_fields_with_no_presence()
+)
+
+
+def proto_to_json(proto):
+    """Utility method to convert proto to JSON, accounting for different version support.
+
+    Args:
+      proto: The proto to convert to JSON.
+    """
+    if _PROTOBUF_ALWAYS_PRINT_NO_PRESENCE:
         return json_format.MessageToJson(
             proto,
             always_print_fields_with_no_presence=True,

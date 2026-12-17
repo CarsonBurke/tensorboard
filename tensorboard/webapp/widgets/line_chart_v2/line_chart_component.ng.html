@@ -17,9 +17,6 @@ limitations under the License.
 
 <div
   [ngClass]="{'container': true, 'dark-mode': useDarkMode, 'line-only-mode': lineOnly, 'line-chart': true}"
-  detectResize
-  (onResize)="onViewResize()"
-  [resizeEventDebouncePeriodInMs]="0"
   #overlayTarget="cdkOverlayOrigin"
   cdkOverlayOrigin
 >
@@ -66,6 +63,9 @@ limitations under the License.
       [domDim]="domDimensions.main"
       [tooltipTemplate]="tooltipTemplate"
       [disableTooltip]="disableTooltip"
+      [ignoreYOutliers]="ignoreYOutliers"
+      [enableChartSync]="enableChartSync"
+      [chartSyncId]="chartSyncId"
       (onViewExtentChange)="onViewBoxChanged($event)"
       (onViewExtentReset)="viewBoxReset()"
       (onInteractionStateChange)="onInteractionStateChange($event)"

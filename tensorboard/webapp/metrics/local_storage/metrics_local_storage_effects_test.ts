@@ -307,9 +307,10 @@ describe('MetricsLocalStorageEffects', () => {
       card1: {
         fullWidth: false,
         tableExpanded: true,
-        // Stored value wins; `logScale` is not persisted.
+        // Stored value wins; `logScale` is persisted too.
         chartHeight: 480,
         tableHeight: 120,
+        logScale: true,
       },
       card2: {fullWidth: true, tableHeight: 260},
     };
@@ -344,7 +345,7 @@ describe('MetricsLocalStorageEffects', () => {
 
     expect(setStateSpy.calls.mostRecent().args[2].cardState).toEqual(
       // `card2` holds no persisted key, so it is not written at all.
-      new Map([['card1', {chartHeight: 333}]])
+      new Map([['card1', {chartHeight: 333, logScale: true}]])
     );
   });
 

@@ -463,6 +463,8 @@ pub async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         Ok::<_, std::io::Error>(socket)
     });
     Server::builder()
+        .initial_connection_window_size(Some(4 * 1024 * 1024))
+        .initial_stream_window_size(Some(2 * 1024 * 1024))
         .add_service(TensorBoardDataProviderServer::new(handler))
         .add_service(reflection)
         .serve_with_incoming(incoming)

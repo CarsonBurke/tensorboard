@@ -336,17 +336,16 @@ export const getCurrentColumnFilters = createSelector(
   }
 );
 
-export const getRenderableRuns = createSelector(
+// Build run items without selection/color first so toggling a checkbox or
+// changing a color never re-allocates hparam/metric Maps or re-runs regex and
+// hparam filtering across thousands of runs.
+const getBaseRenderableRuns = createSelector(
   getDashboardRuns,
   getDashboardExperimentNames,
-  getCurrentRouteRunSelection,
-  getRunColorMap,
   getExperimentIdToExperimentAliasMap,
   (
     runs,
     experimentNames,
-    selectionMap,
-    colorMap,
     experimentIdToAlias
   ): Array<RunTableExperimentItem> => {
     return runs.map((run) => {
@@ -362,8 +361,8 @@ export const getRenderableRuns = createSelector(
         run,
         experimentName: experimentNames[run.experimentId] || '',
         experimentAlias: experimentIdToAlias[run.experimentId],
-        selected: Boolean(selectionMap && selectionMap.get(run.id)),
-        runColor: colorMap[run.id],
+        selected: false,
+        runColor: '',
         hparams: hparamMap,
         metrics: metricMap,
       };
@@ -371,9 +370,22 @@ export const getRenderableRuns = createSelector(
   }
 );
 
-export const getFilteredRenderableRuns = createSelector(
+export const getRenderableRuns = createSelector(
+  getBaseRenderableRuns,
+  getCurrentRouteRunSelection,
+  getRunColorMap,
+  (baseRuns, selectionMap, colorMap): Array<RunTableExperimentItem> => {
+    return baseRuns.map((item) => ({
+      ...item,
+      selected: Boolean(selectionMap && selectionMap.get(item.run.id)),
+      runColor: colorMap[item.run.id],
+    }));
+  }
+);
+
+const getFilteredBaseRenderableRuns = createSelector(
   getRunSelectorRegexFilter,
-  getRenderableRuns,
+  getBaseRenderableRuns,
   getDashboardHparamFilterMap,
   getDashboardMetricsFilterMap,
   getRouteKind,
@@ -398,8 +410,21 @@ export const getFilteredRenderableRuns = createSelector(
   }
 );
 
+export const getFilteredRenderableRuns = createSelector(
+  getFilteredBaseRenderableRuns,
+  getCurrentRouteRunSelection,
+  getRunColorMap,
+  (filteredBaseRuns, selectionMap, colorMap): RunTableItem[] => {
+    return filteredBaseRuns.map((item) => ({
+      ...item,
+      selected: Boolean(selectionMap && selectionMap.get(item.run.id)),
+      runColor: colorMap[item.run.id],
+    }));
+  }
+);
+
 export const getFilteredRenderableRunsIds = createSelector(
-  getFilteredRenderableRuns,
+  getFilteredBaseRenderableRuns,
   (filteredRenderableRuns) => {
     return new Set(filteredRenderableRuns.map(({run: {id}}) => id));
   }
