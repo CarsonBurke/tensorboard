@@ -17,6 +17,7 @@ import {CommonModule} from '@angular/common';
 import {ChangeDetectionStrategy, Component, Input} from '@angular/core';
 import {ComponentFixture, TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
+import {ChartSyncService} from '../chart_sync_service';
 import {
   DataSeries,
   DataSeriesMetadataMap,
@@ -51,6 +52,8 @@ interface Coord {
       [domDim]="domDim"
       [tooltipOriginEl]="tooltipOrigin"
       [disableTooltip]="disableTooltip"
+      [enableChartSync]="enableChartSync"
+      [chartSyncId]="chartSyncId"
       (onViewExtentChange)="onViewExtentChange($event)"
       (onViewExtentReset)="onViewExtentReset()"
       (onInteractionStateChange)="onInteractionStateChange($event)"
@@ -88,6 +91,12 @@ class TestableComponent {
 
   @Input()
   disableTooltip: boolean = false;
+
+  @Input()
+  enableChartSync: boolean = false;
+
+  @Input()
+  chartSyncId?: symbol;
 
   @Input()
   onViewExtentChange!: (extent: Extent) => void;
@@ -630,6 +639,70 @@ describe('line_chart_v2/sub_view/interactive_view test', () => {
         ...createPartialMouseEvent([MouseEventButtons.MIDDLE]),
       });
       expect(fixture.debugElement.query(ByCss.SVG_PANNING)).toBeNull();
+    });
+  });
+
+  describe('horizontal X-only auto-Y drag zoom', () => {
+    it('auto-fits Y to visible series points in the dragged X window', () => {
+      const fixture = createComponent();
+      fixture.componentInstance.seriesData = [
+        {
+          id: 'foo',
+          points: [
+            {x: 0, y: 100},
+            {x: 3, y: 20},
+            {x: 5, y: 30},
+            {x: 10, y: 500},
+          ],
+        },
+      ];
+      fixture.componentInstance.seriesMetadataMap = {
+        foo: buildMetadata({id: 'foo', displayName: 'Foo'}),
+      };
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0, 500]};
+      fixture.componentInstance.domDim = {width: 100, height: 200};
+      fixture.detectChanges();
+
+      // Horizontal drag from x=20px (data x=2) to x=60px (data x=6), y=50 -> 54 (dy=4 < 18).
+      emitEvent(fixture, 'mouseenter', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousedown', {clientX: 20, clientY: 50});
+      emitEvent(fixture, 'mousemove', {clientX: 60, clientY: 54});
+      const zoomRect = fixture.debugElement.query(By.css('.zoom-box'));
+      expect(zoomRect.classes['horizontal-zoom']).toBeTrue();
+      expect(Number(zoomRect.attributes['height'])).toBe(200);
+
+      emitEvent(fixture, 'mouseup', {clientX: 60, clientY: 54});
+
+      expect(onViewExtentChange).toHaveBeenCalledTimes(1);
+      const emitted = onViewExtentChange.calls.mostRecent().args[0].dataExtent;
+      expect(emitted.x).toEqual([2, 6]);
+      // Points inside [2, 6] have y in [20, 30], so auto-fitted Y stays tightly around [20, 30].
+      expect(emitted.y[0]).toBeLessThanOrEqual(20);
+      expect(emitted.y[1]).toBeGreaterThanOrEqual(30);
+      expect(emitted.y[1]).toBeLessThan(100);
+    });
+  });
+
+  describe('cross-chart synced crosshair', () => {
+    it('renders synced vertical crosshair from another chart and hides when cleared', () => {
+      const chartSync = TestBed.inject(ChartSyncService);
+      const fixture = createComponent();
+      fixture.componentInstance.enableChartSync = true;
+      fixture.componentInstance.chartSyncId = Symbol('this-chart');
+      fixture.componentInstance.viewExtent = {x: [0, 10], y: [0, 10]};
+      fixture.componentInstance.domDim = {width: 500, height: 200};
+      fixture.detectChanges();
+
+      expect(fixture.debugElement.query(By.css('.synced-crosshair'))).toBeNull();
+
+      const peerId = Symbol('peer-chart');
+      chartSync.setHover(5, peerId);
+      const line = fixture.debugElement.query(By.css('.synced-crosshair'));
+      expect(line).not.toBeNull();
+      expect(Number(line.attributes['x1'])).toBeCloseTo(250, 3);
+
+      chartSync.clearHover(peerId);
+      expect(fixture.debugElement.query(By.css('.synced-crosshair'))).toBeNull();
     });
   });
 });

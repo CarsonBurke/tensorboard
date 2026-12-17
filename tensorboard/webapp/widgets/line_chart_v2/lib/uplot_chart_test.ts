@@ -387,4 +387,43 @@ describe('line_chart_v2/lib/uplot_chart test', () => {
       chart.dispose();
     }
   });
+
+  it('dims non-matching series when setHighlightedSeriesPredicate is set and restores on null', () => {
+    const chart = new UPlotChart(options);
+    try {
+      chart.setMetadata({
+        run1: {
+          id: 'run1',
+          displayName: 'run1',
+          visible: true,
+          color: '#f00',
+          opacity: 1,
+        },
+        run2: {
+          id: 'run2',
+          displayName: 'run2',
+          visible: true,
+          color: '#00f',
+          opacity: 0.8,
+        },
+      });
+      chart.setData([makeSeries('run1', 5), makeSeries('run2', 5)]);
+      chart.setViewBox({x: [0, 4], y: [0, 4]});
+
+      const plot = (chart as unknown as {plot: {series: Array<{alpha?: number}>}})
+        .plot;
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBe(0.8);
+
+      chart.setHighlightedSeriesPredicate((id) => id === 'run1');
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBeCloseTo(0.12, 5);
+
+      chart.setHighlightedSeriesPredicate(null);
+      expect(plot.series[1].alpha).toBe(1);
+      expect(plot.series[2].alpha).toBe(0.8);
+    } finally {
+      chart.dispose();
+    }
+  });
 });

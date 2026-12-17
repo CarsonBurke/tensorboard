@@ -56,6 +56,7 @@ import {
   tap,
 } from 'rxjs/operators';
 import {MouseEventButtons} from '../../../util/dom';
+import {ChartSyncService} from '../chart_sync_service';
 import {
   DataSeries,
   DataSeriesMetadata,
@@ -67,6 +68,7 @@ import {
   Rect,
   Scale,
 } from '../lib/public_types';
+import {computeDataSeriesExtent} from '../line_chart_internal_utils';
 import {getScaleRangeFromDomDim} from './chart_view_utils';
 import {
   findClosestIndex,
@@ -85,6 +87,12 @@ export interface TooltipDatum<
 }
 
 const SCROLL_ZOOM_SPEED_FACTOR = 0.01;
+// Minimum horizontal drag width (px) to engage X-only auto-Y zoom.
+const HORIZONTAL_ZOOM_MIN_WIDTH_PX = 12;
+// Vertical drag slack (px) below which a horizontal drag auto-fits Y.
+const HORIZONTAL_ZOOM_MAX_HEIGHT_PX = 18;
+// Aspect ratio threshold above which a wide drag also auto-fits Y.
+const HORIZONTAL_ZOOM_ASPECT_RATIO = 3;
 
 /**
  * Inputs the cursored data is derived from. Typed against the component so a
@@ -193,6 +201,12 @@ export class LineChartInteractiveViewComponent
 
   @Input() disableTooltip?: boolean;
 
+  @Input() ignoreYOutliers: boolean = false;
+
+  @Input() enableChartSync: boolean = false;
+
+  @Input() chartSyncId?: symbol;
+
   @Output()
   onViewExtentChange = new EventEmitter<{dataExtent: Extent}>();
 
@@ -211,6 +225,8 @@ export class LineChartInteractiveViewComponent
 
   // Gray box that shows when user drags with mouse down
   zoomBoxInUiCoordinate: Rect = {x: 0, width: 0, height: 0, y: 0};
+  isHorizontalDragZoom: boolean = false;
+  syncedCrosshairX: number | null = null;
 
   readonly tooltipPositions: ConnectedPosition[] = [
     // Prefer align at bottom edge of the line chart
@@ -273,6 +289,7 @@ export class LineChartInteractiveViewComponent
 
   private dragStartCoord: {x: number; y: number} | null = null;
   private isCursorInside = false;
+  private syncedHoverDataX: number | null = null;
   // Set when an input changed while the cursored data was not observable, so
   // the recompute can be deferred until it becomes observable again.
   private cursoredDataStale = false;
@@ -282,7 +299,8 @@ export class LineChartInteractiveViewComponent
     private readonly changeDetector: ChangeDetectorRef,
     readonly scrollStrategy: RepositionScrollStrategy,
     private readonly ngZone: NgZone,
-    private readonly panModifierKeys: PanModifierKeyService
+    private readonly panModifierKeys: PanModifierKeyService,
+    private readonly chartSync: ChartSyncService
   ) {}
 
   ngAfterViewInit() {
@@ -330,12 +348,17 @@ export class LineChartInteractiveViewComponent
           nextState === InteractionState.DRAG_ZOOMING
         ) {
           this.dragStartCoord = {x: event.offsetX, y: event.offsetY};
+          this.isHorizontalDragZoom = false;
           this.zoomBoxInUiCoordinate = {
             x: event.offsetX,
             width: 0,
             y: event.offsetY,
             height: 0,
           };
+        }
+
+        if (this.chartSyncId) {
+          this.chartSync.clearHover(this.chartSyncId);
         }
 
         if (prevState !== nextState) {
@@ -352,23 +375,39 @@ export class LineChartInteractiveViewComponent
         const leftClicked =
           (event.buttons & MouseEventButtons.LEFT) === MouseEventButtons.LEFT;
         this.dragStartCoord = null;
+        const wasHorizontalDragZoom = this.isHorizontalDragZoom;
+        this.isHorizontalDragZoom = false;
 
         const zoomBox = this.zoomBoxInUiCoordinate;
         if (
           !leftClicked &&
           this.state.getValue() === InteractionState.DRAG_ZOOMING &&
           zoomBox.width > 0 &&
-          zoomBox.height > 0
+          (wasHorizontalDragZoom || zoomBox.height > 0)
         ) {
           const xMin = this.getDataX(zoomBox.x);
           const xMax = this.getDataX(zoomBox.x + zoomBox.width);
-          const yMin = this.getDataY(zoomBox.y + zoomBox.height);
-          const yMax = this.getDataY(zoomBox.y);
+          let yRange: [number, number];
+          if (wasHorizontalDragZoom) {
+            const yExtent = computeDataSeriesExtent(
+              this.seriesData,
+              this.seriesMetadataMap,
+              this.ignoreYOutliers,
+              this.xScale.isSafeNumber,
+              this.yScale.isSafeNumber,
+              [xMin, xMax]
+            ).y;
+            yRange = yExtent ? this.yScale.niceDomain(yExtent) : this.viewExtent.y;
+          } else {
+            const yMin = this.getDataY(zoomBox.y + zoomBox.height);
+            const yMax = this.getDataY(zoomBox.y);
+            yRange = [yMin, yMax];
+          }
 
           this.onViewExtentChange.emit({
             dataExtent: {
               x: [xMin, xMax],
-              y: [yMin, yMax],
+              y: yRange,
             },
           });
         }
@@ -384,7 +423,10 @@ export class LineChartInteractiveViewComponent
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe((event) => {
         this.isCursorInside = true;
+        this.syncedHoverDataX = null;
+        this.syncedCrosshairX = null;
         this.updateTooltip(event);
+        this.broadcastHoverLocation();
         this.changeDetector.markForCheck();
       });
 
@@ -394,15 +436,44 @@ export class LineChartInteractiveViewComponent
       .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe((event) => {
         this.dragStartCoord = null;
+        this.isHorizontalDragZoom = false;
         this.isCursorInside = false;
+        if (this.chartSyncId) {
+          this.chartSync.clearHover(this.chartSyncId);
+        }
         this.updateTooltip(event);
         this.state.next(InteractionState.NONE);
         this.changeDetector.markForCheck();
       });
 
-    // Run high-frequency mousemove outside Angular's zone so hovering a chart
-    // only updates this interactive overlay instead of ticking the entire app.
+    // Run high-frequency mousemove and cross-chart crosshair updates outside
+    // Angular's zone so hovering a chart only updates interactive overlays
+    // instead of ticking the entire app.
     this.ngZone.runOutsideAngular(() => {
+      this.chartSync.hoverState$
+        .pipe(takeUntil(this.ngUnsubscribe))
+        .subscribe((hover) => {
+          if (
+            !this.enableChartSync ||
+            !hover ||
+            hover.sourceId === this.chartSyncId ||
+            this.isCursorInside
+          ) {
+            this.syncedHoverDataX = null;
+            if (this.syncedCrosshairX !== null) {
+              this.syncedCrosshairX = null;
+              this.changeDetector.detectChanges();
+            }
+            return;
+          }
+          this.syncedHoverDataX = hover.x;
+          const nextX = this.computeSyncedCrosshairX(hover.x);
+          if (nextX !== this.syncedCrosshairX) {
+            this.syncedCrosshairX = nextX;
+            this.changeDetector.detectChanges();
+          }
+        });
+
       fromEvent<MouseEvent>(this.dotsContainer.nativeElement, 'mousemove', {
         passive: true,
       })
@@ -413,6 +484,7 @@ export class LineChartInteractiveViewComponent
               this.ngZone.run(() => {
                 this.state.next(InteractionState.NONE);
                 this.updateTooltip(event);
+                this.broadcastHoverLocation();
                 this.changeDetector.markForCheck();
               });
               break;
@@ -420,6 +492,7 @@ export class LineChartInteractiveViewComponent
             case InteractionState.NONE: {
               const wasAttached = this.tooltipDisplayAttached;
               this.updateTooltip(event);
+              this.broadcastHoverLocation();
               if (this.tooltipDisplayAttached && !wasAttached) {
                 // Re-enter NgZone on false -> true overlay attachment so CDK's
                 // afterNextRender positioning runs on ApplicationRef.tick().
@@ -457,12 +530,25 @@ export class LineChartInteractiveViewComponent
               const maxX = Math.max(this.dragStartCoord.x, event.offsetX);
               const minY = Math.min(this.dragStartCoord.y, event.offsetY);
               const maxY = Math.max(this.dragStartCoord.y, event.offsetY);
-              this.zoomBoxInUiCoordinate = {
-                x: minX,
-                width: maxX - minX,
-                y: minY,
-                height: maxY - minY,
-              };
+              const rawWidth = maxX - minX;
+              const rawHeight = maxY - minY;
+              this.isHorizontalDragZoom =
+                rawWidth >= HORIZONTAL_ZOOM_MIN_WIDTH_PX &&
+                (rawHeight < HORIZONTAL_ZOOM_MAX_HEIGHT_PX ||
+                  rawWidth > rawHeight * HORIZONTAL_ZOOM_ASPECT_RATIO);
+              this.zoomBoxInUiCoordinate = this.isHorizontalDragZoom
+                ? {
+                    x: minX,
+                    width: rawWidth,
+                    y: 0,
+                    height: this.domDim.height,
+                  }
+                : {
+                    x: minX,
+                    width: rawWidth,
+                    y: minY,
+                    height: rawHeight,
+                  };
               this.changeDetector.detectChanges();
               break;
           }
@@ -514,6 +600,18 @@ export class LineChartInteractiveViewComponent
   }
 
   ngOnChanges(changes: SimpleChanges) {
+    if (changes['enableChartSync'] && !this.enableChartSync) {
+      this.syncedHoverDataX = null;
+      this.syncedCrosshairX = null;
+    } else if (
+      this.syncedHoverDataX !== null &&
+      (changes['viewExtent'] || changes['xScale'] || changes['domDim'])
+    ) {
+      this.syncedCrosshairX = this.computeSyncedCrosshairX(
+        this.syncedHoverDataX
+      );
+    }
+
     if (!CURSORED_DATA_INPUTS.some((input) => input in changes)) {
       return;
     }
@@ -537,8 +635,43 @@ export class LineChartInteractiveViewComponent
   }
 
   ngOnDestroy() {
+    if (this.chartSyncId) {
+      this.chartSync.clearHover(this.chartSyncId);
+    }
     this.ngUnsubscribe.next();
     this.ngUnsubscribe.complete();
+  }
+
+  private broadcastHoverLocation(): void {
+    if (
+      !this.enableChartSync ||
+      !this.chartSyncId ||
+      !this.isCursorInside ||
+      !this.cursorLocationInDataCoord
+    ) {
+      return;
+    }
+    this.chartSync.setHover(
+      this.cursorLocationInDataCoord.x,
+      this.chartSyncId
+    );
+  }
+
+  private computeSyncedCrosshairX(dataX: number): number | null {
+    if (
+      !this.domDim ||
+      this.domDim.width <= 0 ||
+      !this.viewExtent ||
+      !this.xScale ||
+      !this.xScale.isSafeNumber(dataX)
+    ) {
+      return null;
+    }
+    const domX = this.getDomX(dataX);
+    if (!Number.isFinite(domX) || domX < 0 || domX > this.domDim.width) {
+      return null;
+    }
+    return domX;
   }
 
   private shouldPan(event: MouseEvent | KeyboardEvent): boolean {

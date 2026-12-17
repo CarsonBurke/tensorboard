@@ -28,7 +28,9 @@ import {
   TemplateRef,
   ViewChild,
 } from '@angular/core';
-import {Observable, ReplaySubject} from 'rxjs';
+import {Observable, ReplaySubject, Subject} from 'rxjs';
+import {takeUntil} from 'rxjs/operators';
+import {ChartSyncService, matchesSeriesRunId} from './chart_sync_service';
 import {ChartImpl} from './lib/chart';
 import {UPlotChart} from './lib/uplot_chart';
 import {Chart} from './lib/chart_types';
@@ -167,6 +169,10 @@ export class LineChartComponent
   @Input()
   ignoreYOutliers: boolean = false;
 
+  @Input()
+  enableChartSync: boolean = false;
+
+  readonly chartSyncId = Symbol('line-chart');
   readonly Y_GRID_COUNT = 6;
   readonly X_GRID_COUNT = 10;
 
@@ -195,10 +201,13 @@ export class LineChartComponent
   private isViewBoxChanged = true;
   private scaleUpdated = true;
   private isRenderingContextLost = false;
+  private highlightedRunId: string | null = null;
+  private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(
     private readonly changeDetector: ChangeDetectorRef,
-    private readonly hostRef: ElementRef<HTMLElement>
+    private readonly hostRef: ElementRef<HTMLElement>,
+    private readonly chartSync: ChartSyncService
   ) {}
 
   /**
@@ -217,6 +226,54 @@ export class LineChartComponent
   ngOnInit() {
     // Let the parent component know if its initial value.
     this.onViewBoxOverridden.next(this.isViewBoxOverridden);
+
+    this.chartSync.highlightedRunId$
+      .pipe(takeUntil(this.ngUnsubscribe))
+      .subscribe((runId) => {
+        this.highlightedRunId = runId;
+        this.applyHighlightedRun();
+      });
+
+    this.chartSync.syncedXExtent$
+      .pipe(takeUntil(this.ngUnsubscribe))
+      .subscribe(({x, sourceId}) => {
+        if (!this.enableChartSync || sourceId === this.chartSyncId) {
+          return;
+        }
+        if (x === null) {
+          if (this.isViewBoxOverridden) {
+            this.viewBoxChanged.emit(null);
+          }
+          return;
+        }
+        if (
+          !this.xScale.isSafeNumber(x[0]) ||
+          !this.xScale.isSafeNumber(x[1]) ||
+          x[0] === x[1]
+        ) {
+          return;
+        }
+        const yExtent = computeDataSeriesExtent(
+          this.seriesData ?? [],
+          this.seriesMetadataMap ?? {},
+          this.ignoreYOutliers,
+          this.xScale.isSafeNumber,
+          this.yScale.isSafeNumber,
+          x
+        ).y;
+        const nextY: [number, number] = yExtent
+          ? this.yScale.niceDomain(yExtent)
+          : this.viewBox.y;
+        this.viewBoxChanged.emit({x: [x[0], x[1]], y: nextY});
+      });
+
+    this.chartSync.resetAllZooms$
+      .pipe(takeUntil(this.ngUnsubscribe))
+      .subscribe(() => {
+        if (this.enableChartSync && this.isViewBoxOverridden) {
+          this.viewBoxChanged.emit(null);
+        }
+      });
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -455,9 +512,22 @@ export class LineChartComponent
         >
       );
     }
+    this.applyHighlightedRun();
+  }
+
+  private applyHighlightedRun(): void {
+    if (!this.lineChart?.setHighlightedSeriesPredicate) {
+      return;
+    }
+    const runId = this.highlightedRunId;
+    this.lineChart.setHighlightedSeriesPredicate(
+      runId === null ? null : (seriesId) => matchesSeriesRunId(seriesId, runId)
+    );
   }
 
   ngOnDestroy() {
+    this.ngUnsubscribe.next();
+    this.ngUnsubscribe.complete();
     if (this.lineChart) this.lineChart.dispose();
   }
 
@@ -562,11 +632,20 @@ export class LineChartComponent
   }
 
   onViewBoxChanged({dataExtent}: {dataExtent: Extent}) {
+    const xChanged =
+      dataExtent.x[0] !== this.viewBox.x[0] ||
+      dataExtent.x[1] !== this.viewBox.x[1];
     this.viewBoxChanged.emit(dataExtent);
+    if (this.enableChartSync && xChanged) {
+      this.chartSync.broadcastXExtent(dataExtent.x, this.chartSyncId);
+    }
   }
 
   viewBoxReset() {
     this.viewBoxChanged.emit(null);
+    if (this.enableChartSync) {
+      this.chartSync.broadcastXExtent(null, this.chartSyncId);
+    }
   }
 
   private setIsViewBoxOverridden(newValue: boolean): void {

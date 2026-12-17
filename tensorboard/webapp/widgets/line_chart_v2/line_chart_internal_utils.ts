@@ -89,13 +89,17 @@ export function computeDataSeriesExtent(
   metadataMap: DataSeriesMetadataMap,
   ignoreYOutliers: boolean,
   isXSafeNumber: (x: number) => boolean,
-  isYSafeNumber: (x: number) => boolean
+  isYSafeNumber: (x: number) => boolean,
+  xRange?: [number, number]
 ): {x: [number, number] | undefined; y: [number, number] | undefined} {
   let xMin: number | null = null;
   let xMax: number | null = null;
   let yMin: number | undefined;
   let yMax: number | undefined;
   let yCount = 0;
+  const hasXRange = xRange !== undefined;
+  const rangeMin = hasXRange ? Math.min(xRange[0], xRange[1]) : -Infinity;
+  const rangeMax = hasXRange ? Math.max(xRange[0], xRange[1]) : Infinity;
 
   for (const {id, points} of data) {
     const meta = metadataMap[id];
@@ -103,6 +107,9 @@ export function computeDataSeriesExtent(
 
     for (let index = 0; index < points.length; index++) {
       const {x, y} = points[index];
+      if (hasXRange && (!Number.isFinite(x) || x < rangeMin || x > rangeMax)) {
+        continue;
+      }
       if (isXSafeNumber(x)) {
         xMin = xMin === null || x < xMin ? x : xMin;
         xMax = xMax === null || x > xMax ? x : xMax;
