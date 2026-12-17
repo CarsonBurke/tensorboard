@@ -150,6 +150,51 @@ class SubprocessServerDataIngesterTest(tb_test.TestCase):
         ingester._stdin_handle.write.assert_called_once_with(b"\n")
         ingester._stdin_handle.flush.assert_called_once_with()
 
+    def test_request_reload_coalesces_concurrent_callers(self):
+        data_ingester = server_ingester.SubprocessServerDataIngester(
+            server_binary=server_ingester.ServerBinary(__file__, version=None),
+            logdir=self.get_temp_dir(),
+            reload_interval=5,
+            channel_creds_type=grpc_util.ChannelCredsType.LOCAL,
+        )
+        data_ingester._reload_request_path = os.path.join(
+            self.get_temp_dir(), "port.reload"
+        )
+        data_ingester._reload_done_path = os.path.join(
+            self.get_temp_dir(), "port.reload.done"
+        )
+        data_ingester._process = mock.Mock()
+        data_ingester._process.poll.return_value = None
+        poked = threading.Event()
+        data_ingester._stdin_handle = mock.Mock()
+        data_ingester._stdin_handle.flush.side_effect = poked.set
+
+        results = []
+        errors = []
+
+        def worker():
+            try:
+                results.append(data_ingester.request_reload(timeout=5))
+            except Exception as err:
+                errors.append(err)
+
+        t1 = threading.Thread(target=worker)
+        t2 = threading.Thread(target=worker)
+        t1.start()
+        self.assertTrue(poked.wait(timeout=2))
+        t2.start()
+        # Give t2 a moment to join the in-flight reload before acknowledging.
+        time.sleep(0.05)
+        with open(data_ingester._reload_done_path, "w") as outfile:
+            outfile.write("1\n")
+        t1.join(timeout=5)
+        t2.join(timeout=5)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(results, [True, True])
+        self.assertEqual(data_ingester._reload_generation, 1)
+        data_ingester._stdin_handle.write.assert_called_once_with(b"\n")
+
     def test_request_reload_tolerates_closed_stdin(self):
         data_ingester = server_ingester.SubprocessServerDataIngester(
             server_binary=server_ingester.ServerBinary(__file__, version=None),

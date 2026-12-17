@@ -99,6 +99,7 @@ class SubprocessServerDataIngester(ingester.DataIngester):
         self._reload_done_path = None
         self._reload_generation = 0
         self._reload_lock = threading.Lock()
+        self._reload_in_flight = None
 
     @property
     def data_provider(self):
@@ -210,57 +211,101 @@ class SubprocessServerDataIngester(ingester.DataIngester):
         this returns False after a short probe instead of blocking. Once
         support is detected, process exit or acknowledgment timeout raises
         ``ReloadError``.
+
+        Concurrent callers coalesce onto the in-flight reload cycle instead of
+        triggering back-to-back full logdir rescans.
         """
         if not self._reload_request_path:
             return False
         if timeout is None:
             timeout = 180
         with self._reload_lock:
-            self._reload_generation += 1
-            generation = self._reload_generation
-            with open(self._reload_request_path, "w", encoding="ascii") as f:
-                f.write("%d\n" % generation)
-            # Any byte on stdin wakes the server to read the request file, so
-            # it need not poll it. Older binaries ignore stdin contents.
-            if self._stdin_handle is not None:
-                try:
-                    self._stdin_handle.write(b"\n")
-                    self._stdin_handle.flush()
-                except (OSError, ValueError):
-                    # The server exited; the exit check below reports it.
-                    pass
-        start = time.time()
-        deadline = start + timeout
-        saw_done = False
-        while time.time() < deadline:
-            done = _maybe_read_file(self._reload_done_path)
-            if done is not None:
-                saw_done = True
-                try:
-                    if int(done.strip()) >= generation:
-                        return True
-                except ValueError:
-                    pass
-            if self._process is not None and self._process.poll() is not None:
+            if self._reload_in_flight is not None:
+                in_flight = self._reload_in_flight
+                leader = False
+            else:
+                self._reload_generation += 1
+                generation = self._reload_generation
+                in_flight = {
+                    "event": threading.Event(),
+                    "result": False,
+                    "error": None,
+                }
+                self._reload_in_flight = in_flight
+                leader = True
+                with open(
+                    self._reload_request_path, "w", encoding="ascii"
+                ) as f:
+                    f.write("%d\n" % generation)
+                # Any byte on stdin wakes the server to read the request file, so
+                # it need not poll it. Older binaries ignore stdin contents.
+                if self._stdin_handle is not None:
+                    try:
+                        self._stdin_handle.write(b"\n")
+                        self._stdin_handle.flush()
+                    except (OSError, ValueError):
+                        # The server exited; the exit check below reports it.
+                        pass
+        if not leader:
+            if not in_flight["event"].wait(timeout=timeout):
                 message = (
-                    "Data server exited before acknowledging reload "
-                    "generation %d" % generation
+                    "Timed out waiting %ss for in-flight data server reload"
+                    % timeout
                 )
                 logger.warning(message)
                 raise ingester.ReloadError(message)
-            elif not saw_done and time.time() - start > 2:
-                logger.info(
-                    "Data server did not write reload.done; "
-                    "on-demand reload is unsupported by this binary"
-                )
-                return False
-            time.sleep(0.05)
-        message = (
-            "Data server did not acknowledge reload generation %d within %ss"
-            % (generation, timeout)
-        )
-        logger.warning(message)
-        raise ingester.ReloadError(message)
+            if in_flight["error"] is not None:
+                raise in_flight["error"]
+            return in_flight["result"]
+
+        try:
+            start = time.time()
+            deadline = start + timeout
+            saw_done = False
+            poll_interval = 0.005
+            while time.time() < deadline:
+                done = _maybe_read_file(self._reload_done_path)
+                if done is not None:
+                    saw_done = True
+                    try:
+                        if int(done.strip()) >= generation:
+                            in_flight["result"] = True
+                            return True
+                    except ValueError:
+                        pass
+                if (
+                    self._process is not None
+                    and self._process.poll() is not None
+                ):
+                    message = (
+                        "Data server exited before acknowledging reload "
+                        "generation %d" % generation
+                    )
+                    logger.warning(message)
+                    raise ingester.ReloadError(message)
+                elif not saw_done and time.time() - start > 2:
+                    logger.info(
+                        "Data server did not write reload.done; "
+                        "on-demand reload is unsupported by this binary"
+                    )
+                    in_flight["result"] = False
+                    return False
+                time.sleep(poll_interval)
+                poll_interval = min(poll_interval * 2, 0.05)
+            message = (
+                "Data server did not acknowledge reload generation %d within %ss"
+                % (generation, timeout)
+            )
+            logger.warning(message)
+            raise ingester.ReloadError(message)
+        except BaseException as err:
+            in_flight["error"] = err
+            raise
+        finally:
+            with self._reload_lock:
+                if self._reload_in_flight is in_flight:
+                    self._reload_in_flight = None
+            in_flight["event"].set()
 
 
 def _maybe_read_file(path):

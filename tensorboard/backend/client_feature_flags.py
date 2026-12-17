@@ -84,7 +84,7 @@ class ClientFeatureFlagsMiddleware:
         return header_feature_flags
 
     def _parse_potential_query_param_flags(self, query_string):
-        if not query_string:
+        if not query_string or "tensorBoardFeatureFlags" not in query_string:
             return {}
 
         try:

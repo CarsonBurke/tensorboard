@@ -145,8 +145,17 @@ class Context:
           A dict `d` such that `d[run][tag]` is a `bytes` value with the
           summary metadata content for the keyed time series.
         """
+        dp = self._tb_context.data_provider
+        if issubclass(type(dp), provider.DataProvider):
+            if run_tag_filter is None:
+                plugins = dp.list_plugins(ctx, experiment_id=experiment_id)
+                if metadata.PLUGIN_NAME not in plugins:
+                    return {}
+            list_tensors = dp.list_tensors_metadata
+        else:
+            list_tensors = dp.list_tensors
         return self._convert_plugin_metadata(
-            self._tb_context.data_provider.list_tensors(
+            list_tensors(
                 ctx,
                 experiment_id=experiment_id,
                 plugin_name=metadata.PLUGIN_NAME,
@@ -164,8 +173,14 @@ class Context:
           A dict `d` such that `d[run][tag]` is a `bytes` value with the
           summary metadata content for the keyed time series.
         """
+        dp = self._tb_context.data_provider
+        list_scalars = (
+            dp.list_scalars_metadata
+            if issubclass(type(dp), provider.DataProvider)
+            else dp.list_scalars
+        )
         return self._convert_plugin_metadata(
-            self._tb_context.data_provider.list_scalars(
+            list_scalars(
                 ctx,
                 experiment_id=experiment_id,
                 plugin_name=scalar_metadata.PLUGIN_NAME,

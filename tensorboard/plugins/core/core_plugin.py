@@ -15,13 +15,16 @@
 """TensorBoard core plugin package."""
 
 import argparse
+import collections
 import functools
 import gzip
+import hashlib
 import io
 import json
 import mimetypes
 import posixpath
 import re
+import threading
 import zipfile
 
 from werkzeug import exceptions
@@ -78,6 +81,9 @@ class CorePlugin(base_plugin.TBPlugin):
         self._data_provider = context.data_provider
         self._data_ingester = getattr(context, "data_ingester", None)
         self._include_debug_info = bool(include_debug_info)
+        self._runs_cache = collections.OrderedDict()
+        self._runs_cache_bytes = 0
+        self._runs_cache_lock = threading.Lock()
 
     def is_active(self):
         return True
@@ -349,6 +355,52 @@ class CorePlugin(base_plugin.TBPlugin):
                 re.compile(query)
             except (ValueError, re.error) as error:
                 raise exceptions.BadRequest(str(error)) from error
+            revision = self._data_provider.metadata_revision(
+                ctx, experiment_id=experiment
+            )
+            revision = (
+                revision if isinstance(revision, str) and revision else None
+            )
+            token = None
+            if revision:
+                canonical = json.dumps(
+                    [
+                        "page",
+                        experiment,
+                        revision,
+                        query,
+                        offset,
+                        limit,
+                        sort_by,
+                        descending,
+                        query_prefix,
+                        session_ranks,
+                        default_rank,
+                        sorted(set(names)) if names is not None else None,
+                    ],
+                    separators=(",", ":"),
+                    sort_keys=True,
+                ).encode()
+                token = hashlib.sha256(canonical).hexdigest()
+            headers = [("Vary", "Accept-Encoding")]
+            if token:
+                headers.append(("ETag", 'W/"%s"' % token))
+                if request.if_none_match.contains_weak(token):
+                    return http_util.Respond(
+                        request,
+                        b"",
+                        "application/json",
+                        code=304,
+                        headers=headers,
+                    )
+                with self._runs_cache_lock:
+                    cached = self._runs_cache.get(token)
+                    if cached is not None:
+                        self._runs_cache.move_to_end(token)
+                if cached is not None:
+                    return http_util.Respond(
+                        request, cached, "application/json", headers=headers
+                    )
             page = self._data_provider.list_runs_page(
                 ctx,
                 experiment_id=experiment,
@@ -362,8 +414,7 @@ class CorePlugin(base_plugin.TBPlugin):
                 default_rank=default_rank,
                 names=names,
             )
-            return http_util.Respond(
-                request,
+            payload = json.dumps(
                 {
                     "runs": [
                         {"name": run.run_name, "start_time": run.start_time}
@@ -371,7 +422,35 @@ class CorePlugin(base_plugin.TBPlugin):
                     ],
                     "total": page.total,
                 },
+                allow_nan=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            if (
+                token
+                and self._data_provider.metadata_revision(
+                    ctx, experiment_id=experiment
+                )
+                != revision
+            ):
+                headers = [("Vary", "Accept-Encoding")]
+            elif token and len(payload) <= 2 * 1024 * 1024:
+                with self._runs_cache_lock:
+                    old = self._runs_cache.pop(token, None)
+                    if old is not None:
+                        self._runs_cache_bytes -= len(old)
+                    self._runs_cache[token] = payload
+                    self._runs_cache_bytes += len(payload)
+                    while (
+                        len(self._runs_cache) > 16
+                        or self._runs_cache_bytes > 4 * 1024 * 1024
+                    ):
+                        _, evicted = self._runs_cache.popitem(last=False)
+                        self._runs_cache_bytes -= len(evicted)
+            return http_util.Respond(
+                request,
+                payload,
                 "application/json",
+                headers=headers,
             )
         runs = sorted(
             self._data_provider.list_runs(ctx, experiment_id=experiment),

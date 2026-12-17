@@ -269,6 +269,48 @@ class MetricsPluginTest(tf.test.TestCase):
         self.assertEqual(empty["totalCards"], 0)
         self.assertEqual(empty["metadata"]["scalars"]["tagToRuns"], {})
 
+    def test_catalog_caches_by_metadata_revision_and_etag(self):
+        self._write_scalar("selected", "group/tag2")
+        self._multiplexer.Reload()
+        client = test.Client(self._plugin._serve_catalog, wrappers.Response)
+        body = self._catalog_request()
+        revision = ["rev-1"]
+        with mock.patch.object(
+            self._plugin._data_provider,
+            "metadata_revision",
+            side_effect=lambda *args, **kwargs: revision[0],
+        ), mock.patch.object(
+            self._plugin._data_provider,
+            "list_metrics_catalog",
+            wraps=self._plugin._data_provider.list_metrics_catalog,
+        ) as catalog_spy:
+            first = client.post("/", data=json.dumps(body))
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(catalog_spy.call_count, 1)
+            etag = first.headers.get("ETag")
+            self.assertTrue(etag)
+
+            # Second POST with identical revision is served from the LRU cache.
+            second = client.post("/", data=json.dumps(body))
+            self.assertEqual(second.status_code, 200)
+            self.assertEqual(second.json, first.json)
+            self.assertEqual(catalog_spy.call_count, 1)
+
+            # Matching If-None-Match returns 304 without touching provider.
+            not_modified = client.post(
+                "/",
+                data=json.dumps(body),
+                headers={"If-None-Match": etag},
+            )
+            self.assertEqual(not_modified.status_code, 304)
+            self.assertEqual(catalog_spy.call_count, 1)
+
+            # Bumping metadata_revision invalidates the cache automatically.
+            revision[0] = "rev-2"
+            refreshed = client.post("/", data=json.dumps(body))
+            self.assertEqual(refreshed.status_code, 200)
+            self.assertEqual(catalog_spy.call_count, 2)
+
     def test_catalog_rejects_malformed_requests_before_provider_access(self):
         client = test.Client(self._plugin._serve_catalog, wrappers.Response)
         with mock.patch.object(

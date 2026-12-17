@@ -22,6 +22,7 @@ import re
 import struct
 import time
 import wsgiref.handlers
+import zlib
 
 import werkzeug
 
@@ -146,9 +147,21 @@ def Respond(
     if mimetype in _JSON_MIMETYPES and isinstance(
         content, (dict, list, set, tuple)
     ):
-        content = json.dumps(
-            json_util.Cleanse(content, encoding), ensure_ascii=not charset_match
-        )
+        ensure_ascii = not charset_match
+        if isinstance(content, (dict, list)):
+            try:
+                content = json.dumps(
+                    content, allow_nan=False, ensure_ascii=ensure_ascii
+                )
+            except (ValueError, TypeError):
+                content = json.dumps(
+                    json_util.Cleanse(content, encoding),
+                    ensure_ascii=ensure_ascii,
+                )
+        else:
+            content = json.dumps(
+                json_util.Cleanse(content, encoding), ensure_ascii=ensure_ascii
+            )
 
     # Ensure correct output encoding, transcoding if necessary.
     if charset != encoding and isinstance(content, bytes):
@@ -163,13 +176,12 @@ def Respond(
     )
     # Automatically gzip uncompressed text data if accepted.
     if textual and not content_encoding and gzip_accepted:
-        out = io.BytesIO()
-        # Set mtime to zero to make payload for a given input deterministic.
-        with gzip.GzipFile(
-            fileobj=out, mode="wb", compresslevel=3, mtime=0
-        ) as f:
-            f.write(content)
-        content = out.getvalue()
+        # Level 1 in C zlib is deterministic (mtime=0) and ~3x faster than
+        # GzipFile(compresslevel=3) for large local/tunneled JSON payloads.
+        compressor = zlib.compressobj(
+            1, zlib.DEFLATED, 16 + zlib.MAX_WBITS
+        )
+        content = compressor.compress(content) + compressor.flush()
         content_encoding = "gzip"
 
     content_length = len(content)
