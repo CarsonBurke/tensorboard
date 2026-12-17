@@ -256,29 +256,33 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       this.getRunTableItemsForExperiment(id)
     );
 
-    this.sortedRunsTableData$ = combineLatest([
-      this.allRunsTableData$,
-      this.filteredRunsTableData$,
-      this.sortingInfo$,
-      this.catalog$,
-      this.showSelectedOnly$,
-    ]).pipe(
-      map(([items, filteredItems, sortingInfo, catalog, showSelectedOnly]) => {
-        if (showSelectedOnly) {
-          // Use `filteredItems` in both paged and non-paged modes so active
-          // regex/hparam/metric filters apply consistently to selected runs.
-          const selectedItems = filteredItems.filter((item) =>
-            Boolean(item['selected'])
-          );
-          return sortTableDataItems(selectedItems, sortingInfo);
-        }
-        if (!catalog) return sortTableDataItems(items, sortingInfo);
-        const byId = new Map(items.map((item) => [item.id, item]));
-        return catalog.runIds.flatMap((id) => {
-          const item = byId.get(id);
-          return item ? [item] : [];
-        });
-      })
+    this.sortedRunsTableData$ = this.showSelectedOnly$.pipe(
+      switchMap((showSelectedOnly) =>
+        combineLatest([
+          showSelectedOnly
+            ? this.filteredRunsTableData$
+            : this.allRunsTableData$,
+          this.sortingInfo$,
+          this.catalog$,
+        ]).pipe(
+          map(([items, sortingInfo, catalog]) => {
+            if (showSelectedOnly) {
+              // Use `filteredRunsTableData$` in both paged and non-paged modes
+              // so active regex/hparam/metric filters apply consistently.
+              const selectedItems = items.filter((item) =>
+                Boolean(item['selected'])
+              );
+              return sortTableDataItems(selectedItems, sortingInfo);
+            }
+            if (!catalog) return sortTableDataItems(items, sortingInfo);
+            const byId = new Map(items.map((item) => [item.id, item]));
+            return catalog.runIds.flatMap((id) => {
+              const item = byId.get(id);
+              return item ? [item] : [];
+            });
+          })
+        )
+      )
     );
 
     const rawAllUnsortedRunTableItems$ = combineLatest(

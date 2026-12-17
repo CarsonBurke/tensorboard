@@ -167,6 +167,9 @@ export class ChartSyncService {
     if (this.syncZoomEnabled$.getValue() === enabled) {
       return;
     }
+    if (!enabled) {
+      this.cancelPendingXExtent();
+    }
     this.syncZoomEnabled$.next(enabled);
     writeStoredBoolean(SYNC_ZOOM_STORAGE_KEY, enabled);
   }
