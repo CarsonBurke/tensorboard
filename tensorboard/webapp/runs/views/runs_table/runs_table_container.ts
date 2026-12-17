@@ -22,7 +22,7 @@ import {
   Output,
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
-import {combineLatest, Observable, of, Subject} from 'rxjs';
+import {BehaviorSubject, combineLatest, Observable, of, Subject} from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
@@ -112,14 +112,19 @@ const getRunsLoading = createSelector<
       [experimentIds]="experimentIds"
       [scrollTop]="scrollTop"
       [viewportHeight]="viewportHeight"
-      [catalog]="catalog$ | async"
+      [catalog]="(showSelectedOnly$ | async) ? null : (catalog$ | async)"
+      [selectedCount]="(selectedCount$ | async) ?? 0"
+      [showSelectedOnly]="(showSelectedOnly$ | async) ?? false"
       (windowChanged)="onWindowChanged($event)"
       [regexFilter]="regexFilter$ | async"
       [loading]="loading$ | async"
       (sortDataBy)="sortDataBy($event)"
       (orderColumns)="orderColumns($event)"
       (onSelectionToggle)="onRunSelectionToggle($event)"
+      (onRangeSelectionToggle)="onRangeSelectionToggle($event)"
       (onAllSelectionToggle)="onAllSelectionToggle($event)"
+      (onToggleShowSelectedOnly)="onToggleShowSelectedOnly()"
+      (onClearSelection)="onClearSelection()"
       (onRunColorChange)="onRunColorChange($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
       (onSelectionDblClick)="onRunSelectionDblClick($event)"
@@ -150,6 +155,8 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   loading$: Observable<boolean> | null = null;
   catalog$ = this.store.select(getRunCatalog);
   sortingInfo$;
+  selectedCount$: Observable<number>;
+  readonly showSelectedOnly$ = new BehaviorSubject<boolean>(false);
 
   // Column to disable in the table. The columns are rendered in the order as
   // defined by this input.
@@ -175,6 +182,17 @@ export class RunsTableContainer implements OnInit, OnDestroy {
 
   constructor(private readonly store: Store<State>) {
     this.sortingInfo$ = this.store.select(getRunsTableSortingInfo);
+    this.selectedCount$ = this.store.select(getCurrentRouteRunSelection).pipe(
+      map((selectionMap) => {
+        if (!selectionMap) return 0;
+        let count = 0;
+        for (const selected of selectionMap.values()) {
+          if (selected) count++;
+        }
+        return count;
+      }),
+      distinctUntilChanged()
+    );
     this.columns = [RunsTableColumn.RUN_NAME];
     this.regexFilter$ = this.store.select(getRunSelectorRegexFilter);
     this.runsColumns$ = this.store.select(getGroupedRunsTableHeaders);
@@ -236,8 +254,15 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       this.allRunsTableData$,
       this.sortingInfo$,
       this.catalog$,
+      this.showSelectedOnly$,
     ]).pipe(
-      map(([items, sortingInfo, catalog]) => {
+      map(([items, sortingInfo, catalog, showSelectedOnly]) => {
+        if (showSelectedOnly) {
+          const selectedItems = items.filter((item) =>
+            Boolean(item['selected'])
+          );
+          return sortTableDataItems(selectedItems, sortingInfo);
+        }
         if (!catalog) return sortTableDataItems(items, sortingInfo);
         const byId = new Map(items.map((item) => [item.id, item]));
         return catalog.runIds.flatMap((id) => {
@@ -379,6 +404,36 @@ export class RunsTableContainer implements OnInit, OnDestroy {
     );
   }
 
+  onRangeSelectionToggle(runIds: string[]) {
+    if (runIds.length === 0) return;
+    this.store.dispatch(runPageSelectionToggled({runIds}));
+  }
+
+  onToggleShowSelectedOnly() {
+    this.scrollReset.emit();
+    this.showSelectedOnly$.next(!this.showSelectedOnly$.getValue());
+  }
+
+  onClearSelection() {
+    this.store
+      .select(getCurrentRouteRunSelection)
+      .pipe(take(1))
+      .subscribe((selectionMap) => {
+        if (!selectionMap) return;
+        const selectedIds: string[] = [];
+        for (const [id, selected] of selectionMap.entries()) {
+          if (selected) selectedIds.push(id);
+        }
+        if (selectedIds.length > 0) {
+          this.store.dispatch(runPageSelectionToggled({runIds: selectedIds}));
+        }
+        if (this.showSelectedOnly$.getValue()) {
+          this.scrollReset.emit();
+          this.showSelectedOnly$.next(false);
+        }
+      });
+  }
+
   onRunSelectionDblClick(runId: string) {
     this.store.dispatch(
       singleRunSelected({
@@ -388,6 +443,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   onAllSelectionToggle(runIds: string[]) {
+    if (this.showSelectedOnly$.getValue()) {
+      this.store.dispatch(runPageSelectionToggled({runIds}));
+      return;
+    }
     // In paged mode the table only holds one window of runs, so toggling
     // exactly the emitted ids would leave every other page untouched. Resolve
     // the full table scope first; without a catalog the emitted ids already
