@@ -849,10 +849,6 @@ impl TensorBoardDataProvider for DataProviderHandler {
         req: Request<data::ReadBlobRequest>,
     ) -> Result<Response<Self::ReadBlobStream>, Status> {
         let req = req.into_inner();
-        let bk: BlobKey = req
-            .blob_key
-            .parse()
-            .map_err(|e| Status::invalid_argument(format!("failed to parse blob key: {:?}", e,)))?;
         if self.commit.disk.is_some() {
             let blob_key_owned = req.blob_key;
             let blob = self
@@ -870,6 +866,10 @@ impl TensorBoardDataProvider for DataProviderHandler {
             };
             return Ok(Response::new(Box::pin(stream) as Self::ReadBlobStream));
         }
+        let bk: BlobKey = req
+            .blob_key
+            .parse()
+            .map_err(|e| Status::invalid_argument(format!("failed to parse blob key: {:?}", e,)))?;
 
         let runs = self.read_runs()?;
         let run_data = runs

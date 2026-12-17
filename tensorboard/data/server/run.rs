@@ -350,7 +350,10 @@ impl RunLoaderData {
     /// Commits all staged data into the given run of the commit.
     fn commit_all(&mut self, run_data: &RwLock<commit::RunData>) {
         let mut run = run_data.write().expect("acquiring tags lock");
-        run.start_time = self.start_time;
+        if run.start_time != self.start_time {
+            run.start_time = self.start_time;
+            run.invalidate_metadata();
+        }
         for (tag, ts) in &mut self.time_series {
             ts.commit(tag, &mut run);
         }

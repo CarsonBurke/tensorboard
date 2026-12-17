@@ -471,9 +471,14 @@ class MetricsPlugin(base_plugin.TBPlugin):
                     "tagDescriptions"
                 ].items()
             }
-        payload = json.dumps(
-            result, allow_nan=False, separators=(",", ":")
-        ).encode("utf-8")
+        try:
+            payload = json.dumps(
+                result, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except (ValueError, TypeError):
+            payload = json.dumps(
+                json_util.Cleanse(result), separators=(",", ":")
+            ).encode("utf-8")
         if (
             token
             and self._data_provider.metadata_revision(

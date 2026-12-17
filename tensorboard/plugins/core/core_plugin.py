@@ -33,6 +33,7 @@ from werkzeug import wrappers
 
 from tensorboard import plugin_util
 from tensorboard.backend import http_util
+from tensorboard.backend import json_util
 from tensorboard.data import ingester as ingester_lib
 from tensorboard.plugins import base_plugin
 from tensorboard.util import grpc_util
@@ -414,17 +415,21 @@ class CorePlugin(base_plugin.TBPlugin):
                 default_rank=default_rank,
                 names=names,
             )
-            payload = json.dumps(
-                {
-                    "runs": [
-                        {"name": run.run_name, "start_time": run.start_time}
-                        for run in page.runs
-                    ],
-                    "total": page.total,
-                },
-                allow_nan=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
+            body_obj = {
+                "runs": [
+                    {"name": run.run_name, "start_time": run.start_time}
+                    for run in page.runs
+                ],
+                "total": page.total,
+            }
+            try:
+                payload = json.dumps(
+                    body_obj, allow_nan=False, separators=(",", ":")
+                ).encode("utf-8")
+            except (ValueError, TypeError):
+                payload = json.dumps(
+                    json_util.Cleanse(body_obj), separators=(",", ":")
+                ).encode("utf-8")
             if (
                 token
                 and self._data_provider.metadata_revision(

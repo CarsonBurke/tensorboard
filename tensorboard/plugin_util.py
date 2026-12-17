@@ -107,6 +107,9 @@ def safe_html(unsafe_string):
     return _CLEANER_STORE.cleaner.clean(unsafe_string)
 
 
+_MAX_CACHED_MARKDOWN_LEN = 4096
+
+
 @functools.lru_cache(maxsize=2048)
 def _markdown_to_safe_html_cached(markdown_string):
     return markdowns_to_safe_html([markdown_string], lambda xs: xs[0])
@@ -122,9 +125,12 @@ def markdown_to_safe_html(markdown_string):
     Returns:
       A string containing safe HTML.
     """
-    if not markdown_string:
+    if markdown_string == "" or markdown_string == b"":
         return ""
-    if isinstance(markdown_string, (str, bytes)):
+    if (
+        isinstance(markdown_string, (str, bytes))
+        and len(markdown_string) <= _MAX_CACHED_MARKDOWN_LEN
+    ):
         return _markdown_to_safe_html_cached(markdown_string)
     return markdowns_to_safe_html([markdown_string], lambda xs: xs[0])
 

@@ -174,8 +174,15 @@ def Respond(
     gzip_accepted = _ALLOWS_GZIP_PATTERN.search(
         request.headers.get("Accept-Encoding", "")
     )
-    # Automatically gzip uncompressed text data if accepted.
-    if textual and not content_encoding and gzip_accepted:
+    # Automatically gzip uncompressed text data if accepted (skip empty
+    # payloads and bodyless 204/304 responses per RFC 9110).
+    if (
+        textual
+        and not content_encoding
+        and gzip_accepted
+        and content
+        and code not in (204, 304)
+    ):
         # Level 1 in C zlib is deterministic (mtime=0) and ~3x faster than
         # GzipFile(compresslevel=3) for large local/tunneled JSON payloads.
         compressor = zlib.compressobj(

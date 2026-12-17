@@ -79,11 +79,15 @@ pub struct DiskStore {
     /// page caches and prepared statements instead of re-opening SQLite on
     /// every RPC.
     readers: std::sync::Mutex<Vec<(Connection, Option<FileId>)>>,
+    /// Incremented on repair/migration/corruption so in-flight readers opened
+    /// against stale or damaged state are never returned to the pool.
+    reader_epoch: std::sync::atomic::AtomicU64,
 }
 
 struct PooledReader<'a> {
     store: &'a DiskStore,
     conn: Option<(Connection, Option<FileId>)>,
+    epoch: u64,
     has_temp_state: bool,
 }
 
@@ -110,6 +114,9 @@ impl Drop for PooledReader<'_> {
         let Some((c, id)) = self.conn.take() else {
             return;
         };
+        if self.store.reader_epoch.load(std::sync::atomic::Ordering::Acquire) != self.epoch {
+            return;
+        }
         if !c.is_autocommit() && c.execute_batch("ROLLBACK").is_err() {
             return;
         }
@@ -127,14 +134,16 @@ impl Drop for PooledReader<'_> {
                  DROP TABLE IF EXISTS temp.catalog_totals;
                  DROP TABLE IF EXISTS temp.catalog_filtered_spans;",
             );
-            let _ = c.remove_function("matches_query", 1);
-            let _ = c.remove_function("session_rank", 1);
-            if cleaned.is_err() {
+            let rm_query = c.remove_function("matches_query", 1);
+            let rm_rank = c.remove_function("session_rank", 1);
+            if cleaned.is_err() || rm_query.is_err() || rm_rank.is_err() {
                 return;
             }
         }
         if let Ok(mut pool) = self.store.readers.lock() {
-            if pool.len() < MAX_POOLED_READERS {
+            if self.store.reader_epoch.load(std::sync::atomic::Ordering::Acquire) == self.epoch
+                && pool.len() < MAX_POOLED_READERS
+            {
                 pool.push((c, id));
             }
         }
@@ -252,6 +261,7 @@ impl DiskStore {
             epoch: rand::random(),
             loader: Default::default(),
             readers: Default::default(),
+            reader_epoch: std::sync::atomic::AtomicU64::new(0),
         };
         match store.initialize() {
             Err(e) if is_corruption(&*e) => store.repair()?,
@@ -579,7 +589,45 @@ impl DiskStore {
         Ok(c)
     }
 
+    fn invalidate_readers(&self) {
+        self.reader_epoch
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if let Ok(mut readers) = self.readers.lock() {
+            readers.clear();
+        }
+    }
+
+    fn open_reader_connection(&self) -> rusqlite::Result<Connection> {
+        let open_ro = || {
+            let c = Connection::open_with_flags(
+                &self.path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+                    | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?;
+            Self::configure_common(&c)?;
+            c.busy_timeout(std::time::Duration::from_secs(30))?;
+            c.execute_batch(
+                "PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16384; PRAGMA mmap_size=268435456;",
+            )?;
+            Ok(c)
+        };
+        match open_ro() {
+            Ok(c) => Ok(c),
+            Err(rusqlite::Error::SqliteFailure(f, _))
+                if f.code == rusqlite::ErrorCode::ReadOnly =>
+            {
+                // Recover a WAL left behind by a crashed peer process, then reopen read-only.
+                let recovery = self.connect()?;
+                let _ = recovery.query_row("SELECT revision FROM info", [], |r| r.get::<_, i64>(0));
+                drop(recovery);
+                open_ro()
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn connect_reader(&self) -> rusqlite::Result<PooledReader<'_>> {
+        let epoch = self.reader_epoch.load(std::sync::atomic::Ordering::Acquire);
         let current = file_id(&self.path);
         if let Ok(mut pool) = self.readers.lock() {
             while let Some((c, id)) = pool.pop() {
@@ -587,23 +635,17 @@ impl DiskStore {
                     return Ok(PooledReader {
                         store: self,
                         conn: Some((c, id)),
+                        epoch,
                         has_temp_state: false,
                     });
                 }
             }
         }
-        let c = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        Self::configure_common(&c)?;
-        c.busy_timeout(std::time::Duration::from_secs(30))?;
-        c.execute_batch(
-            "PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16384; PRAGMA mmap_size=268435456;",
-        )?;
+        let c = self.open_reader_connection()?;
         Ok(PooledReader {
             store: self,
             conn: Some((c, current)),
+            epoch,
             has_temp_state: false,
         })
     }
@@ -630,9 +672,7 @@ impl DiskStore {
             .loader
             .lock()
             .map_err(|_| "loader connection lock poisoned")? = None;
-        if let Ok(mut readers) = self.readers.lock() {
-            readers.clear();
-        }
+        self.invalidate_readers();
         let reindexed = self.connect().and_then(|c| {
             c.execute_batch("REINDEX")?;
             // quick_check does not compare index order or contents.
@@ -710,7 +750,9 @@ impl DiskStore {
         self.reload_on(&mut c, logdir, hints, checksum)?;
         if migrated {
             // A static logdir may not write again to trigger the WAL size
-            // limit. Close this connection so SQLite can remove the WAL.
+            // limit. Close loader and idle reader connections so SQLite can
+            // remove the WAL.
+            self.invalidate_readers();
             return Ok(());
         }
         // Keep the connection only after a clean cycle, with enough cache to
@@ -756,8 +798,13 @@ impl DiskStore {
             for run in &changes.reset_runs {
                 tx.prepare_cached("DELETE FROM series WHERE run=?1")?
                     .execute(params![run])?;
-                tx.prepare_cached("UPDATE runs SET start=NULL WHERE name=?1")?
+                let reset_start = tx
+                    .prepare_cached("UPDATE runs SET start=NULL WHERE name=?1 AND start IS NOT NULL")?
                     .execute(params![run])?;
+                if reset_start > 0 {
+                    tx.prepare_cached("UPDATE info SET revision=revision+1")?
+                        .execute([])?;
+                }
                 tx.prepare_cached(
                     "UPDATE files SET offset=0,dead=0,identity=NULL,modified=NULL,length=NULL WHERE run=?1",
                 )?
@@ -1004,14 +1051,18 @@ fn fingerprint_columns(
 
 /// Whether an indexed file was fully read at exactly this fingerprint.
 fn is_current(
-    _offset: i64,
+    offset: i64,
     fingerprint: &Option<FileFingerprint>,
     identity: &Option<String>,
     modified: &Option<String>,
     length: Option<i64>,
 ) -> bool {
     let (new_identity, new_modified, new_length) = fingerprint_columns(fingerprint);
-    new_identity.is_some()
+    // Require `offset != 0` for non-empty files so unread rows written by older
+    // binaries (which stored fingerprints before reading) are never skipped,
+    // while still skipping unchanged 0-byte files once read.
+    (offset != 0 || new_length == Some(0))
+        && new_identity.is_some()
         && new_identity == identity.as_deref()
         && new_modified == modified.as_deref()
         && new_length == length
@@ -1538,10 +1589,15 @@ impl<'a> Ingest<'a> {
             s.dirty = false;
         }
         if let (true, Some(Some(start))) = (self.start_dirty, self.start) {
-            c.prepare_cached(
-                "UPDATE runs SET start=?2 WHERE name=?1 AND (start IS NULL OR start>?2)",
-            )?
-            .execute(params![self.run, start])?;
+            let updated = c
+                .prepare_cached(
+                    "UPDATE runs SET start=?2 WHERE name=?1 AND (start IS NULL OR start>?2)",
+                )?
+                .execute(params![self.run, start])?;
+            if updated > 0 {
+                c.prepare_cached("UPDATE info SET revision=revision+1")?
+                    .execute([])?;
+            }
             self.start_dirty = false;
         }
         Ok(())
@@ -3680,6 +3736,7 @@ mod tests {
                 epoch: 0,
                 loader: Default::default(),
                 readers: Default::default(),
+                reader_epoch: std::sync::atomic::AtomicU64::new(0),
             };
             DiskStore::at(path.clone(), "revision-test")?;
             assert!(seen.insert(store.revision()?), "revision reissued");

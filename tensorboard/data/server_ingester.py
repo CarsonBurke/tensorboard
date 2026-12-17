@@ -224,19 +224,13 @@ class SubprocessServerDataIngester(ingester.DataIngester):
                 in_flight = self._reload_in_flight
                 leader = False
             else:
-                self._reload_generation += 1
-                generation = self._reload_generation
-                in_flight = {
-                    "event": threading.Event(),
-                    "result": False,
-                    "error": None,
-                }
-                self._reload_in_flight = in_flight
-                leader = True
+                next_generation = self._reload_generation + 1
                 with open(
                     self._reload_request_path, "w", encoding="ascii"
                 ) as f:
-                    f.write("%d\n" % generation)
+                    f.write("%d\n" % next_generation)
+                self._reload_generation = next_generation
+                generation = next_generation
                 # Any byte on stdin wakes the server to read the request file, so
                 # it need not poll it. Older binaries ignore stdin contents.
                 if self._stdin_handle is not None:
@@ -246,6 +240,14 @@ class SubprocessServerDataIngester(ingester.DataIngester):
                     except (OSError, ValueError):
                         # The server exited; the exit check below reports it.
                         pass
+                in_flight = {
+                    "event": threading.Event(),
+                    "result": False,
+                    "error_type": None,
+                    "error_message": None,
+                }
+                self._reload_in_flight = in_flight
+                leader = True
         if not leader:
             if not in_flight["event"].wait(timeout=timeout):
                 message = (
@@ -254,8 +256,8 @@ class SubprocessServerDataIngester(ingester.DataIngester):
                 )
                 logger.warning(message)
                 raise ingester.ReloadError(message)
-            if in_flight["error"] is not None:
-                raise in_flight["error"]
+            if in_flight["error_type"] is not None:
+                raise in_flight["error_type"](in_flight["error_message"])
             return in_flight["result"]
 
         try:
@@ -299,7 +301,12 @@ class SubprocessServerDataIngester(ingester.DataIngester):
             logger.warning(message)
             raise ingester.ReloadError(message)
         except BaseException as err:
-            in_flight["error"] = err
+            in_flight["error_type"] = (
+                ingester.ReloadError
+                if isinstance(err, ingester.ReloadError)
+                else type(err)
+            )
+            in_flight["error_message"] = str(err)
             raise
         finally:
             with self._reload_lock:
