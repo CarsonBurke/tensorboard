@@ -383,17 +383,19 @@ class CorePlugin(base_plugin.TBPlugin):
                     sort_keys=True,
                 ).encode()
                 token = hashlib.sha256(canonical).hexdigest()
+            is_conditional_method = request.method in ("GET", "HEAD")
             headers = [("Vary", "Accept-Encoding")]
             if token:
-                headers.append(("ETag", 'W/"%s"' % token))
-                if request.if_none_match.contains_weak(token):
-                    return http_util.Respond(
-                        request,
-                        b"",
-                        "application/json",
-                        code=304,
-                        headers=headers,
-                    )
+                if is_conditional_method:
+                    headers.append(("ETag", 'W/"%s"' % token))
+                    if request.if_none_match.contains_weak(token):
+                        return http_util.Respond(
+                            request,
+                            b"",
+                            "application/json",
+                            code=304,
+                            headers=headers,
+                        )
                 with self._runs_cache_lock:
                     cached = self._runs_cache.get(token)
                     if cached is not None:

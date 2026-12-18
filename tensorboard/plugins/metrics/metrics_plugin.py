@@ -440,17 +440,19 @@ class MetricsPlugin(base_plugin.TBPlugin):
                 sort_keys=True,
             ).encode()
             token = hashlib.sha256(canonical_key).hexdigest()
-        headers = [("Vary", "Accept-Encoding, X-TensorBoard-Metadata-Revision")]
+        is_conditional_method = request.method in ("GET", "HEAD")
+        headers = [("Vary", "Accept-Encoding")]
         if token:
-            headers.append(("ETag", 'W/"%s"' % token))
-            if request.if_none_match.contains_weak(token):
-                response = http_util.Respond(
-                    request, b"", "application/json", code=304, headers=headers
-                )
-                response.headers["Cache-Control"] = (
-                    "private, no-cache, must-revalidate"
-                )
-                return response
+            if is_conditional_method:
+                headers.append(("ETag", 'W/"%s"' % token))
+                if request.if_none_match.contains_weak(token):
+                    response = http_util.Respond(
+                        request, b"", "application/json", code=304, headers=headers
+                    )
+                    response.headers["Cache-Control"] = (
+                        "private, no-cache, must-revalidate"
+                    )
+                    return response
             with self._catalog_cache_lock:
                 cached = self._catalog_cache.get(token)
                 if cached is not None:
@@ -487,9 +489,7 @@ class MetricsPlugin(base_plugin.TBPlugin):
             != revision
         ):
             token = None
-            headers = [
-                ("Vary", "Accept-Encoding, X-TensorBoard-Metadata-Revision")
-            ]
+            headers = [("Vary", "Accept-Encoding")]
         elif token and len(payload) <= 4 * 1024 * 1024:
             with self._catalog_cache_lock:
                 old = self._catalog_cache.pop(token, None)
