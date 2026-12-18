@@ -87,16 +87,31 @@ class SecurityValidatorMiddleware:
 
     def __call__(self, environ, start_response):
         def start_response_proxy(status, headers, exc_info=None):
-            self._validate_headers(headers)
+            self._validate_headers(headers, status=status)
             return start_response(status, headers, exc_info)
 
         return self._application(environ, start_response_proxy)
 
-    def _validate_headers(self, headers_list):
+    def _validate_headers(self, headers_list, status=""):
         headers = Headers(headers_list)
-        self._validate_content_type(headers)
+        status_code = self._parse_status_code(status)
+        if not self._is_bodyless_status(status_code):
+            self._validate_content_type(headers)
+            self._validate_csp_headers(headers)
         self._validate_x_content_type_options(headers)
-        self._validate_csp_headers(headers)
+
+    def _parse_status_code(self, status):
+        if not status:
+            return None
+        try:
+            return int(str(status).split(" ", 1)[0])
+        except ValueError:
+            return None
+
+    def _is_bodyless_status(self, status_code):
+        if status_code is None:
+            return False
+        return 100 <= status_code < 200 or status_code in (204, 304)
 
     def _validate_content_type(self, headers):
         if headers.get("Content-Type"):

@@ -53,13 +53,27 @@ function getDeepEventTarget(event: Event): EventTarget | null {
   return path && path.length > 0 ? path[0] : event.target;
 }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+]);
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;
   }
+  if (target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
   const tagName = target.tagName;
   return (
-    tagName === 'INPUT' ||
     tagName === 'TEXTAREA' ||
     tagName === 'SELECT' ||
     target.isContentEditable

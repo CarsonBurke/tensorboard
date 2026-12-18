@@ -2593,6 +2593,24 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(chartSync.isSyncZoomEnabled()).toBeFalse();
     fixture.nativeElement.style.visibility = '';
 
+    // Shortcuts must still work when non-text inputs (checkboxes, sliders) have focus.
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    document.body.appendChild(checkbox);
+    try {
+      checkbox.focus();
+      checkbox.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'x', bubbles: true})
+      );
+      expect(chartSync.isSyncZoomEnabled()).toBeTrue();
+      checkbox.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'x', bubbles: true})
+      );
+      expect(chartSync.isSyncZoomEnabled()).toBeFalse();
+    } finally {
+      checkbox.remove();
+    }
+
     // Shortcuts must be ignored while focused inside an input (or Shadow DOM input)
     // and Escape blurs the focused input.
     const input = document.createElement('input');

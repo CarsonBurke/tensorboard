@@ -205,7 +205,8 @@ def Respond(
         direct_passthrough = True
 
     headers = list(headers or [])
-    headers.append(("Content-Length", str(content_length)))
+    if code not in (204, 304):
+        headers.append(("Content-Length", str(content_length)))
     headers.append(("X-Content-Type-Options", "nosniff"))
     if content_encoding:
         headers.append(("Content-Encoding", content_encoding))
@@ -268,7 +269,7 @@ def Respond(
 
         headers.append(("Content-Security-Policy", csp_string))
 
-    if request.method == "HEAD":
+    if request.method == "HEAD" or code in (204, 304):
         content = None
 
     return werkzeug.wrappers.Response(

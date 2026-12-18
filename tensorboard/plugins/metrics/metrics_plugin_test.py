@@ -287,8 +287,8 @@ class MetricsPluginTest(tf.test.TestCase):
             first = client.post("/", data=json.dumps(body))
             self.assertEqual(first.status_code, 200)
             self.assertEqual(catalog_spy.call_count, 1)
-            etag = first.headers.get("ETag")
-            self.assertTrue(etag)
+            # Per RFC 9110, POST responses do not emit ETag or 304.
+            self.assertIsNone(first.headers.get("ETag"))
 
             # Second POST with identical revision is served from the LRU cache.
             second = client.post("/", data=json.dumps(body))
@@ -296,13 +296,30 @@ class MetricsPluginTest(tf.test.TestCase):
             self.assertEqual(second.json, first.json)
             self.assertEqual(catalog_spy.call_count, 1)
 
-            # Matching If-None-Match returns 304 without touching provider.
-            not_modified = client.post(
+            # GET emits ETag and returns 304 on matching If-None-Match without
+            # hitting the provider.
+            get_resp = client.get("/", query_string={"request": json.dumps(body)})
+            self.assertEqual(get_resp.status_code, 200)
+            self.assertEqual(catalog_spy.call_count, 1)
+            etag = get_resp.headers.get("ETag")
+            self.assertTrue(etag)
+
+            not_modified = client.get(
+                "/",
+                query_string={"request": json.dumps(body)},
+                headers={"If-None-Match": etag},
+            )
+            self.assertEqual(not_modified.status_code, 304)
+            self.assertEqual(catalog_spy.call_count, 1)
+
+            # Matching If-None-Match on POST still returns 200 (never 304).
+            post_with_inm = client.post(
                 "/",
                 data=json.dumps(body),
                 headers={"If-None-Match": etag},
             )
-            self.assertEqual(not_modified.status_code, 304)
+            self.assertEqual(post_with_inm.status_code, 200)
+            self.assertEqual(post_with_inm.json, first.json)
             self.assertEqual(catalog_spy.call_count, 1)
 
             # Bumping metadata_revision invalidates the cache automatically.
