@@ -84,6 +84,24 @@ class SecurityValidatorMiddlewareTest(tb_test.TestCase):
             "Content-Type is required on a Response",
         )
 
+    def test_validate_bodyless_status_exempts_content_type(self):
+        for status_code in (204, 304):
+
+            @werkzeug.Request.application
+            def _bodyless_app(req, code=status_code):
+                return werkzeug.Response(
+                    None,
+                    status=code,
+                    headers={"X-Content-Type-Options": "nosniff"},
+                )
+
+            app = security_validator.SecurityValidatorMiddleware(_bodyless_app)
+            server = werkzeug_test.Client(app, Response)
+            with mock.patch.object(logger, "warning") as mock_warn:
+                resp = server.get("")
+            self.assertEqual(resp.status_code, status_code)
+            mock_warn.assert_not_called()
+
     def test_validate_x_content_type_options(self):
         self.make_request_and_assert_no_warn(
             create_headers(x_content_type_options="nosniff")
