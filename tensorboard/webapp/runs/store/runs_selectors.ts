@@ -24,7 +24,7 @@ import {
   RunsUiState,
   RUNS_FEATURE_KEY,
 } from './runs_types';
-import {createGroupBy} from './utils';
+import {createGroupBy, runDisplayNames, runParameterGroups} from './utils';
 import {getExperimentIdsFromRoute} from '../../app_routing/store/app_routing_selectors';
 import {
   getDashboardDisplayedHparamColumns,
@@ -409,4 +409,53 @@ export const getRunCatalog = createSelector(
 export const getRunCatalogWindow = createSelector(
   getUiState,
   (state) => state.catalogWindow ?? {offset: 0, limit: 100}
+);
+
+export const getRunAliases = createSelector(
+  getDataState,
+  (state) => state.runAliases
+);
+
+// The metadata cache can include runs from earlier routes. Only currently
+// loaded runs on this route should determine shared name affixes and fields.
+const getIdentityRuns = createSelector(
+  getRunIdsByExperimentId,
+  getRunMetadata,
+  getExperimentIdsFromRoute,
+  (ids, metadata, experiments) =>
+    (experiments ?? []).flatMap((id) =>
+      (ids[id] ?? []).map((key) => metadata[key]).filter(Boolean)
+    )
+);
+
+export const getRunDisplayNames = createSelector(
+  getIdentityRuns,
+  getRunAliases,
+  (runs, aliases) => runDisplayNames(runs, aliases)
+);
+
+export const getRunParameterGroups = createSelector(getIdentityRuns, (runs) =>
+  runParameterGroups(runs)
+);
+
+export const getRunStyleBySeed = createSelector(
+  getDataState,
+  (state) => state.styleBySeed
+);
+
+const SEED_DASHES = [[], [10, 4], [3, 3], [10, 3, 2, 3], [16, 5]];
+export const getRunDashes = createSelector(
+  getIdentityRuns,
+  getRunStyleBySeed,
+  (runs, enabled): ReadonlyMap<string, number[]> => {
+    const dashes = new Map<string, number[]>();
+    if (!enabled) return dashes;
+    for (const {id, name} of runs) {
+      const seed = /(?:^|[\s/_,;-])seed[=:_-]?(\d+)(?=$|[\s/_,;-])/i.exec(name);
+      if (seed && Number.isSafeInteger(Number(seed[1]))) {
+        dashes.set(id, SEED_DASHES[Number(seed[1]) % SEED_DASHES.length]);
+      }
+    }
+    return dashes;
+  }
 );

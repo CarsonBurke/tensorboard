@@ -134,6 +134,23 @@ describe('line_chart_v2/lib/uplot_chart test', () => {
     }
   });
 
+  it('applies and clears a dash pattern on a mounted chart', async () => {
+    const chart = new UPlotChart(options);
+    try {
+      const solid = metadata('#f00');
+      chart.setMetadata(solid);
+      chart.setData([makeSeries('run1', 100)]);
+      chart.setViewBox({x: [0, 99], y: [0, 99]});
+      const original = (await paintedPixels()).red;
+      chart.setMetadata({run1: {...solid.run1, dash: [4, 16]}});
+      expect((await paintedPixels()).red).toBeLessThan(original);
+      chart.setMetadata(solid);
+      expect((await paintedPixels()).red).toBe(original);
+    } finally {
+      chart.dispose();
+    }
+  });
+
   it('repaints data updates within an unchanged view box', async () => {
     const chart = new UPlotChart(options);
     try {

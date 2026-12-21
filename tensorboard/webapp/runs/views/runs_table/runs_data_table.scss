@@ -160,3 +160,56 @@ tb-data-table-header-cell {
     --mat-menu-item-icon-size: 20px;
   }
 }
+
+tb-data-table-content-cell.table-column-run {
+  position: relative;
+}
+
+.alias-action,
+.alias-edit button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 4px;
+}
+
+.alias-action {
+  @include tb_theme.tb-theme-background-prop(background-color, card);
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+
+  mat-icon {
+    --tb-icon-width: 16px;
+    --tb-icon-height: 16px;
+    display: block;
+  }
+}
+
+@media (hover: hover) {
+  tb-data-table-content-row:not(:hover) .alias-action:not(:focus) {
+    opacity: 0;
+  }
+}
+
+.alias-edit {
+  @include tb_theme.tb-theme-background-prop(background-color, card);
+  align-items: center;
+  display: flex;
+  inset: 0;
+  position: absolute;
+
+  input {
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid currentColor;
+    color: inherit;
+    flex: 1;
+    font: inherit;
+    min-width: 0;
+    padding: 4px;
+  }
+}

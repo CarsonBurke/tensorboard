@@ -391,6 +391,7 @@ export class UPlotChart implements Chart {
       const metadata = this.metadata[seriesId];
       series.show = metadata?.visible ?? false;
       series.alpha = this.computeSeriesAlpha(seriesId);
+      series.dash = metadata?.dash ?? [];
     }
   }
 
@@ -476,6 +477,7 @@ export class UPlotChart implements Chart {
       show: metadata?.visible ?? false,
       stroke,
       width: 2,
+      dash: metadata?.dash ?? [],
       alpha: this.computeSeriesAlpha(series.id),
       spanGaps: false,
       points: {

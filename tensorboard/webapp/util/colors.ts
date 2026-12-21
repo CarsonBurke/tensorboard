@@ -27,7 +27,7 @@ export interface ColorPalette {
 
 export const DEFAULT_PALETTE: ColorPalette = {
   id: 'default',
-  name: 'Defalt',
+  name: 'Default',
   colors: [
     {
       name: 'Slate',
@@ -64,6 +64,15 @@ export const DEFAULT_PALETTE: ColorPalette = {
       lightHex: '#e8710a', // Orange 600
       darkHex: '#e8710a', // Orange 600
     },
+    {name: 'Blue', lightHex: '#1967d2', darkHex: '#669df6'},
+    {name: 'Teal', lightHex: '#00796b', darkHex: '#49d4b7'},
+    {name: 'Red', lightHex: '#c62828', darkHex: '#fa6862'},
+    {name: 'Lavender', lightHex: '#6941a5', darkHex: '#c4a1ff'},
+    {name: 'Olive', lightHex: '#807000', darkHex: '#d2dc63'},
+    {name: 'Rose', lightHex: '#a62365', darkHex: '#ffa7cf'},
+    {name: 'Sky', lightHex: '#007aab', darkHex: '#88d8ff'},
+    {name: 'Copper', lightHex: '#a75519', darkHex: '#fbc594'},
+    {name: 'Jade', lightHex: '#228649', darkHex: '#58d778'},
   ],
   inactive: {
     name: 'Gray',

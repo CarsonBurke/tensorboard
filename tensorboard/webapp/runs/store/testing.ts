@@ -55,6 +55,8 @@ export function buildRunsState(
       runIdToExpId: {},
       runMetadata: {},
       runsLoadState: {},
+      styleBySeed: false,
+      runAliases: new Map(),
       runColorOverrideForGroupBy: new Map(),
       defaultRunColorIdForGroupBy: new Map(),
       groupKeyToColorId: new Map(),

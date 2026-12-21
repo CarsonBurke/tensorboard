@@ -29,10 +29,83 @@ describe('RunLocalStorageDataSource', () => {
   beforeEach(() => {
     dataSource = new RunLocalStorageDataSource();
     window.localStorage.removeItem(TEST_ONLY.RUN_LOCAL_STORAGE_KEY);
+    window.localStorage.removeItem(TEST_ONLY.aliasKey('namespace'));
+    window.localStorage.removeItem(TEST_ONLY.aliasKey('other'));
   });
 
   afterEach(() => {
     window.localStorage.removeItem(TEST_ONLY.RUN_LOCAL_STORAGE_KEY);
+    window.localStorage.removeItem(TEST_ONLY.aliasKey('namespace'));
+    window.localStorage.removeItem(TEST_ONLY.aliasKey('other'));
+  });
+
+  it('preserves local aliases across windows and supports resetting them', () => {
+    const page = [createRun('visible')];
+    const state = {
+      selection: new Map<string, boolean>(),
+      colorOverrides: new Map<string, string>(),
+    };
+    dataSource.setState('namespace', page, {
+      ...state,
+      aliases: new Map([['offpage', 'Baseline']]),
+    });
+    expect(
+      new RunLocalStorageDataSource()
+        .getState('namespace', page)
+        .aliases?.get('offpage')
+    ).toBe('Baseline');
+    dataSource.setState('namespace', page, state);
+    expect(
+      new RunLocalStorageDataSource().getState('namespace', page).aliases
+    ).toBeUndefined();
+  });
+
+  it('keeps aliases per logdir while selection belongs only to the latest one', () => {
+    const page = [createRun('shared')];
+    const state = {
+      selection: new Map([['shared', true]]),
+      colorOverrides: new Map<string, string>(),
+    };
+    dataSource.setState('namespace', page, {
+      ...state,
+      aliases: new Map([['shared', 'Original']]),
+    });
+    dataSource.setState('other', page, {
+      ...state,
+      aliases: new Map([['shared', 'Other']]),
+    });
+    const restored = new RunLocalStorageDataSource();
+    expect(restored.getState('namespace', page).selection.size).toBe(0);
+    expect(restored.getState('namespace', page).aliases?.get('shared')).toBe(
+      'Original'
+    );
+    expect(restored.getState('other', page).aliases?.get('shared')).toBe(
+      'Other'
+    );
+    restored.setState('other', page, state);
+    expect(restored.getState('other', page).aliases).toBeUndefined();
+    expect(restored.getState('namespace', page).aliases?.get('shared')).toBe(
+      'Original'
+    );
+  });
+
+  it('keeps session aliases on failed writes and retries on the next sync', () => {
+    const page = [createRun('run')];
+    const state = {
+      selection: new Map<string, boolean>(),
+      colorOverrides: new Map<string, string>(),
+      aliases: new Map([['run', 'Baseline']]),
+    };
+    const write = spyOn(window.localStorage, 'setItem').and.throwError('quota');
+    dataSource.setState('namespace', page, state);
+    expect(dataSource.getState('namespace', page).aliases).toEqual(
+      state.aliases
+    );
+    write.and.callThrough();
+    dataSource.setState('namespace', page, state);
+    expect(
+      new RunLocalStorageDataSource().getState('namespace', page).aliases
+    ).toEqual(state.aliases);
   });
 
   it('round trips numeric run ids in selection order', () => {

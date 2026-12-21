@@ -60,6 +60,8 @@ import {
   getMetricsCardRangeSelectionEnabled,
   getRun,
   getRunColorMap,
+  getRunDisplayNames,
+  getRunDashes,
   getSelectedRunOrderMap,
   getCurrentRouteRunSelection,
   getGroupedHeadersForCard,
@@ -551,6 +553,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
         this.store.select(getCurrentRouteRunSelection),
         this.store.select(getFilteredRenderableRunsIds),
         this.store.select(getRunColorMap),
+        this.store.select(getRunDisplayNames),
+        this.store.select(getRunDashes),
         this.store.select(getMetricsScalarSmoothing)
       ),
       // When the `fetchRunsSucceeded` action fires, the run selection
@@ -564,6 +568,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
           runSelectionMap,
           renderableRuns,
           colorMap,
+          displayNames,
+          dashes,
           smoothing,
         ]) => {
           const metadataMap: ScalarCardSeriesMetadataMap = {};
@@ -579,20 +585,20 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
               partitionSize,
             } = partitioned;
 
+            const label = displayNames.get(runId) ?? displayName;
             metadataMap[seriesId] = {
               type: SeriesType.ORIGINAL,
               id: seriesId,
               alias,
               displayName:
-                partitionSize > 1
-                  ? `${displayName}: ${partitionIndex}`
-                  : displayName,
+                partitionSize > 1 ? `${label}: ${partitionIndex}` : label,
               visible: Boolean(
                 runSelectionMap &&
                   runSelectionMap.get(runId) &&
                   renderableRuns.has(runId)
               ),
               color: colorMap[runId] ?? '#fff',
+              ...(dashes.has(runId) ? {dash: dashes.get(runId)!} : {}),
               aux: false,
               opacity: 1,
             };

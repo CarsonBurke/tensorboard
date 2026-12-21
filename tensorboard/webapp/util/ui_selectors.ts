@@ -219,6 +219,51 @@ export const getCurrentRouteRunSelection: MemoizedSelector<
   }
 );
 
+// Reserve manual colors and each group's natural palette slot before
+// resolving collisions. Otherwise one wrapped id can displace every later
+// group, changing unrelated lines' colors when a run is deselected.
+const getPaletteRemapping = createSelector(
+  selectors.getColorPalette,
+  getDefaultRunColorIdMap,
+  getRunColorOverride,
+  getDarkModeEnabled,
+  getRunSelectionMap,
+  (palette, colorIds, overrides, dark, selection) => {
+    const colors = palette.colors.map((color) =>
+      (dark ? color.darkHex : color.lightHex).toLowerCase()
+    );
+    const occupied = new Set<string>();
+    for (const [runId, color] of overrides) {
+      if (selection.get(runId)) occupied.add(color.toLowerCase());
+    }
+    const assigned = new Set<number>();
+    const collisions = new Set<number>();
+    for (const [runId, selected] of selection) {
+      if (!selected || overrides.has(runId)) continue;
+      const id = colorIds.get(runId);
+      if (id === undefined || id < 0 || assigned.has(id)) continue;
+      const preferred = colors[id % colors.length];
+      if (occupied.has(preferred)) {
+        // At most one palette's worth of collisions can ever be resolved.
+        if (collisions.size < colors.length) collisions.add(id);
+      } else {
+        occupied.add(preferred);
+        assigned.add(id);
+      }
+    }
+    // Use selection order to break ties between colliding groups.
+    const remapped = new Map<number, number>();
+    let next = 0;
+    for (const id of collisions) {
+      while (next < colors.length && occupied.has(colors[next])) next++;
+      if (next === colors.length) break;
+      remapped.set(id, next);
+      occupied.add(colors[next++]);
+    }
+    return remapped.size ? remapped : null;
+  }
+);
+
 /**
  * Returns Observable that emits map of run id to run color (hex) from
  * current color palettes.
@@ -229,17 +274,20 @@ export const getRunColorMap = createSelector<
   Map<string, number>,
   Map<string, string>,
   boolean,
+  Map<number, number> | null,
   {[runId: string]: string}
 >(
   selectors.getColorPalette,
   getDefaultRunColorIdMap,
   getRunColorOverride,
   getDarkModeEnabled,
+  getPaletteRemapping,
   (
     colorPalette,
     defaultRunColorId,
     colorOverride,
-    useDarkMode
+    useDarkMode,
+    remapping
   ): Record<string, string> => {
     const colorObject: Record<string, string> = {};
     defaultRunColorId.forEach((colorId, runId) => {
@@ -249,7 +297,10 @@ export const getRunColorMap = createSelector<
       if (colorOverride.has(runId)) {
         colorHexValue = colorOverride.get(runId)!;
       } else if (colorId >= 0) {
-        const color = colorPalette.colors[colorId % colorPalette.colors.length];
+        const color =
+          colorPalette.colors[
+            remapping?.get(colorId) ?? colorId % colorPalette.colors.length
+          ];
         colorHexValue = useDarkMode ? color.darkHex : color.lightHex;
       }
       colorObject[runId] = colorHexValue;

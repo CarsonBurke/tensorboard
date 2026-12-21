@@ -22,6 +22,7 @@ import {
   getExperimentIdForRunId,
   getExperimentIdToExperimentAliasMap,
   getRun,
+  getRunDisplayNames,
 } from '../../../selectors';
 import {getDisplayNameForRun} from './utils';
 
@@ -31,7 +32,7 @@ import {getDisplayNameForRun} from './utils';
   template: `
     <card-run-name-component
       [name]="name$ | async"
-      [attr.title]="name$ | async"
+      [attr.title]="fullName$ | async"
       [experimentAlias]="experimentAlias$ | async"
     ></card-run-name-component>
   `,
@@ -41,6 +42,7 @@ export class RunNameContainer implements OnInit {
   @Input() runId!: string;
 
   name$?: Observable<string>;
+  fullName$?: Observable<string>;
   experimentAlias$?: Observable<ExperimentAlias | null>;
 
   constructor(private readonly store: Store<State>) {}
@@ -49,13 +51,17 @@ export class RunNameContainer implements OnInit {
    * Build observables once runId is defined (after onInit).
    */
   ngOnInit() {
-    this.name$ = combineLatest([
+    this.fullName$ = combineLatest([
       this.store.select(getRun, {runId: this.runId}),
     ]).pipe(
       map(([run]) => {
         return getDisplayNameForRun(this.runId, run, /*experimentAlias=*/ null);
       })
     );
+    this.name$ = combineLatest([
+      this.fullName$,
+      this.store.select(getRunDisplayNames),
+    ]).pipe(map(([fullName, names]) => names.get(this.runId) ?? fullName));
     this.experimentAlias$ = combineLatest([
       this.store.select(getExperimentIdForRunId, {runId: this.runId}),
       this.store.select(getExperimentIdToExperimentAliasMap),

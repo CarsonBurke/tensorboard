@@ -39,6 +39,8 @@ export interface DataSeriesMetadata {
   color: string;
   // Number between 0-1. Default is 1.
   opacity?: number;
+  /** Alternating on/off segments in canvas pixels. */
+  dash?: number[];
   /**
    * Whether the series is auxiliary. When a datum is auxiliary, it is visible in the
    * chart but will not be used for calculating the data extent and will not be

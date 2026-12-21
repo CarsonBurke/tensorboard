@@ -213,6 +213,24 @@ describe('runs_data_table', () => {
     expect(cells[4].componentInstance.header.name).toEqual('color');
   });
 
+  it('edits a local alias while retaining the original run title', () => {
+    const fixture = createComponent({});
+    const table = fixture.debugElement.query(By.directive(RunsDataTable))
+      .componentInstance as RunsDataTable;
+    const changes = spyOn(table.onAliasChange, 'emit');
+    const cell = fixture.nativeElement.querySelector(
+      'tb-data-table-content-cell.table-column-run'
+    );
+    expect(cell.title).toBe('run name');
+    cell.querySelector('.alias-action').click();
+    fixture.detectChanges();
+    cell.querySelector('input').value = ' Baseline ';
+    cell.querySelector('[type=submit]').click();
+    fixture.detectChanges();
+    expect(changes).toHaveBeenCalledWith({runId: 'runid', alias: 'Baseline'});
+    expect(cell.querySelector('input')).toBeNull();
+  });
+
   it('renders the sort control in the run header', () => {
     const fixture = createComponent({});
 

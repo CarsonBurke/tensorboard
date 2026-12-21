@@ -36,6 +36,17 @@ export class RunsGroupMenuButtonComponent {
   @Input() showExperimentsGroupBy!: boolean;
   @Input() experimentIds!: string[];
   @Input() regexString!: string;
+  @Input() parameters: Array<{key: string; regexString: string}> = [];
+  @Input() styleBySeed = false;
+  @Output() onStyleBySeedToggle = new EventEmitter<void>();
+
+  get groupedByParameter() {
+    return (
+      this.selectedGroupBy.key === GroupByKey.REGEX &&
+      this.parameters.some(({regexString}) => regexString === this.regexString)
+    );
+  }
+
   @Input() selectedGroupBy!: GroupBy;
   @Input() lastRegexGroupByKey!: GroupByKey;
 

@@ -39,17 +39,8 @@ import {
   RunsUiNonNamespacedState,
   RunsUiState,
 } from './runs_types';
-import {createGroupBy, groupRuns} from './utils';
+import {catalogColorIds, createGroupBy, groupRuns} from './utils';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
-
-/** Assign a stable palette index without keeping a visited-group catalog. */
-function catalogColorId(groupId: string): number {
-  let hash = 0;
-  for (let i = 0; i < groupId.length; i++) {
-    hash = (Math.imul(hash, 31) + groupId.charCodeAt(i)) | 0;
-  }
-  return hash >>> 0;
-}
 
 const {
   initialState: dataInitialState,
@@ -59,6 +50,8 @@ const {
   RunsDataNonNamespacedState
 >(
   {
+    styleBySeed: false,
+    runAliases: new Map(),
     runColorOverrideForGroupBy: new Map(),
     defaultRunColorIdForGroupBy: new Map(),
     groupKeyToColorId: new Map(),
@@ -230,9 +223,6 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
   on(
     runsActions.fetchRunsSucceeded,
     (state, {runsForAllExperiments, expNameByExpId, catalog}) => {
-      const groupKeyToColorId = catalog
-        ? new Map<string, number>()
-        : new Map(state.groupKeyToColorId);
       const defaultRunColorIdForGroupBy = catalog
         ? new Map<string, number>()
         : new Map(state.defaultRunColorIdForGroupBy);
@@ -250,10 +240,12 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
         expNameByExpId
       );
 
+      const groupKeyToColorId = catalog
+        ? catalogColorIds(groups.matches, state.groupKeyToColorId)
+        : new Map(state.groupKeyToColorId);
       Object.entries(groups.matches).forEach(([groupId, runs]) => {
-        const colorId = catalog
-          ? catalogColorId(groupId)
-          : groupKeyToColorId.get(groupId) ?? groupKeyToColorId.size;
+        const colorId =
+          groupKeyToColorId.get(groupId) ?? groupKeyToColorId.size;
         groupKeyToColorId.set(groupId, colorId);
 
         for (const run of runs) {
@@ -297,9 +289,7 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
       );
 
       Object.entries(groups.matches).forEach(([groupId, runs]) => {
-        const colorId = state.catalog
-          ? catalogColorId(groupId)
-          : groupKeyToColorId.get(groupId) ?? groupKeyToColorId.size;
+        const colorId = groupKeyToColorId.size;
         groupKeyToColorId.set(groupId, colorId);
 
         for (const run of runs) {
@@ -329,24 +319,44 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
       };
     }
   ),
+  on(runsActions.runStyleBySeedToggled, (state) => ({
+    ...state,
+    styleBySeed: !state.styleBySeed,
+  })),
+  on(runsActions.runAliasChanged, (state, {runId, alias}) => {
+    const runAliases = new Map(state.runAliases);
+    if (alias.trim()) runAliases.set(runId, alias.trim());
+    else runAliases.delete(runId);
+    return {...state, runAliases};
+  }),
   on(runsActions.runColorChanged, (state, {runId, newColor}) => {
     const nextRunColorOverride = new Map(state.runColorOverrideForGroupBy);
     nextRunColorOverride.set(runId, newColor);
 
     return {...state, runColorOverrideForGroupBy: nextRunColorOverride};
   }),
-  on(runsActions.runLocalStorageHydrated, (state, {runIds, colorOverrides}) => {
-    const nextRunColorOverride = new Map(state.runColorOverrideForGroupBy);
-    for (const runId of runIds) {
-      if (colorOverrides[runId]) {
-        nextRunColorOverride.set(runId, colorOverrides[runId]);
-      } else {
-        nextRunColorOverride.delete(runId);
+  on(
+    runsActions.runLocalStorageHydrated,
+    (state, {runIds, colorOverrides, aliases}) => {
+      const nextRunColorOverride = new Map(state.runColorOverrideForGroupBy);
+      for (const runId of runIds) {
+        if (colorOverrides[runId]) {
+          nextRunColorOverride.set(runId, colorOverrides[runId]);
+        } else {
+          nextRunColorOverride.delete(runId);
+        }
       }
-    }
 
-    return {...state, runColorOverrideForGroupBy: nextRunColorOverride};
-  }),
+      return {
+        ...state,
+        runAliases:
+          aliases || state.runAliases.size
+            ? new Map(Object.entries(aliases ?? {}))
+            : state.runAliases,
+        runColorOverrideForGroupBy: nextRunColorOverride,
+      };
+    }
+  ),
   on(runsActions.runSelectorRegexFilterChanged, (state, action) => {
     return {
       ...state,

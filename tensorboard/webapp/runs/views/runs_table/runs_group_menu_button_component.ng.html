@@ -51,14 +51,27 @@ limitations under the License.
     <span>Run</span>
   </button>
   <button
+    *ngFor="let parameter of parameters"
+    mat-menu-item
+    role="menuitemradio"
+    [attr.aria-checked]="selectedGroupBy.key === GroupByKey.REGEX && regexString === parameter.regexString"
+    (click)="onGroupByChange.emit({key: GroupByKey.REGEX, regexString: parameter.regexString})"
+  >
+    <mat-icon
+      *ngIf="selectedGroupBy.key === GroupByKey.REGEX && regexString === parameter.regexString"
+      svgIcon="done_24px"
+    ></mat-icon>
+    <span>{{ parameter.key }}</span>
+  </button>
+  <button
     mat-menu-item
     role="menuitemradio"
     data-value="regex"
-    [attr.aria-checked]="selectedGroupBy.key === GroupByKey.REGEX || selectedGroupBy.key === GroupByKey.REGEX_BY_EXP"
+    [attr.aria-checked]="!groupedByParameter && (selectedGroupBy.key === GroupByKey.REGEX || selectedGroupBy.key === GroupByKey.REGEX_BY_EXP)"
     (click)="onGroupByRegexClick()"
   >
     <mat-icon
-      *ngIf="selectedGroupBy.key === GroupByKey.REGEX || selectedGroupBy.key === GroupByKey.REGEX_BY_EXP"
+      *ngIf="!groupedByParameter && (selectedGroupBy.key === GroupByKey.REGEX || selectedGroupBy.key === GroupByKey.REGEX_BY_EXP)"
       svgIcon="done_24px"
     ></mat-icon>
     <span>Regex</span>
@@ -77,7 +90,18 @@ limitations under the License.
     class="display-regex-string"
   >
     <mat-icon svgIcon="edit_24px"></mat-icon>
-    <span *ngIf="regexString">{{regexString}}</span>
+    <span *ngIf="regexString && !groupedByParameter">{{regexString}}</span>
+    <span *ngIf="groupedByParameter">Edit field pattern</span>
     <span *ngIf="!regexString" class="none-set-string">(none set)</span>
+  </button>
+  <div class="label">Scalar lines</div>
+  <button
+    mat-menu-item
+    role="menuitemcheckbox"
+    [attr.aria-checked]="styleBySeed"
+    (click)="onStyleBySeedToggle.emit()"
+  >
+    <mat-icon *ngIf="styleBySeed" svgIcon="done_24px"></mat-icon>
+    <span>Dash by seed</span>
   </button>
 </mat-menu>

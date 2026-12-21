@@ -44,6 +44,8 @@ export type ExperimentId = string;
 export type RunId = string;
 
 export interface RunsDataNamespacedState {
+  styleBySeed: boolean;
+  runAliases: Map<RunId, string>;
   defaultRunColorIdForGroupBy: Map<RunId, number>;
   // Monotonically increasing opaque id that uniquely identifies color that can
   // be used as an index, starting from 0. -1 is a reversed to denote no matches

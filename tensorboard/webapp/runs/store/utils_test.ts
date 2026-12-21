@@ -14,7 +14,13 @@ limitations under the License.
 ==============================================================================*/
 import {GroupByKey} from '../types';
 import {buildRun} from './testing';
-import {createGroupBy, groupRuns} from './utils';
+import {
+  catalogColorIds,
+  createGroupBy,
+  groupRuns,
+  runDisplayNames,
+  runParameterGroups,
+} from './utils';
 
 describe('run store utils test', () => {
   describe('#groupRuns', () => {
@@ -476,5 +482,77 @@ describe('run store utils test', () => {
         regexString: 'world',
       });
     });
+  });
+});
+
+describe('run identity', () => {
+  const runs = [
+    buildRun({id: 'a', name: 'transformer/adamw-lr1e-4-seed0/train'}),
+    buildRun({id: 'b', name: 'transformer/adamw-lr3e-4-seed0/train'}),
+    buildRun({id: 'c', name: 'transformer/adamw-lr3e-4-seed1/train'}),
+  ];
+
+  it('trims shared whole tokens without shortening the varying values', () => {
+    expect([...runDisplayNames(runs, new Map()).values()]).toEqual([
+      '…lr1e-4-seed0…',
+      '…lr3e-4-seed0…',
+      '…lr3e-4-seed1…',
+    ]);
+    expect(runDisplayNames([runs[0]], new Map()).get('a')).toBe(runs[0].name);
+    const exponents = runDisplayNames(
+      [
+        {id: 'a', name: 'model/lr1e-4'},
+        {id: 'b', name: 'model/lr1e-5'},
+      ],
+      new Map()
+    );
+    expect([...exponents.values()]).toEqual(['…lr1e-4', '…lr1e-5']);
+  });
+
+  it('preserves uniqueness with colliding aliases and generated suffixes', () => {
+    const names = runDisplayNames(
+      runs,
+      new Map([
+        ['a', 'A'],
+        ['b', 'A · 2'],
+        ['c', 'A'],
+      ])
+    );
+    expect([...names.values()]).toEqual(['A', 'A · 2', 'A · 3']);
+  });
+
+  it('derives grouping regexes compatible with the existing color menu', () => {
+    const parameters = runParameterGroups(runs);
+    expect(parameters.map(({key}) => key)).toEqual(['lr', 'seed']);
+    const groups = groupRuns(
+      {key: GroupByKey.REGEX, regexString: parameters[0].regexString},
+      runs,
+      {}
+    );
+    expect(Object.values(groups.matches)).toEqual([
+      [runs[0]],
+      [runs[1], runs[2]],
+    ]);
+    expect(
+      runParameterGroups([
+        {name: 'model=cnn,lr=0.10'},
+        {name: 'model=rnn,lr=0.10'},
+      ]).map((p) => p.key)
+    ).toEqual(['model']);
+  });
+
+  it('reserves retained catalog colors before assigning newly visible groups', () => {
+    const ids = catalogColorIds(
+      {new: [runs[0]], retained: [runs[1]], another: [runs[2]]},
+      new Map([
+        ['old', 0],
+        ['retained', 1],
+      ])
+    );
+    expect([...ids]).toEqual([
+      ['retained', 1],
+      ['new', 0],
+      ['another', 2],
+    ]);
   });
 });

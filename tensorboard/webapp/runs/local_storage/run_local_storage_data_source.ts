@@ -18,6 +18,7 @@ import {Run} from '../types';
 
 const RUN_LOCAL_STORAGE_KEY = '_tb_run_state.v1';
 const VERSION = 1;
+const aliasKey = (namespaceId: string) => '_tb_run_aliases.v1:' + namespaceId;
 const HEX_COLOR_RE =
   /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
@@ -39,6 +40,7 @@ declare interface StoredRunNamespaceV1 {
 export interface RunLocalStorageState {
   selection: Map<string, boolean>;
   colorOverrides: Map<string, string>;
+  aliases?: Map<string, string>;
   newestRunId?: string;
   sortingInfo?: SortingInfo;
 }
@@ -182,6 +184,47 @@ function namespacesAreEquivalent(
 export class RunLocalStorageDataSource {
   private inMemoryValue: string | null | undefined;
   private hasPendingWrite = false;
+  // Unlike the transient selection, aliases are intentional names that must
+  // survive switching logdirs. Only namespaces with actual aliases need a key.
+  private readonly pendingAliases = new Map<string, string | null>();
+
+  private readAliases(namespaceId: string): Map<string, string> {
+    const key = aliasKey(namespaceId);
+    const aliases = new Map<string, string>();
+    try {
+      const raw = this.pendingAliases.has(key)
+        ? this.pendingAliases.get(key)
+        : window.localStorage.getItem(key);
+      if (!raw) return aliases;
+      const parsed = JSON.parse(raw) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+        return aliases;
+      for (const [id, alias] of Object.entries(parsed)) {
+        if (typeof alias === 'string' && alias.trim() && alias.length <= 100) {
+          aliases.set(id, alias.trim());
+        }
+      }
+    } catch {
+      // Corrupt or blocked storage should not prevent restoring run selection.
+    }
+    return aliases;
+  }
+
+  private writeAliases(namespaceId: string, aliases?: Map<string, string>) {
+    const key = aliasKey(namespaceId);
+    const value = aliases?.size
+      ? JSON.stringify(Object.fromEntries(aliases))
+      : null;
+    try {
+      if (window.localStorage.getItem(key) !== value) {
+        if (value === null) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, value);
+      }
+      this.pendingAliases.delete(key);
+    } catch {
+      this.pendingAliases.set(key, value);
+    }
+  }
 
   getState(namespaceId: string, currentRuns: Run[]): RunLocalStorageState {
     const currentRunIds = new Set(currentRuns.map((run) => run.id));
@@ -195,7 +238,10 @@ export class RunLocalStorageDataSource {
       currentRunIds.add(id);
     for (const id of Object.keys(storedNamespace?.colorOverrides ?? {}))
       currentRunIds.add(id);
-    return sanitizeNamespace(storedNamespace, currentRunIds);
+    const state = sanitizeNamespace(storedNamespace, currentRunIds);
+    const aliases = this.readAliases(namespaceId);
+    if (aliases.size) state.aliases = aliases;
+    return state;
   }
 
   setState(
@@ -218,6 +264,7 @@ export class RunLocalStorageDataSource {
       selectionOrder: Array.from(state.selection.keys()),
       colorOverrides: mapToObject(state.colorOverrides, currentRunIds),
     };
+    this.writeAliases(namespaceId, state.aliases);
     if (state.newestRunId && currentRunIds.has(state.newestRunId)) {
       nextNamespace.newestRunId = state.newestRunId;
     }
@@ -285,4 +332,5 @@ export class RunLocalStorageDataSource {
 
 export const TEST_ONLY = {
   RUN_LOCAL_STORAGE_KEY,
+  aliasKey,
 };

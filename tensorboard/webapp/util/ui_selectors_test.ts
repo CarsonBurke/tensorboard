@@ -49,7 +49,7 @@ import {
   createSettingsState as buildSettingsState,
 } from '../settings/testing';
 import {buildMockState} from '../testing/utils';
-import {ColorPalette} from './colors';
+import {ColorPalette, DEFAULT_PALETTE} from './colors';
 import {
   getCurrentRouteRunSelection,
   getMultiRunCardLoadState,
@@ -442,14 +442,18 @@ describe('ui_selectors test', () => {
       defaultRunColorIdForGroupBy: Map<string, number> = new Map(),
       runColorOverrideForGroupBy: Map<string, string> = new Map(),
       colorPalette: ColorPalette = buildColorPalette(),
-      useDarkMode: boolean = false
+      useDarkMode: boolean = false,
+      selected: string[] = []
     ): State {
       return buildMockState({
         ...buildStateFromRunsState(
-          buildRunsState({
-            defaultRunColorIdForGroupBy,
-            runColorOverrideForGroupBy,
-          })
+          buildRunsState(
+            {
+              defaultRunColorIdForGroupBy,
+              runColorOverrideForGroupBy,
+            },
+            {selectionState: new Map(selected.map((id) => [id, true]))}
+          )
         ),
         ...appStateFromSettingsState(
           buildSettingsState({
@@ -534,6 +538,55 @@ describe('ui_selectors test', () => {
         '234/run1': '#aaa',
         '234/run2': '#000',
       });
+    });
+
+    it('reserves overrides and separates selected groups before recycling slots', () => {
+      const state = buildState(
+        new Map([
+          ['first', 0],
+          ['second', 3],
+          ['peer', 3],
+          ['custom', 2],
+        ]),
+        new Map([['custom', '#AAA']]),
+        buildColorPalette({
+          colors: [
+            {name: 'A', lightHex: '#aaa', darkHex: '#000'},
+            {name: 'B', lightHex: '#bbb', darkHex: '#111'},
+            {name: 'C', lightHex: '#ccc', darkHex: '#222'},
+          ],
+        }),
+        false,
+        ['first', 'second', 'custom']
+      );
+      expect(getRunColorMap(state)).toEqual({
+        first: '#bbb',
+        second: '#ccc',
+        peer: '#ccc',
+        custom: '#AAA',
+      });
+    });
+
+    it('keeps natural slots stable when an earlier colliding run disappears', () => {
+      const palette = DEFAULT_PALETTE;
+      const ids = new Map([
+        ['first', 0],
+        ['wrapped', palette.colors.length],
+        ['one', 1],
+        ['two', 2],
+      ]);
+      const before = getRunColorMap(
+        buildState(ids, new Map(), palette, false, [...ids.keys()])
+      );
+      expect(before.wrapped).toBe(palette.colors[3].lightHex);
+      expect(before.one).toBe(palette.colors[1].lightHex);
+      expect(before.two).toBe(palette.colors[2].lightHex);
+      const after = getRunColorMap(
+        buildState(ids, new Map(), palette, false, ['wrapped', 'one', 'two'])
+      );
+      expect(after.one).toBe(before.one);
+      expect(after.two).toBe(before.two);
+      expect(after.wrapped).toBe(palette.colors[0].lightHex);
     });
 
     it('cycles color palette even if ids are high', () => {

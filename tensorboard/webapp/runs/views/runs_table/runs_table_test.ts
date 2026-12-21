@@ -568,10 +568,11 @@ describe('runs_table', () => {
           getRunSelectionMapFilteredToCurrentRoute,
           new Map([['hidden', true]])
         );
+        store.overrideSelector(getFilteredRenderableRuns, []);
         store.overrideSelector(getCanUndoRunSelection, true);
         const fixture = createComponent(['exp1']);
         expect(fixture.nativeElement.textContent).toContain(
-          '1 selected outside the name filter'
+          '1 selected outside the filters'
         );
         expect(
           fixture.nativeElement.querySelector('.clear-selection-button')
@@ -590,6 +591,7 @@ describe('runs_table', () => {
           new Map([
             ['id1', true],
             ['id2', false],
+            ['excluded-by-column-filter', true],
           ])
         );
         store.overrideSelector(getFilteredRenderableRuns, [

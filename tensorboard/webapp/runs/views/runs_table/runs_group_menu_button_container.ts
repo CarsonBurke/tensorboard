@@ -23,10 +23,12 @@ import {
   getEnableColorByExperiment,
   getRegisteredRouteKinds,
 } from '../../../selectors';
-import {runGroupByChanged} from '../../actions';
+import {runGroupByChanged, runStyleBySeedToggled} from '../../actions';
 import {
   getColorGroupRegexString,
   getRunGroupBy,
+  getRunParameterGroups,
+  getRunStyleBySeed,
 } from '../../store/runs_selectors';
 import {GroupBy, GroupByKey} from '../../types';
 
@@ -39,6 +41,9 @@ import {GroupBy, GroupByKey} from '../../types';
   template: `
     <runs-group-menu-button-component
       [regexString]="groupByRegexString$ | async"
+      [parameters]="parameters$ | async"
+      [styleBySeed]="styleBySeed$ | async"
+      (onStyleBySeedToggle)="toggleStyleBySeed()"
       [selectedGroupBy]="selectedGroupBy$ | async"
       [lastRegexGroupByKey]="lastRegexGroupByKey$ | async"
       [showExperimentsGroupBy]="showExperimentsGroupBy$ | async"
@@ -71,6 +76,12 @@ export class RunsGroupMenuButtonContainer {
     this.expNameByExpId$ = this.store.select(getDashboardExperimentNames);
   }
 
+  readonly styleBySeed$ = this.store.select(getRunStyleBySeed);
+  toggleStyleBySeed() {
+    this.store.dispatch(runStyleBySeedToggled());
+  }
+
+  readonly parameters$ = this.store.select(getRunParameterGroups);
   readonly showExperimentsGroupBy$: Observable<boolean>;
 
   readonly selectedGroupBy$: Observable<GroupBy>;

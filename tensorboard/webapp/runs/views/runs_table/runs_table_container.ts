@@ -69,6 +69,7 @@ import {
   TableData,
 } from '../../../widgets/data_table/types';
 import {
+  runAliasChanged,
   runColorChanged,
   runPageSelectionToggled,
   runSelectionToggled,
@@ -79,7 +80,12 @@ import {
   singleRunSelected,
   runCatalogWindowChanged,
 } from '../../actions';
-import {getRunCatalog, getRunCatalogWindow} from '../../store/runs_selectors';
+import {
+  getRunCatalog,
+  getRunCatalogWindow,
+  getRunDisplayNames,
+  getRunAliases,
+} from '../../store/runs_selectors';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../../store/runs_types';
 import {
   addRunStartTimeSortingMetadata,
@@ -117,6 +123,9 @@ function countSelected(selection: Map<string, boolean> | null): number {
     <runs-data-table
       [headers]="runsColumns$ | async"
       [data]="sortedRunsTableData$ | async"
+      [displayNames]="displayNames$ | async"
+      [aliases]="aliases$ | async"
+      (onAliasChange)="onAliasChange($event)"
       [selectableColumns]="selectableColumns$ | async"
       [numColumnsLoaded]="numColumnsLoaded$ | async"
       [numColumnsToLoad]="numColumnsToLoad$ | async"
@@ -170,11 +179,17 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   sortedRunsTableData$: Observable<TableData[]> = of([]);
   loading$: Observable<boolean> | null = null;
   catalog$ = this.store.select(getRunCatalog);
+  readonly displayNames$ = this.store.select(getRunDisplayNames);
+  readonly aliases$ = this.store.select(getRunAliases);
   sortingInfo$;
   readonly canUndo$ = this.store.select(getCanUndoRunSelection);
   readonly totalSelected$ = this.store
     .select(getRunSelectionMapFilteredToCurrentRoute)
     .pipe(map(countSelected), distinctUntilChanged());
+  // Include hyperparameter and metric filters even when the table is paged.
+  private readonly selectedIds$ = this.store.select(getFilteredRenderableRuns).pipe(
+    map((items) => items.filter((item) => item.selected).map(({run}) => run.id))
+  );
   selectedCount$: Observable<number>;
   readonly showSelectedOnly$ = new BehaviorSubject<boolean>(false);
 
@@ -203,9 +218,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
 
   constructor(private readonly store: Store<State>) {
     this.sortingInfo$ = this.store.select(getRunsTableSortingInfo);
-    this.selectedCount$ = this.store
-      .select(getCurrentRouteRunSelection)
-      .pipe(map(countSelected), distinctUntilChanged());
+    this.selectedCount$ = this.selectedIds$.pipe(
+      map((ids) => ids.length),
+      distinctUntilChanged()
+    );
     this.columns = [RunsTableColumn.RUN_NAME];
     this.regexFilter$ = this.store.select(getRunSelectorRegexFilter);
     this.runsColumns$ = this.store.select(getGroupedRunsTableHeaders);
@@ -442,15 +458,9 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   onClearSelection() {
-    this.store
-      .select(getCurrentRouteRunSelection)
+    this.selectedIds$
       .pipe(take(1))
-      .subscribe((selectionMap) => {
-        if (!selectionMap) return;
-        const selectedIds: string[] = [];
-        for (const [id, selected] of selectionMap.entries()) {
-          if (selected) selectedIds.push(id);
-        }
+      .subscribe((selectedIds) => {
         if (selectedIds.length > 0) {
           this.store.dispatch(runPageSelectionToggled({runIds: selectedIds}));
         }
@@ -490,6 +500,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   onRegexFilterChange(regexString: string) {
     this.scrollReset.emit();
     this.store.dispatch(runSelectorRegexFilterChanged({regexString}));
+  }
+
+  onAliasChange(change: {runId: string; alias: string}) {
+    this.store.dispatch(runAliasChanged(change));
   }
 
   onRunColorChange({runId, newColor}: {runId: string; newColor: string}) {

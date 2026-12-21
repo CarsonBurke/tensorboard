@@ -41,7 +41,7 @@ limitations under the License.
     *ngIf="selectedCount > 0"
     mat-button
     class="clear-selection-button"
-    [title]="regexFilter ? 'Deselect runs matching the name filter' : 'Deselect all runs'"
+    title="Deselect runs matching the current filters"
     (click)="onClearSelection.emit()"
   >
     Clear {{ selectedCount }}
@@ -55,7 +55,7 @@ limitations under the License.
     Undo
   </button>
   <span *ngIf="totalSelected > selectedCount" class="outside-filter">
-    {{ totalSelected - selectedCount }} selected outside the name filter
+    {{ totalSelected - selectedCount }} selected outside the filters
   </span>
 </div>
 <filterbar></filterbar>
@@ -122,10 +122,45 @@ limitations under the License.
           <ng-container *ngFor="let header of extendHeaders(headers)">
             <tb-data-table-content-cell
               [header]="header"
-              [datum]="$any(dataRow[header.name])"
+              [datum]="header.name === 'run' ? (displayNames.get(dataRow.id) ?? $any(dataRow['run'])) : $any(dataRow[header.name])"
+              [attr.title]="header.name === 'run' ? dataRow['run'] : null"
               [ngClass]="['table-column-' + header.name]"
             >
               <ng-container [ngSwitch]="header.name">
+                <ng-container *ngSwitchCase="'run'">
+                  <button
+                    type="button"
+                    class="alias-action"
+                    [attr.aria-label]="'Edit alias for ' + dataRow['run']"
+                    title="Edit local alias"
+                    (click)="editingAliasId = dataRow.id"
+                  >
+                    <mat-icon svgIcon="edit_24px"></mat-icon>
+                  </button>
+                  <form
+                    *ngIf="editingAliasId === dataRow.id"
+                    class="alias-edit"
+                    (submit)="$event.preventDefault(); saveAlias(dataRow.id, alias.value)"
+                    (keydown.escape)="editingAliasId = null"
+                  >
+                    <input
+                      #alias
+                      type="text"
+                      maxlength="100"
+                      aria-label="Local alias"
+                      placeholder="Blank resets name"
+                      [value]="aliases.get(dataRow.id) ?? ''"
+                    />
+                    <button type="submit" title="Save alias">Save</button>
+                    <button
+                      type="button"
+                      aria-label="Cancel"
+                      (click)="editingAliasId = null"
+                    >
+                      ×
+                    </button>
+                  </form>
+                </ng-container>
                 <span *ngSwitchCase="'color'" class="color-container">
                   <button
                     class="run-color-swatch"

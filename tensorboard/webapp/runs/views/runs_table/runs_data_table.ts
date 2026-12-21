@@ -25,6 +25,7 @@ import {
   Optional,
   Output,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
 import {fromEvent, Subject} from 'rxjs';
 import {takeUntil} from 'rxjs/operators';
@@ -61,6 +62,22 @@ const MAX_SCROLL_HEIGHT_IN_PX = 10_000_000;
 export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() headers!: ColumnHeader[];
   @Input() data!: TableData[];
+  @Input() displayNames: ReadonlyMap<string, string> = new Map();
+  @Input() aliases: ReadonlyMap<string, string> = new Map();
+  @Output() onAliasChange = new EventEmitter<{runId: string; alias: string}>();
+  editingAliasId: string | null = null;
+
+  @ViewChild('alias')
+  set aliasEditor(editor: ElementRef<HTMLInputElement> | undefined) {
+    editor?.nativeElement.focus();
+    editor?.nativeElement.select();
+  }
+
+  saveAlias(runId: string, alias: string) {
+    this.onAliasChange.emit({runId, alias: alias.trim()});
+    this.editingAliasId = null;
+  }
+
   @Input() sortingInfo!: SortingInfo;
   @Input() experimentIds!: string[];
   @Input() regexFilter!: string;
@@ -198,6 +215,12 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
       changes['catalog']
     ) {
       this.updateVisibleData();
+      if (
+        this.editingAliasId !== null &&
+        !this.visibleData.some((row) => row.id === this.editingAliasId)
+      ) {
+        this.editingAliasId = null;
+      }
     }
   }
 

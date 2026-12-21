@@ -22,6 +22,7 @@ import {
   getDashboardRuns,
   getEnvironment,
   getExperimentIdsFromRoute,
+  getRunAliases,
   getRunColorOverride,
   getRunSelectionMap,
   getRunsTableSortingInfo,
@@ -203,6 +204,7 @@ export class RunsLocalStorageEffects {
           ofType(
             ...runsActions.selectionChanges,
             runsActions.runColorChanged,
+            runsActions.runAliasChanged,
             runsActions.runGroupByChanged,
             runsActions.runsTableSortingInfoChanged
           ),
@@ -212,6 +214,7 @@ export class RunsLocalStorageEffects {
             this.store.select(getDashboardRuns),
             this.store.select(getRunSelectionMap),
             this.store.select(getRunColorOverride),
+            this.store.select(getRunAliases),
             this.store.select(getRunsTableSortingInfo)
           ),
           tap(
@@ -222,6 +225,7 @@ export class RunsLocalStorageEffects {
               currentRuns,
               currentSelection,
               currentColorOverrides,
+              aliases,
               sortingInfo,
             ]) => {
               const namespace = getNamespace(
@@ -247,6 +251,7 @@ export class RunsLocalStorageEffects {
                 selection,
                 colorOverrides,
                 sortingInfo,
+                ...(aliases.size ? {aliases} : {}),
               };
               if (autoNewestRunId) {
                 nextState.newestRunId = autoNewestRunId;
@@ -356,6 +361,9 @@ export class RunsLocalStorageEffects {
         selection: mapToRecord(selection),
         selectionOrder: Array.from(selection.keys()),
         colorOverrides: mapToRecord(colorOverrides),
+        ...(storedState.aliases
+          ? {aliases: mapToRecord(storedState.aliases)}
+          : {}),
         restoredSelection: restoreSelection && storedState.selection.size > 0,
       })
     );
@@ -376,6 +384,7 @@ export class RunsLocalStorageEffects {
     const nextState: RunLocalStorageState = {
       selection,
       colorOverrides,
+      ...(storedState.aliases ? {aliases: storedState.aliases} : {}),
     };
     if (autoNewestRunId) {
       nextState.newestRunId = autoNewestRunId;

@@ -101,6 +101,15 @@ export const runSelectorRegexFilterChanged = createAction(
   props<{regexString: string}>()
 );
 
+export const runStyleBySeedToggled = createAction(
+  '[Runs] Style By Seed Toggled'
+);
+
+export const runAliasChanged = createAction(
+  '[Runs] Run Alias Changed',
+  props<{runId: string; alias: string}>()
+);
+
 export const runColorChanged = createAction(
   '[Runs] Run Color Changed',
   props<{runId: string; newColor: string}>()
@@ -114,6 +123,7 @@ export const runLocalStorageHydrated = createAction(
     /** Map iteration order, preserved separately from integer-like object keys. */
     selectionOrder?: string[];
     colorOverrides: Record<string, string>;
+    aliases?: Record<string, string>;
     /** Whether a persisted selection was found for the current namespace. */
     restoredSelection: boolean;
   }>()

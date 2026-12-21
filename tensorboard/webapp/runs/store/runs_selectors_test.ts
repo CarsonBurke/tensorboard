@@ -32,6 +32,25 @@ import * as selectors from './runs_selectors';
 import {buildRun, buildRunsState, buildStateFromRunsState} from './testing';
 
 describe('runs_selectors', () => {
+  it('styles equal numeric seeds consistently, even under different aliases', () => {
+    const runs = [
+      buildRun({id: 'a', name: 'x-seed1'}),
+      buildRun({id: 'b', name: 'y/seed=1'}),
+      buildRun({id: 'c', name: 'z-seed2'}),
+      buildRun({id: 'd', name: 'unseeded'}),
+    ];
+    expect(
+      selectors.getRunDisplayNames
+        .projector(runs, new Map([['a', 'Baseline']]))
+        .get('a')
+    ).toBe('Baseline');
+    expect([...selectors.getRunDashes.projector(runs, true)]).toEqual([
+      ['a', [10, 4]],
+      ['b', [10, 4]],
+      ['c', [3, 3]],
+    ]);
+  });
+
   describe('#getRunIdToExperimentId', () => {
     beforeEach(() => {
       // Clear the memoization.
