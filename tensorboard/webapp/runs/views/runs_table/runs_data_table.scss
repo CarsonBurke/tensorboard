@@ -14,7 +14,10 @@ limitations under the License.
 ==============================================================================*/
 @use '@angular/material' as mat;
 @use 'tensorboard/webapp/theme/tb_theme';
-$_circle-size: 20px;
+$_circle-size: 14px;
+// Keep in sync with ROW_HEIGHT_IN_PX.
+$_row-height: 32px;
+$_name-line-height: 14px;
 $_header-icon-size: 12px;
 $_header-icon-padding: 4px;
 
@@ -32,9 +35,58 @@ $_header-icon-padding: 4px;
   border-radius: 100%;
   border: 1px solid
     mat.m2-get-color-from-palette(tb_theme.$tb-foreground, border);
+  background: currentColor;
   height: $_circle-size;
+  padding: 0;
   width: $_circle-size;
-  outline: none;
+
+  // Only selected runs are drawn, in this color.
+  &.unselected {
+    background: none;
+    border-color: currentColor;
+    opacity: 0.6;
+  }
+}
+
+.run-name {
+  align-content: safe center;
+  // The name takes the room the other columns leave rather than asking for its
+  // full length, which used to push them out of view.
+  contain: inline-size;
+  display: flex;
+  // A name that does not fit on one line breaks between head and tail. The time
+  // follows if there is room for it; a third line is cut off.
+  flex-wrap: wrap;
+  height: 2 * $_name-line-height;
+  line-height: $_name-line-height;
+  min-width: 140px;
+  overflow: hidden;
+  white-space: pre;
+  width: 100%;
+
+  .head,
+  .tail {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // Names tell runs apart at the end, so lose the start of this line instead.
+  .tail {
+    direction: rtl;
+  }
+
+  .time {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+    padding-left: 8px;
+  }
+}
+
+.table-column-run {
+  width: 100%;
 }
 
 .group-menu-container {
@@ -66,8 +118,13 @@ $_header-icon-padding: 4px;
 
 tb-data-table-content-row,
 tb-data-table-header-cell {
-  // Match the size of the touch targets for the checkbox.
-  height: 48px;
+  height: $_row-height;
+}
+
+mat-checkbox {
+  // Fit the row, so that a click never lands on the checkbox of its neighbor.
+  --mat-checkbox-touch-target-display: none;
+  --mat-checkbox-state-layer-size: 28px;
 }
 
 .virtual-spacer {
@@ -84,12 +141,14 @@ tb-data-table-content-cell,
 tb-data-table-header-cell {
   padding: 0 4px;
   vertical-align: middle;
+  // Virtual scrolling relies on every row being exactly one line high.
+  white-space: nowrap;
   @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
 }
 
 .table-column-selected,
 .table-column-color {
-  width: 40px;
+  width: 28px;
 }
 
 .filter-row {

@@ -114,6 +114,7 @@ import {
   getCurrentColumnFilters,
   getSelectableColumns,
 } from '../main_view/common_selectors';
+import {getDistinguishingNames} from '../../../util/run_names';
 import {CardRenderer} from '../metrics_view_types';
 import {getTagDisplayName} from '../utils';
 import {DataDownloadDialogContainer} from './data_download_dialog_container';
@@ -568,6 +569,13 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
         ]) => {
           const metadataMap: ScalarCardSeriesMetadataMap = {};
           const shouldSmooth = smoothing > 0;
+          const isVisible = (runId: string) =>
+            Boolean(runSelectionMap?.get(runId) && renderableRuns.has(runId));
+          const shortNames = getDistinguishingNames(
+            namedPartitionedSeries
+              .filter(({runId}) => isVisible(runId))
+              .map(({displayName}) => displayName)
+          );
 
           for (const partitioned of namedPartitionedSeries) {
             const {
@@ -579,19 +587,16 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
               partitionSize,
             } = partitioned;
 
+            const shortName = shortNames.get(displayName) ?? displayName;
             metadataMap[seriesId] = {
               type: SeriesType.ORIGINAL,
               id: seriesId,
               alias,
               displayName:
                 partitionSize > 1
-                  ? `${displayName}: ${partitionIndex}`
-                  : displayName,
-              visible: Boolean(
-                runSelectionMap &&
-                  runSelectionMap.get(runId) &&
-                  renderableRuns.has(runId)
-              ),
+                  ? `${shortName}: ${partitionIndex}`
+                  : shortName,
+              visible: isVisible(runId),
               color: colorMap[runId] ?? '#fff',
               aux: false,
               opacity: 1,
