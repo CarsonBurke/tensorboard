@@ -49,7 +49,7 @@ import {
   createSettingsState as buildSettingsState,
 } from '../settings/testing';
 import {buildMockState} from '../testing/utils';
-import {ColorPalette} from './colors';
+import {ColorPalette, NEWEST_RUN_COLOR} from './colors';
 import {
   getCurrentRouteRunSelection,
   getMultiRunCardLoadState,
@@ -534,6 +534,21 @@ describe('ui_selectors test', () => {
         '234/run1': '#aaa',
         '234/run2': '#000',
       });
+    });
+
+    it('contrasts the newest run with the background of each theme', () => {
+      const getColor = (useDarkMode: boolean) =>
+        getRunColorMap(
+          buildState(
+            new Map([['234/run1', 0]]),
+            new Map([['234/run1', NEWEST_RUN_COLOR.darkHex]]),
+            buildColorPalette(),
+            useDarkMode
+          )
+        )['234/run1'];
+
+      expect(getColor(true)).toBe('#fff');
+      expect(getColor(false)).toBe('#000');
     });
 
     it('cycles color palette even if ids are high', () => {

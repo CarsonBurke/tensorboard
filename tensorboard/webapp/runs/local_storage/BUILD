@@ -16,6 +16,7 @@ tf_ng_module(
         "//tensorboard/webapp/core/actions",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/actions",
+        "//tensorboard/webapp/util:colors",
         "//tensorboard/webapp/widgets/data_table:types",
         "@npm//@angular/core",
         "@npm//@ngrx/effects",
