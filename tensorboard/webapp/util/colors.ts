@@ -97,3 +97,15 @@ export const DEFAULT_PALETTE: ColorPalette = {
     darkHex: '#3b3b3b',
   },
 };
+
+/**
+ * Marks the newest run by contrasting as much as possible with the background.
+ *
+ * Runs are stored with the dark theme's value whatever the current theme is;
+ * `getRunColorMap` turns it into the color for the theme in use.
+ */
+export const NEWEST_RUN_COLOR: Color = {
+  name: 'Newest run',
+  lightHex: '#000',
+  darkHex: '#fff',
+};

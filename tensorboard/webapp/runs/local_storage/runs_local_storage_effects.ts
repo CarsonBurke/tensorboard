@@ -26,14 +26,13 @@ import {
   getRunSelectionMap,
   getRunsTableSortingInfo,
 } from '../../selectors';
+import {NEWEST_RUN_COLOR} from '../../util/colors';
 import * as runsActions from '../actions';
 import {catalogCoversAllRuns, Run} from '../types';
 import {
   RunLocalStorageDataSource,
   RunLocalStorageState,
 } from './run_local_storage_data_source';
-
-const NEWEST_RUN_COLOR = '#fff';
 
 function getNamespace(dataLocation: string, experimentIds: string[] | null) {
   if (!dataLocation || !experimentIds) {
@@ -101,7 +100,7 @@ function getAutoNewestRunId(
 ): string | undefined {
   if (
     previousAutoNewestRunId &&
-    colorOverrides.get(previousAutoNewestRunId) === NEWEST_RUN_COLOR
+    colorOverrides.get(previousAutoNewestRunId) === NEWEST_RUN_COLOR.darkHex
   ) {
     return previousAutoNewestRunId;
   }
@@ -342,13 +341,13 @@ export class RunsLocalStorageEffects {
       currentRuns.length &&
       storedState.newestRunId &&
       storedState.newestRunId !== newestRunId &&
-      colorOverrides.get(storedState.newestRunId) === NEWEST_RUN_COLOR
+      colorOverrides.get(storedState.newestRunId) === NEWEST_RUN_COLOR.darkHex
     ) {
       colorOverrides.delete(storedState.newestRunId);
       autoNewestRunId = undefined;
     }
     if (!paged && newestRunId && !colorOverrides.get(newestRunId)) {
-      colorOverrides.set(newestRunId, NEWEST_RUN_COLOR);
+      colorOverrides.set(newestRunId, NEWEST_RUN_COLOR.darkHex);
       autoNewestRunId = newestRunId;
     }
 
@@ -393,5 +392,4 @@ export const TEST_ONLY = {
   experimentIdsEqual,
   getNewestRunId,
   getNamespace,
-  NEWEST_RUN_COLOR,
 };

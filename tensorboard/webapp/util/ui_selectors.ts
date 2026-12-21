@@ -54,7 +54,7 @@ import {
 import {ExperimentId, RunId} from '../runs/store/runs_types';
 import {DataLoadState} from '../types/data';
 import {selectors} from '../settings';
-import {ColorPalette} from './colors';
+import {ColorPalette, NEWEST_RUN_COLOR} from './colors';
 import {hasOwn} from './lang';
 import {matchRunToRegex, RunMatchable} from './matcher';
 
@@ -252,6 +252,9 @@ export const getRunColorMap = createSelector<
         : colorPalette.inactive.lightHex;
       if (colorOverride.has(runId)) {
         colorHexValue = colorOverride.get(runId)!;
+        if (!useDarkMode && colorHexValue === NEWEST_RUN_COLOR.darkHex) {
+          colorHexValue = NEWEST_RUN_COLOR.lightHex;
+        }
       } else if (colorId >= 0) {
         const paletteIndex = colorIdToPaletteIndex.get(colorId) ?? colorId;
         const color =
