@@ -42,6 +42,23 @@ export function catalogCoversAllRuns(catalog: RunCatalog): boolean {
   return total <= catalog.runIds.length;
 }
 
+/**
+ * A run filter the user saved, with the runs it selects.
+ */
+export interface SavedRunGroup {
+  id: string;
+  /** What to call the group. Empty to show the filter itself. */
+  name: string;
+  regex: string;
+  /**
+   * Whether the group selects every run that matches, including runs that start
+   * later. Ends when the user picks runs by hand.
+   */
+  isLive: boolean;
+  /** The runs the group selected last, in selection order. */
+  runIds: string[];
+}
+
 export interface RunGroup {
   matches: Record<string, Run[]>;
   nonMatches: Run[];

@@ -46,7 +46,9 @@ import {utils as runFilterUtils} from '../../metrics/views/main_view/common_sele
 import {metricsTagMetadataLoaded} from '../../metrics/actions';
 import {
   getActiveRoute,
+  getActiveRunGroupId,
   getDashboardExperimentNames,
+  getDashboardRuns,
   getExperimentIdsFromRoute,
   getRuns,
   getRunsLoadState,
@@ -56,6 +58,7 @@ import {
   getRunMap,
   getRunCatalog,
   getRunCatalogWindow,
+  getSavedRunGroups,
   getExperimentIdToExperimentAliasMap,
   getPinnedCardsWithMetadata,
 } from '../../selectors';
@@ -71,7 +74,7 @@ import {
   RunPageRequest,
   RunsDataSource,
 } from '../data_source/runs_data_source_types';
-import {ExperimentIdToRuns} from '../types';
+import {ExperimentIdToRuns, RunCatalog, SavedRunGroup} from '../types';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../store/runs_types';
 import {
   RUN_START_TIME_SORT_KEY,
@@ -136,6 +139,9 @@ export class RunsEffects {
             ofType(
               actions.runCatalogWindowChanged,
               actions.runSelectorRegexFilterChanged,
+              actions.runGroupActivated,
+              actions.runGroupSaved,
+              actions.runGroupEdited,
               actions.runsTableSortingInfoChanged,
               navigated,
               stateRehydratedFromUrl,
@@ -158,6 +164,7 @@ export class RunsEffects {
               actions.runSelectionToggled,
               actions.singleRunSelected,
               actions.runPageSelectionToggled,
+              actions.runGroupMatchesLoaded,
               metricsTagMetadataLoaded
             ),
             filter(() => !!this.runsDataSource.fetchRunsPage),
@@ -245,22 +252,134 @@ export class RunsEffects {
         // container toggles the emitted ids directly.
         filter(() => !!this.runsDataSource.fetchRunsPage),
         withLatestFrom(
-          this.store.select(getExperimentIdsFromRoute),
           this.store.select(getRunCatalog),
-          this.store.select(getRunSelectorRegexFilter),
-          this.store.select(getRunsTableSortingInfo),
-          this.store.select(getExperimentIdToExperimentAliasMap),
-          this.store.select(getActiveRoute),
-          this.store.select(getDashboardSessionGroups),
-          this.store.select(getDashboardHparamFilterMap),
-          this.store.select(getDashboardMetricsFilterMap)
+          this.store.select(getRunSelectorRegexFilter)
         ),
-        filter(([, , catalog]) => !!catalog),
-        switchMap(
-          ([
-            ,
-            experimentIds,
-            catalog,
+        filter(([, catalog]) => !!catalog),
+        switchMap(([, catalog, query]) => {
+          try {
+            new RegExp(query);
+          } catch {
+            return of(actions.runPageSelectionToggled({runIds: []}));
+          }
+          return this.fetchAllMatches(catalog!).pipe(
+            // A full-scope request can outlive a newer choice. Never let its
+            // eventual response toggle runs in a different selection or view.
+            takeUntil(
+              this.actions$.pipe(
+                ofType(
+                  actions.runSelectionToggled,
+                  actions.singleRunSelected,
+                  actions.runPageSelectionToggled,
+                  actions.runSelectorRegexFilterChanged,
+                  actions.runGroupActivated,
+                  actions.runGroupSaved,
+                  actions.runGroupEdited,
+                  navigated,
+                  stateRehydratedFromUrl,
+                  hparamsActions.dashboardHparamFilterAdded,
+                  hparamsActions.dashboardHparamFilterRemoved,
+                  hparamsActions.dashboardMetricFilterAdded,
+                  hparamsActions.dashboardMetricFilterRemoved
+                )
+              )
+            ),
+            map((runIds) => actions.runPageSelectionToggled({runIds})),
+            catchError(() => EMPTY)
+          );
+        })
+      )
+    );
+
+    this.loadRunGroupMatches$ = createEffect(() =>
+      this.actions$.pipe(
+        // With paged fetching, every change of filter ends in this action. Other
+        // data sources hold every run, so the change itself is enough.
+        ofType(
+          actions.fetchRunsSucceeded,
+          actions.runGroupActivated,
+          actions.runGroupSaved,
+          actions.runGroupEdited
+        ),
+        filter(
+          ({type}) =>
+            type === actions.fetchRunsSucceeded.type ||
+            !this.runsDataSource.fetchRunsPage
+        ),
+        withLatestFrom(
+          this.store.select(getSavedRunGroups),
+          this.store.select(getActiveRunGroupId),
+          this.store.select(getRunCatalog),
+          this.store.select(getDashboardRuns)
+        ),
+        switchMap(([, groups, activeId, catalog, runs]) => {
+          const group = groups.find(({id}) => id === activeId);
+          if (!group?.isLive) return EMPTY;
+          return this.getGroupMatches(group, catalog, runs).pipe(
+            filter((runIds) => {
+              const known = new Set(group.runIds);
+              return (
+                runIds.length <= MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT &&
+                (runIds.length !== known.size ||
+                  runIds.some((id) => !known.has(id)))
+              );
+            }),
+            map((runIds) =>
+              actions.runGroupMatchesLoaded({groupId: group.id, runIds})
+            ),
+            // The next reload tries again.
+            catchError(() => EMPTY)
+          );
+        })
+      )
+    );
+  }
+
+  private getGroupMatches(
+    group: SavedRunGroup,
+    catalog: RunCatalog | undefined,
+    runs: Run[]
+  ): Observable<string[]> {
+    if (!catalog) {
+      const matcher = new RegExp(group.regex, 'i');
+      return of(runs.filter(({name}) => matcher.test(name)).map(({id}) => id));
+    }
+    const total = Object.values(catalog.totals).reduce((sum, n) => sum + n, 0);
+    // Selecting that many runs unasked would only slow everything down.
+    if (total > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT) return EMPTY;
+    return total <= catalog.runIds.length
+      ? of(catalog.runIds)
+      : this.fetchAllMatches(catalog);
+  }
+
+  /** Ids of all runs that pass the current filters, in table order. */
+  private fetchAllMatches({totals}: RunCatalog): Observable<string[]> {
+    return of(null).pipe(
+      withLatestFrom(
+        this.store.select(getExperimentIdsFromRoute),
+        this.store.select(getRunSelectorRegexFilter),
+        this.store.select(getRunsTableSortingInfo),
+        this.store.select(getExperimentIdToExperimentAliasMap),
+        this.store.select(getActiveRoute),
+        this.store.select(getDashboardSessionGroups),
+        this.store.select(getDashboardHparamFilterMap),
+        this.store.select(getDashboardMetricsFilterMap)
+      ),
+      switchMap(
+        ([
+          ,
+          experimentIds,
+          query,
+          sorting,
+          aliases,
+          route,
+          sessionGroups,
+          hparamFilters,
+          metricFilters,
+        ]) => {
+          const ids = [...new Set(experimentIds)];
+          const requests = this.buildRunPageRequests(ids, {
+            window: {offset: 0, limit: 0},
             query,
             sorting,
             aliases,
@@ -268,61 +387,19 @@ export class RunsEffects {
             sessionGroups,
             hparamFilters,
             metricFilters,
-          ]) => {
-            try {
-              new RegExp(query);
-            } catch {
-              return of(actions.runPageSelectionToggled({runIds: []}));
-            }
-            const ids = [...new Set(experimentIds)];
-            const totals = catalog!.totals;
-            const requests = this.buildRunPageRequests(ids, {
-              window: {offset: 0, limit: 0},
-              query,
-              sorting,
-              aliases,
-              route,
-              sessionGroups,
-              hparamFilters,
-              metricFilters,
-            });
-            return forkJoin(
-              requests.map((request, index) =>
-                this.runsDataSource.fetchRunsPage!(ids[index], {
-                  ...request,
-                  offset: 0,
-                  limit: totals[ids[index]] ?? 0,
-                })
-              )
-            ).pipe(
-              // A full-scope request can outlive a newer choice. Never let its
-              // eventual response toggle runs in a different selection or view.
-              takeUntil(
-                this.actions$.pipe(
-                  ofType(
-                    actions.runSelectionToggled,
-                    actions.singleRunSelected,
-                    actions.runPageSelectionToggled,
-                    actions.runSelectorRegexFilterChanged,
-                    navigated,
-                    stateRehydratedFromUrl,
-                    hparamsActions.dashboardHparamFilterAdded,
-                    hparamsActions.dashboardHparamFilterRemoved,
-                    hparamsActions.dashboardMetricFilterAdded,
-                    hparamsActions.dashboardMetricFilterRemoved
-                  )
-                )
-              ),
-              map((pages) =>
-                actions.runPageSelectionToggled({
-                  runIds: pages.flatMap(({runs}) => runs.map((run) => run.id)),
-                })
-              ),
-              catchError(() => EMPTY)
-            );
-          }
-        )
-      )
+          });
+          return forkJoin(
+            requests.map((request, index) =>
+              this.runsDataSource.fetchRunsPage!(ids[index], {
+                ...request,
+                offset: 0,
+                limit: totals[ids[index]] ?? 0,
+              })
+            )
+          );
+        }
+      ),
+      map((pages) => pages.flatMap(({runs}) => runs.map(({id}) => id)))
     );
   }
 
@@ -605,7 +682,9 @@ export class RunsEffects {
         this.store.select(getPinnedCardsWithMetadata),
         this.store.select(getDashboardSessionGroups),
         this.store.select(getDashboardHparamFilterMap),
-        this.store.select(getDashboardMetricsFilterMap)
+        this.store.select(getDashboardMetricsFilterMap),
+        this.store.select(getSavedRunGroups),
+        this.store.select(getRunMap)
       ),
       switchMap(
         ([
@@ -620,6 +699,8 @@ export class RunsEffects {
           sessionGroups,
           hparamFilters,
           metricFilters,
+          savedGroups,
+          knownRuns,
         ]) => {
           const window =
             selection.size || requestedWindow.offset
@@ -642,6 +723,20 @@ export class RunsEffects {
               .map(([id]) => id),
             ...pins.flatMap((pin) => (pin.runId ? [pin.runId] : [])),
           ]);
+          // Knowing the runs of every saved group lets the page switch to one
+          // at once, without showing it empty first. They are requested once.
+          const groupRunIds = new Set(
+            savedGroups.flatMap(({runIds}) => runIds)
+          );
+          const knownGroupRuns: Run[] = [];
+          for (const id of groupRunIds) {
+            const run = knownRuns.get(id);
+            if (!run) {
+              retainedIds.add(id);
+            } else if (!retainedIds.has(id)) {
+              knownGroupRuns.push(run);
+            }
+          }
           this.requestedRetainedIds = retainedIds;
           this.store.dispatch(
             actions.fetchRunsRequested({
@@ -689,7 +784,7 @@ export class RunsEffects {
                 const runs = [
                   ...new Map(
                     [
-                      ...catalog.runs.filter((run) =>
+                      ...[...knownGroupRuns, ...catalog.runs].filter((run) =>
                         run.id.startsWith(`${experimentId}/`)
                       ),
                       ...retained[index].runs,
@@ -766,6 +861,13 @@ export class RunsEffects {
    * @export
    */
   selectAllRuns$;
+
+  /**
+   * Keeps the active live group up to date with the runs that match its filter.
+   *
+   * @export
+   */
+  loadRunGroupMatches$;
 
   /**
    * Removes hparam filter when column is removed.

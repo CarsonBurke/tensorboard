@@ -1,0 +1,107 @@
+<!--
+@license
+Copyright 2026 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+
+<div
+  *ngIf="!editedGroup && (groups.length || canSave)"
+  class="groups"
+  role="group"
+  aria-label="Run groups"
+>
+  <span
+    *ngFor="let group of groups; let i = index; trackBy: trackById"
+    class="group"
+    [class.active]="group.id === activeGroupId"
+  >
+    <button
+      class="activate"
+      [attr.aria-pressed]="group.id === activeGroupId"
+      [title]="getTitle(group, i)"
+      (click)="activate.emit(group.id === activeGroupId ? null : group.id)"
+    >
+      <span class="name">{{ group.name || group.regex }}</span>
+      <span *ngIf="group.runIds.length" class="count"
+        >{{ group.runIds.length | number }}</span
+      >
+    </button>
+    <button
+      class="menu"
+      aria-label="Group options"
+      title="Group options"
+      [matMenuTriggerFor]="menu"
+    >
+      <mat-icon svgIcon="more_vert_24px"></mat-icon>
+    </button>
+    <mat-menu #menu="matMenu">
+      <button mat-menu-item class="edit-group" (click)="startEditing(group)">
+        Edit
+      </button>
+      <button
+        mat-menu-item
+        class="delete-group"
+        (click)="delete.emit(group.id)"
+      >
+        Delete
+      </button>
+    </mat-menu>
+  </span>
+  <button
+    *ngIf="canSave"
+    class="save"
+    title="Save this filter and the selected runs as a group to switch to"
+    (click)="save.emit()"
+  >
+    <mat-icon svgIcon="add_24px"></mat-icon>Save as group
+  </button>
+</div>
+<form
+  *ngIf="editedGroup"
+  class="editor"
+  (submit)="$event.preventDefault(); finishEditing(name.value, regex.value)"
+  (keydown.escape)="editedGroup = null"
+>
+  <input
+    #name
+    class="name-input"
+    aria-label="Group name"
+    placeholder="Name (optional)"
+    autocomplete="off"
+    [value]="editedGroup.name"
+  />
+  <input
+    #regex
+    class="regex-input"
+    aria-label="Group filter (regex)"
+    placeholder="Filter (regex)"
+    autocomplete="off"
+    [value]="editedGroup.regex"
+    [attr.aria-invalid]="!regex.value || !isValidRegex(regex.value)"
+    (input)="(0)"
+  />
+  <span class="actions">
+    <button mat-button type="button" (click)="editedGroup = null">
+      Cancel
+    </button>
+    <button
+      mat-button
+      class="save-edit"
+      type="submit"
+      [disabled]="!regex.value || !isValidRegex(regex.value)"
+    >
+      Save
+    </button>
+  </span>
+</form>

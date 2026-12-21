@@ -415,3 +415,13 @@ export const getRunCatalogWindow = createSelector(
   getUiState,
   (state) => state.catalogWindow ?? {offset: 0, limit: 100}
 );
+
+export const getSavedRunGroups = createSelector(
+  getUiState,
+  (state) => state.savedRunGroups
+);
+
+export const getActiveRunGroupId = createSelector(
+  getUiState,
+  (state) => state.activeRunGroupId
+);

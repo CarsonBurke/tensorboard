@@ -34,7 +34,10 @@ import {
   RunLocalStorageState,
 } from './run_local_storage_data_source';
 
-function getNamespace(dataLocation: string, experimentIds: string[] | null) {
+export function getNamespace(
+  dataLocation: string,
+  experimentIds: string[] | null
+) {
   if (!dataLocation || !experimentIds) {
     return null;
   }
@@ -203,6 +206,9 @@ export class RunsLocalStorageEffects {
             runsActions.runSelectionToggled,
             runsActions.singleRunSelected,
             runsActions.runPageSelectionToggled,
+            runsActions.runGroupActivated,
+            runsActions.runGroupSaved,
+            runsActions.runGroupMatchesLoaded,
             runsActions.runColorChanged,
             runsActions.runGroupByChanged,
             runsActions.runsTableSortingInfoChanged

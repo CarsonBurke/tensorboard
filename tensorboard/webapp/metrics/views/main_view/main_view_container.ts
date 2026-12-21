@@ -24,9 +24,11 @@ import {
 } from '@angular/core';
 import {Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
-import {map, takeUntil, takeWhile} from 'rxjs/operators';
+import {map, take, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
 import {manualReload} from '../../../core/actions';
+import {runGroupActivated} from '../../../runs/actions';
+import {getSavedRunGroups} from '../../../runs/store/runs_selectors';
 import {DataLoadState} from '../../../types/data';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
@@ -74,9 +76,7 @@ function isEditableElement(target: EventTarget | null): boolean {
   }
   const tagName = target.tagName;
   return (
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable
+    tagName === 'TEXTAREA' || tagName === 'SELECT' || target.isContentEditable
   );
 }
 
@@ -218,7 +218,8 @@ export class MainViewContainer implements OnInit, OnDestroy {
       }
       case 'f': {
         if (event.shiftKey) break;
-        const dashboardRoot = host.closest('metrics-dashboard') ?? this.document;
+        const dashboardRoot =
+          host.closest('metrics-dashboard') ?? this.document;
         const runInput = dashboardRoot.querySelector<HTMLInputElement>(
           'runs-data-table .run-filter input'
         );
@@ -276,8 +277,25 @@ export class MainViewContainer implements OnInit, OnDestroy {
         break;
       }
       default:
+        if (/^[0-9]$/.test(event.key)) {
+          event.preventDefault();
+          this.ngZone.run(() => this.activateRunGroup(Number(event.key)));
+        }
         break;
     }
+  }
+
+  /** Switches to the group at the 1-based position, or with 0 to no group. */
+  private activateRunGroup(position: number) {
+    this.store
+      .select(getSavedRunGroups)
+      .pipe(take(1))
+      .subscribe((groups) => {
+        const group = groups[position - 1];
+        if (group || position === 0) {
+          this.store.dispatch(runGroupActivated({groupId: group?.id ?? null}));
+        }
+      });
   }
 
   onSettingsButtonClicked() {

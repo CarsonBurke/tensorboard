@@ -39,6 +39,7 @@ import {MockStore, provideMockStore} from '@ngrx/store/testing';
 import {of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
 import {manualReload} from '../../../core/actions';
+import {runGroupActivated} from '../../../runs/actions';
 import {CustomizationModule} from '../../../customization/customization_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import * as selectors from '../../../selectors';
@@ -2530,6 +2531,31 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
   afterEach(() => {
     window.localStorage.removeItem('tb_sync_zoom_enabled');
     store?.resetSelectors();
+  });
+
+  it('switches run groups with the number keys', () => {
+    store.overrideSelector(
+      selectors.getSavedRunGroups,
+      ['7', '9'].map((id) => ({
+        id,
+        name: '',
+        regex: id,
+        isLive: true,
+        runIds: [],
+      }))
+    );
+    const fixture = TestBed.createComponent(MainViewContainer);
+    fixture.detectChanges();
+
+    for (const key of ['2', '0', '3']) {
+      document.dispatchEvent(new KeyboardEvent('keydown', {key}));
+    }
+    expect(
+      dispatchedActions.filter(({type}) => type === runGroupActivated.type)
+    ).toEqual([
+      runGroupActivated({groupId: '9'}),
+      runGroupActivated({groupId: null}),
+    ]);
   });
 
   it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {

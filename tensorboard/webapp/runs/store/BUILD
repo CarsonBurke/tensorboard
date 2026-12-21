@@ -8,6 +8,7 @@ tf_ts_library(
     name = "store",
     srcs = [
         "index.ts",
+        "run_groups_reducer.ts",
         "runs_reducers.ts",
     ],
     deps = [
@@ -24,6 +25,7 @@ tf_ts_library(
         "//tensorboard/webapp/types:ui",
         "//tensorboard/webapp/util:colors",
         "//tensorboard/webapp/util:lang",
+        "//tensorboard/webapp/util:matcher",
         "//tensorboard/webapp/util:ngrx",
         "//tensorboard/webapp/widgets/data_table:types",
         "@npm//@ngrx/store",
@@ -93,6 +95,7 @@ tf_ts_library(
     name = "store_test",
     testonly = True,
     srcs = [
+        "run_groups_reducer_test.ts",
         "runs_reducers_test.ts",
         "runs_selectors_test.ts",
         "utils_test.ts",
@@ -119,6 +122,7 @@ tf_ts_library(
         "//tensorboard/webapp/types:ui",
         "//tensorboard/webapp/util:colors",
         "//tensorboard/webapp/widgets/data_table:types",
+        "@npm//@ngrx/store",
         "@npm//@types/jasmine",
     ],
 )

@@ -40,6 +40,7 @@ import {
   RunsUiState,
 } from './runs_types';
 import {DEFAULT_PALETTE} from '../../util/colors';
+import {reduceRunGroups} from './run_groups_reducer';
 import {allocatePaletteIndices, createGroupBy, groupRuns} from './utils';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 
@@ -390,6 +391,9 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
         name: 'run',
         order: SortingOrder.ASCENDING,
       },
+      savedRunGroups: [],
+      activeRunGroupId: null,
+      ungroupedView: {regex: '', runIds: []},
     },
     {},
     /* onNavigated() */
@@ -642,7 +646,7 @@ export function reducers(
   state: RunsState | undefined,
   action: Action
 ): RunsState {
-  const nextState = combinedReducers(state, action);
+  const nextState = reduceRunGroups(combinedReducers(state, action), action);
   const {data, ui} = nextState;
   if (
     state?.data.defaultRunColorIdForGroupBy ===

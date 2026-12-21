@@ -74,6 +74,9 @@ export function buildRunsState(
         name: 'run',
         order: SortingOrder.DESCENDING,
       },
+      savedRunGroups: [],
+      activeRunGroupId: null,
+      ungroupedView: {regex: '', runIds: []},
       ...uiOverride,
     },
   };
