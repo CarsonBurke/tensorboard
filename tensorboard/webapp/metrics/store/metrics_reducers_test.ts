@@ -3945,6 +3945,46 @@ describe('metrics reducers', () => {
     });
   });
 
+  it('restores the axis with a shared range and clears stale card windows on axis changes', () => {
+    const xWindow = {
+      axis: XAxisType.RELATIVE,
+      x: [1000, 2000] as [number, number],
+    };
+    const hydrated = reducers(
+      buildMetricsState(),
+      routingActions.stateRehydratedFromUrl({
+        routeKind: RouteKind.EXPERIMENT,
+        partialState: {
+          metrics: {pinnedCards: [], smoothing: null, tagFilter: null, xWindow},
+        },
+      })
+    );
+    expect(hydrated.xWindow).toEqual(xWindow);
+    expect(hydrated.settingOverrides.xAxisType).toBe(XAxisType.RELATIVE);
+    const zoomed = reducers(
+      hydrated,
+      actions.metricsSharedWindowChanged({x: [50, 80]})
+    );
+    expect(zoomed.xWindow).toEqual({axis: XAxisType.RELATIVE, x: [50, 80]});
+    const changed = reducers(
+      {
+        ...zoomed,
+        cardStateMap: {
+          hidden: {userViewBox: {x: [50, 80], y: [0, 1]}, logScale: true},
+        },
+      },
+      actions.metricsChangeXAxisType({xAxisType: XAxisType.STEP})
+    );
+    expect(changed.xWindow).toBeNull();
+    expect(changed.cardStateMap.hidden).toEqual({
+      userViewBox: null,
+      logScale: true,
+    });
+    expect(
+      reducers(zoomed, actions.allCardViewBoxesReset()).xWindow
+    ).toBeNull();
+  });
+
   describe('smoothing hydration', () => {
     it('rehydrates the smoothing state', () => {
       const beforeState = buildMetricsState({

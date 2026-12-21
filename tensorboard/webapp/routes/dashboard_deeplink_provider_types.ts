@@ -22,6 +22,8 @@ export type DeserializedState = MetricsURLDeserializedState &
   RunsURLDeserializedState &
   CoreURLDeserializedState;
 
+export const X_WINDOW_KEY = 'xWindow';
+
 export const SMOOTHING_KEY = 'smoothing';
 
 export const PINNED_CARDS_KEY = 'pinnedCards';

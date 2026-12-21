@@ -83,12 +83,18 @@ export interface CardUniqueInfo {
   sample?: number;
 }
 
+export interface SharedXWindow {
+  axis: XAxisType;
+  x: [number, number];
+}
+
 /**
  * The metrics-related state created by deserializing a URL.
  */
 export interface URLDeserializedState {
   metrics: {
     pinnedCards: CardUniqueInfo[];
+    xWindow?: SharedXWindow;
     smoothing: number | null;
     tagFilter: string | null;
   };

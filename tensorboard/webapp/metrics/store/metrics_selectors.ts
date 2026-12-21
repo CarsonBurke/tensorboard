@@ -65,6 +65,11 @@ export const getMetricsTagMetadataLoadState = createSelector(
   (state: MetricsState): LoadState => state.tagMetadataLoadState
 );
 
+export const getMetricsSharedWindow = createSelector(
+  selectMetricsState,
+  (state) => state.xWindow
+);
+
 export const getMetricsCatalogViewport = createSelector(
   selectMetricsState,
   (state) => state.catalogViewport ?? DEFAULT_METRICS_CATALOG_VIEWPORT

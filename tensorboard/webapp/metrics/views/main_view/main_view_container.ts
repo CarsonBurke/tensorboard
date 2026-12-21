@@ -35,6 +35,7 @@ import {
   getPlugins,
   getRunSelectorRegexFilter,
 } from '../../../selectors';
+import {getActiveNamespaceId} from '../../../selectors';
 import {DataLoadState} from '../../../types/data';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
@@ -42,6 +43,7 @@ import {
   metricsChangeCardColumns,
   metricsChangeScalarSmoothing,
   metricsChangeXAxisType,
+  metricsSharedWindowChanged,
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
   metricsShowAllPlugins,
@@ -52,11 +54,12 @@ import {
   getMetricsCardColumns,
   getMetricsCardMinWidth,
   getMetricsScalarSmoothing,
-  getMetricsXAxisType,
   getMetricsCatalogEnabled,
   getMetricsCatalogTotalGroups,
+  getMetricsSharedWindow,
   getMetricsTagFilter,
   getMetricsTagMetadataLoadState,
+  getMetricsXAxisType,
   isMetricsSettingsPaneOpen,
   isMetricsSlideoutMenuOpen,
 } from '../../store';
@@ -108,8 +111,15 @@ const getEmptyMessage = createSelector(
   }
 );
 
+const selectViewport = createSelector(
+  getActiveNamespaceId,
+  getMetricsXAxisType,
+  getMetricsSharedWindow,
+  (namespace, axis, window) => ({namespace, axis, x: window?.x ?? null})
+);
+
 const BLOCKING_OVERLAY_SELECTOR =
-  '.cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
+  'dialog[open], .cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
 
 function getDeepEventTarget(event: Event): EventTarget | null {
   const path = event.composedPath?.();
@@ -238,6 +248,34 @@ export class MainViewContainer implements OnInit, OnDestroy {
   readonly syncZoomEnabled$: Observable<boolean>;
 
   ngOnInit() {
+    let previous: ReturnType<typeof selectViewport> | undefined;
+    this.store
+      .select(selectViewport)
+      .pipe(takeUntil(this.ngUnsubscribe))
+      .subscribe((view) => {
+        // Committed changes round-trip through the store by reference.
+        // Only replay externally restored windows, never our own updates.
+        const changedAxis = previous && previous.axis !== view.axis;
+        if (
+          !previous ||
+          changedAxis ||
+          previous.namespace !== view.namespace ||
+          this.chartSync.currentXExtent !== view.x
+        ) {
+          if (changedAxis) this.chartSync.triggerResetAllZooms();
+          this.chartSync.restoreWindow(view.x);
+        }
+        previous = view;
+      });
+    this.chartSync.committedWindow$
+      .pipe(takeUntil(this.ngUnsubscribe))
+      .subscribe((x) => {
+        this.store.dispatch(
+          !x && this.chartSync.isSyncZoomEnabled()
+            ? allCardViewBoxesReset()
+            : metricsSharedWindowChanged({x})
+        );
+      });
     this.ngZone.runOutsideAngular(() => {
       fromEvent<KeyboardEvent>(this.document, 'keydown')
         .pipe(takeUntil(this.ngUnsubscribe))
@@ -331,6 +369,21 @@ export class MainViewContainer implements OnInit, OnDestroy {
         });
         break;
       }
+      case '[':
+      case ']': {
+        if (event.shiftKey || !this.chartSync.currentXExtent) break;
+        event.preventDefault();
+        this.ngZone.run(() =>
+          this.chartSync.panWindow(event.key === '[' ? -1 : 1)
+        );
+        break;
+      }
+      case 'Backspace': {
+        if (event.shiftKey || !this.chartSync.viewport$.value.canUndo) break;
+        event.preventDefault();
+        this.ngZone.run(() => this.chartSync.undoWindow());
+        break;
+      }
       case 'x': {
         if (event.shiftKey) break;
         event.preventDefault();
@@ -407,7 +460,7 @@ export class MainViewContainer implements OnInit, OnDestroy {
   }
 
   onResetAllZooms() {
-    this.store.dispatch(allCardViewBoxesReset());
     this.chartSync.triggerResetAllZooms();
+    this.store.dispatch(allCardViewBoxesReset());
   }
 }

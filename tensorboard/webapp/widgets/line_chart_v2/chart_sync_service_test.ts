@@ -145,6 +145,75 @@ describe('chart_sync_service', () => {
       expect(events.length).toBe(1);
     });
 
+    it('undoes each distinct shared window, including a global reset', () => {
+      const service = new ChartSyncService();
+      service.setSyncZoomEnabled(true);
+      const source = Symbol();
+      service.broadcastXExtent([10, 30], source);
+      service.broadcastXExtent([10, 30], source);
+      service.panWindow(1);
+      expect(service.currentXExtent).toEqual([15, 35]);
+      service.triggerResetAllZooms();
+      expect(service.currentXExtent).toBeNull();
+      service.undoWindow();
+      expect(service.currentXExtent).toEqual([15, 35]);
+      service.undoWindow();
+      expect(service.currentXExtent).toEqual([10, 30]);
+      service.undoWindow();
+      expect(service.viewport$.value).toEqual({x: null, canUndo: false});
+    });
+
+    it('commits one undo entry for a continuous gesture and cancels stale commits', () => {
+      const service = new ChartSyncService();
+      const commits: Array<[number, number] | null> = [];
+      service.committedWindow$.subscribe((x) => commits.push(x));
+      service.setSyncZoomEnabled(true);
+      const source = Symbol();
+      let frame!: FrameRequestCallback;
+      spyOn(window, 'requestAnimationFrame').and.callFake((cb) => {
+        frame = cb;
+        return 1;
+      });
+      let fire!: () => void;
+      let timer = 0;
+      spyOn(window, 'setTimeout').and.callFake((cb) => {
+        fire = cb as () => void;
+        return ++timer;
+      });
+      const clear = spyOn(window, 'clearTimeout');
+      service.broadcastXExtent([0, 5], source, true);
+      frame(10);
+      service.broadcastXExtent([1, 6], source, true);
+      frame(60);
+      expect(clear).toHaveBeenCalledWith(1);
+      expect(service.currentXExtent).toEqual([1, 6]);
+      expect(commits).toEqual([]);
+      fire();
+      expect(commits).toEqual([[1, 6]]);
+      service.undoWindow();
+      expect(service.currentXExtent).toBeNull();
+      service.broadcastXExtent([10, 15], source, true);
+      frame(600);
+      service.restoreWindow([40, 50]);
+      expect(clear).toHaveBeenCalledWith(3);
+      expect(commits).toEqual([[1, 6], null]);
+      expect(service.viewport$.value).toEqual({x: [40, 50], canUndo: false});
+    });
+
+    it('does not persist a link over user preferences or replay after detaching', () => {
+      const service = new ChartSyncService();
+      service.restoreWindow([10, 20]);
+      expect(service.isSyncZoomEnabled()).toBeTrue();
+      expect(new ChartSyncService().isSyncZoomEnabled()).toBeFalse();
+      service.panWindow(-1);
+      service.setSyncZoomEnabled(false);
+      service.setSyncZoomEnabled(true);
+      expect(service.viewport$.value).toEqual({x: null, canUndo: false});
+      service.broadcastXExtent([10, 5], Symbol());
+      service.broadcastXExtent([0, Infinity], Symbol());
+      expect(service.currentXExtent).toBeNull();
+    });
+
     it('tracks highlighted run and hovered card controls without clobbering newer owner', () => {
       const service = new ChartSyncService();
       const controlsA = {toggleLogScale: () => {}, resetZoom: () => {}};

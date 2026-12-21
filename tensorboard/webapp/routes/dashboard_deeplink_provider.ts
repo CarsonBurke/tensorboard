@@ -28,7 +28,7 @@ import {
   isSampledPlugin,
   isSingleRunPlugin,
 } from '../metrics/data_source/types';
-import {CardUniqueInfo} from '../metrics/types';
+import {CardUniqueInfo, SharedXWindow, XAxisType} from '../metrics/types';
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {
@@ -38,6 +38,7 @@ import {
   RUN_FILTER_KEY,
   SMOOTHING_KEY,
   TAG_FILTER_KEY,
+  X_WINDOW_KEY,
 } from './dashboard_deeplink_provider_types';
 import {featureFlagsToSerializableQueryParams} from './feature_flag_serializer';
 
@@ -89,6 +90,20 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
   ): Observable<SerializableQueryParams> {
     return combineLatest([
       this.getMetricsPinnedCards(store),
+      store
+        .select(selectors.getMetricsSharedWindow)
+        .pipe(
+          map((window) =>
+            window
+              ? [
+                  {
+                    key: X_WINDOW_KEY,
+                    value: [window.axis, ...window.x].join(','),
+                  },
+                ]
+              : []
+          )
+        ),
       store.select(selectors.getMetricsTagFilter).pipe(
         map((filterText) => {
           if (!filterText) {
@@ -172,6 +187,7 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
     queryParams: SerializableQueryParams
   ): DeserializedState {
     let pinnedCards = null;
+    let xWindow: SharedXWindow | undefined;
     let smoothing = null;
     let tagFilter = null;
     let groupBy: GroupBy | null = null;
@@ -183,6 +199,23 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
         case PINNED_CARDS_KEY:
           pinnedCards = extractPinnedCardsFromURLText(value);
           break;
+        case X_WINDOW_KEY: {
+          const [axis, start, end, extra] = value.split(',');
+          const x: [number, number] = [Number(start), Number(end)];
+          if (
+            Object.values(XAxisType).includes(axis as XAxisType) &&
+            start?.trim() &&
+            end?.trim() &&
+            extra === undefined &&
+            Number.isFinite(x[1] - x[0]) &&
+            x[0] < x[1] &&
+            (axis !== XAxisType.WALL_TIME ||
+              x.every((v) => Number.isFinite(new Date(v).getTime())))
+          ) {
+            xWindow = {axis: axis as XAxisType, x};
+          }
+          break;
+        }
         case SMOOTHING_KEY:
           smoothing = Number(value);
           break;
@@ -226,6 +259,7 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
       unknownQueryParams,
       metrics: {
         pinnedCards: pinnedCards || [],
+        ...(xWindow && {xWindow}),
         smoothing,
         tagFilter,
       },

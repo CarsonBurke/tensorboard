@@ -20,6 +20,7 @@ import {SerializableQueryParams} from '../app_routing/types';
 import {State} from '../app_state';
 import {FeatureFlagMetadataMap} from '../feature_flag/store/feature_flag_metadata';
 import {PluginType} from '../metrics/data_source/types';
+import {XAxisType} from '../metrics/types';
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {provideMockTbStore} from '../testing/utils';
@@ -68,6 +69,37 @@ describe('core deeplink provider', () => {
   });
 
   describe('time series', () => {
+    it('round-trips shared ranges with axis and rejects invalid values', () => {
+      const xWindow = {
+        axis: XAxisType.RELATIVE,
+        x: [-4.25, 1000] as [number, number],
+      };
+      store.overrideSelector(selectors.getMetricsSharedWindow, xWindow);
+      store.refreshState();
+      const params = queryParamsSerialized[queryParamsSerialized.length - 1];
+      expect(params).toEqual([{key: 'xWindow', value: 'relative,-4.25,1000'}]);
+      expect(provider.deserializeQueryParams(params).metrics.xWindow).toEqual(
+        xWindow
+      );
+      for (const value of [
+        'other,1,2',
+        'step,,2',
+        'step,2,2',
+        'step,4,3',
+        'step,0,NaN',
+        'step,0,Infinity',
+        'step,1,2,3',
+        'walltime,0,1e20',
+      ]) {
+        expect(
+          provider.deserializeQueryParams([{key: 'xWindow', value}]).metrics
+            .xWindow
+        )
+          .withContext(value)
+          .toBeUndefined();
+      }
+    });
+
     describe('smoothing state', () => {
       it('serializes the smoothing state to the URL', () => {
         store.overrideSelector(selectors.getMetricsSettingOverrides, {

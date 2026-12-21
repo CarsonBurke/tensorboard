@@ -41,6 +41,7 @@ import {MainViewComponent} from './main_view_component';
 import {MainViewContainer} from './main_view_container';
 import {PinnedViewComponent} from './pinned_view_component';
 import {PinnedViewContainer} from './pinned_view_container';
+import {ViewportControlsComponent} from './viewport_controls_component';
 
 @NgModule({
   declarations: [
@@ -75,6 +76,7 @@ import {PinnedViewContainer} from './pinned_view_container';
     RightPaneModule,
     ScalarColumnEditorModule,
     ScrollingModule,
+    ViewportControlsComponent,
   ],
 })
 export class MainViewModule {}

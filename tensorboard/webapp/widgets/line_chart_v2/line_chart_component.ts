@@ -248,26 +248,7 @@ export class LineChartComponent
           }
           return;
         }
-        if (
-          !this.xScale.isSafeNumber(x[0]) ||
-          !this.xScale.isSafeNumber(x[1]) ||
-          x[0] === x[1]
-        ) {
-          return;
-        }
-        const yExtent = computeDataSeriesExtent(
-          this.seriesData ?? [],
-          this.seriesMetadataMap ?? {},
-          this.ignoreYOutliers,
-          this.xScale.isSafeNumber,
-          this.yScale.isSafeNumber,
-          x
-        ).y;
-        const nextY: [number, number] = yExtent
-          ? this.yScale.niceDomain(yExtent)
-          : this.viewBox.y;
-        this.hasPendingViewBoxEmit = true;
-        this.viewBoxChanged.emit({x: [x[0], x[1]], y: nextY});
+        this.fitSyncedWindow(x);
       });
 
     this.chartSync.resetAllZooms$
@@ -281,6 +262,29 @@ export class LineChartComponent
           this.viewBoxChanged.emit(null);
         }
       });
+  }
+
+  private fitSyncedWindow(x: [number, number]): void {
+    if (
+      !this.xScale.isSafeNumber(x[0]) ||
+      !this.xScale.isSafeNumber(x[1]) ||
+      x[0] === x[1]
+    ) {
+      return;
+    }
+    const yExtent = computeDataSeriesExtent(
+      this.seriesData ?? [],
+      this.seriesMetadataMap ?? {},
+      this.ignoreYOutliers,
+      this.xScale.isSafeNumber,
+      this.yScale.isSafeNumber,
+      x
+    ).y;
+    const nextY: [number, number] = yExtent
+      ? this.yScale.niceDomain(yExtent)
+      : this.viewBox.y;
+    this.hasPendingViewBoxEmit = true;
+    this.viewBoxChanged.emit({x: [x[0], x[1]], y: nextY});
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -334,6 +338,15 @@ export class LineChartComponent
       this.scaleUpdated ||
       (!this.isViewBoxOverridden && this.shouldUpdateDefaultViewBox(changes));
 
+    // A collapsed group has no subscriber at zoom time. Refit on mount and
+    // when its data arrives, even if the card has a stale saved view box.
+    const window = this.enableChartSync && this.chartSync.currentXExtent;
+    if (
+      window &&
+      (changes['enableChartSync'] || this.shouldUpdateDefaultViewBox(changes))
+    ) {
+      this.fitSyncedWindow(window);
+    }
     this.updateLineChart();
   }
 

@@ -87,6 +87,7 @@ import {MainViewComponent, SHARE_BUTTON_COMPONENT} from './main_view_component';
 import {MainViewContainer} from './main_view_container';
 import {PinnedViewComponent} from './pinned_view_component';
 import {PinnedViewContainer} from './pinned_view_container';
+import {ViewportControlsComponent} from './viewport_controls_component';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Default,
@@ -2573,7 +2574,11 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
   beforeEach(async () => {
     window.localStorage.removeItem('tb_sync_zoom_enabled');
     await TestBed.configureTestingModule({
-      imports: [NoopAnimationsModule, ScrollingModule],
+      imports: [
+        NoopAnimationsModule,
+        ScrollingModule,
+        ViewportControlsComponent,
+      ],
       declarations: [MainViewComponent, MainViewContainer],
       providers: [
         provideMockStore({
@@ -2608,6 +2613,44 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
   afterEach(() => {
     window.localStorage.removeItem('tb_sync_zoom_enabled');
     store?.resetSelectors();
+  });
+
+  it('edits a numeric range, pans and undoes without hijacking text input', () => {
+    const fixture = TestBed.createComponent(MainViewContainer);
+    fixture.detectChanges();
+    chartSync.setSyncZoomEnabled(true);
+    fixture.detectChanges();
+    const controls = fixture.nativeElement.querySelector(
+      'metrics-viewport-controls'
+    ) as HTMLElement;
+    controls.querySelector<HTMLButtonElement>('.bounds')!.click();
+    const editor = controls.querySelector('dialog')!;
+    const [start, end] = editor.querySelectorAll('input');
+    start.value = '10';
+    end.value = '5';
+    const submit = editor.querySelector<HTMLButtonElement>(
+      'button[type=submit]'
+    )!;
+    submit.click();
+    fixture.detectChanges();
+    expect(editor.open).toBeTrue();
+    expect(editor.querySelector('[role=alert]')).not.toBeNull();
+    expect(chartSync.currentXExtent).toBeNull();
+    end.value = '30';
+    submit.click();
+    fixture.detectChanges();
+    expect(editor.open).toBeFalse();
+    expect(dispatchedActions).toContain(
+      actions.metricsSharedWindowChanged({x: [10, 30]})
+    );
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: ']'}));
+    expect(chartSync.currentXExtent).toEqual([15, 35]);
+    start.dispatchEvent(
+      new KeyboardEvent('keydown', {key: 'Backspace', bubbles: true})
+    );
+    expect(chartSync.currentXExtent).toEqual([15, 35]);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Backspace'}));
+    expect(chartSync.currentXExtent).toEqual([10, 30]);
   });
 
   it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {

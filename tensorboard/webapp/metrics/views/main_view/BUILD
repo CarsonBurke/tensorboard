@@ -121,6 +121,7 @@ tf_ng_module(
         "main_view_module.ts",
         "pinned_view_component.ts",
         "pinned_view_container.ts",
+        "viewport_controls_component.ts",
     ],
     assets = [
         "card_grid_component.ng.html",

@@ -21,6 +21,16 @@ export interface SyncedHoverState {
   sourceId: symbol;
 }
 
+type XWindow = [number, number] | null;
+const MAX_HISTORY = 32;
+const GESTURE_IDLE_MS = 180;
+
+function sameWindow(a: XWindow, b: XWindow): boolean {
+  return (
+    a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1])
+  );
+}
+
 export interface SyncedXExtentEvent {
   x: [number, number] | null;
   sourceId: symbol;
@@ -122,6 +132,18 @@ export class ChartSyncService {
     readStoredBoolean(SYNC_ZOOM_STORAGE_KEY, false)
   );
   readonly syncedXExtent$ = new Subject<SyncedXExtentEvent>();
+  // Live frames are for charts only. Commit once a wheel or pan gesture settles
+  // so that the URL and undo stack never track individual pointer events.
+  readonly committedWindow$ = new Subject<XWindow>();
+  readonly viewport$ = new BehaviorSubject<{x: XWindow; canUndo: boolean}>({
+    x: null,
+    canUndo: false,
+  });
+  private readonly toolbarSource = Symbol('viewport');
+  private readonly history: XWindow[] = [];
+  private committed: XWindow = null;
+  private current: XWindow = null;
+  private commitTimer: number | null = null;
   readonly resetAllZooms$ = new Subject<void>();
   readonly highlightedRunId$ = new BehaviorSubject<string | null>(null);
   readonly hoveredCardControls$ =
@@ -167,15 +189,65 @@ export class ChartSyncService {
     if (this.syncZoomEnabled$.getValue() === enabled) {
       return;
     }
-    if (!enabled) {
-      this.cancelPendingXExtent();
-    }
     this.syncZoomEnabled$.next(enabled);
+    if (!enabled) {
+      // Detaching keeps the cards' individual view boxes as they are.
+      const hadWindow = this.current !== null || this.committed !== null;
+      this.restoreWindow(null);
+      if (hadWindow) this.committedWindow$.next(null);
+    }
     writeStoredBoolean(SYNC_ZOOM_STORAGE_KEY, enabled);
   }
 
   toggleSyncZoom(): void {
     this.setSyncZoomEnabled(!this.syncZoomEnabled$.getValue());
+  }
+
+  get currentXExtent(): XWindow {
+    return this.current;
+  }
+
+  /** Start a fresh history when switching dashboards, axes or shared links. */
+  restoreWindow(x: XWindow): void {
+    this.cancelPendingXExtent();
+    this.history.length = 0;
+    this.current = this.committed = x;
+    this.viewport$.next({x, canUndo: false});
+    if (x) {
+      // A link should work without changing the recipient's saved preference.
+      if (!this.isSyncZoomEnabled()) this.syncZoomEnabled$.next(true);
+      this.syncedXExtent$.next({x, sourceId: this.toolbarSource});
+    }
+  }
+
+  panWindow(direction: -1 | 1): void {
+    if (!this.current) return;
+    const [start, end] = this.current;
+    const delta = (direction * (end - start)) / 4;
+    this.broadcastXExtent([start + delta, end + delta], this.toolbarSource);
+  }
+
+  undoWindow(): void {
+    if (!this.history.length && sameWindow(this.current, this.committed)) {
+      return;
+    }
+    this.cancelPendingXExtent();
+    const x = sameWindow(this.current, this.committed)
+      ? this.history.pop()!
+      : this.committed;
+    this.current = this.committed = x;
+    this.syncedXExtent$.next({x, sourceId: this.toolbarSource});
+    this.viewport$.next({x, canUndo: this.history.length > 0});
+    this.committedWindow$.next(x);
+  }
+
+  private commitWindow(notify = true): void {
+    if (sameWindow(this.current, this.committed)) return;
+    if (this.history.length === MAX_HISTORY) this.history.shift();
+    this.history.push(this.committed);
+    this.committed = this.current;
+    this.viewport$.next({x: this.current, canUndo: true});
+    if (notify) this.committedWindow$.next(this.current);
   }
 
   private pendingXExtentFrameId: number | null = null;
@@ -186,12 +258,17 @@ export class ChartSyncService {
     sourceId: symbol,
     coalesce: boolean = false
   ): void {
-    if (!this.syncZoomEnabled$.getValue()) {
+    if (
+      !this.syncZoomEnabled$.getValue() ||
+      (x && (!(x[0] < x[1]) || !Number.isFinite(x[1] - x[0])))
+    ) {
       return;
     }
     if (x === null || !coalesce) {
       this.cancelPendingXExtent();
+      this.current = x;
       this.syncedXExtent$.next({x, sourceId});
+      this.commitWindow();
       return;
     }
     this.pendingXExtent = {x, sourceId};
@@ -203,17 +280,30 @@ export class ChartSyncService {
       const event = this.pendingXExtent;
       this.pendingXExtent = null;
       if (event && this.syncZoomEnabled$.getValue()) {
+        this.current = event.x;
         this.syncedXExtent$.next(event);
+        if (this.commitTimer !== null) window.clearTimeout(this.commitTimer);
+        this.commitTimer = window.setTimeout(() => {
+          this.commitTimer = null;
+          this.commitWindow();
+        }, GESTURE_IDLE_MS);
       }
     });
   }
 
   triggerResetAllZooms(): void {
     this.cancelPendingXExtent();
+    this.current = null;
     this.resetAllZooms$.next();
+    // The caller dispatches allCardViewBoxesReset for unmounted charts too.
+    this.commitWindow(false);
   }
 
   private cancelPendingXExtent(): void {
+    if (this.commitTimer !== null) {
+      window.clearTimeout(this.commitTimer);
+      this.commitTimer = null;
+    }
     if (this.pendingXExtentFrameId !== null) {
       cancelAnimationFrame(this.pendingXExtentFrameId);
       this.pendingXExtentFrameId = null;

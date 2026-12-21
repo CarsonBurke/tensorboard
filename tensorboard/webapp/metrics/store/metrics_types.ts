@@ -33,6 +33,7 @@ import {
   CardMetadata,
   CardUniqueInfo,
   HistogramMode,
+  SharedXWindow,
   MinMaxStep,
   NonPinnedCardId,
   PinnedCardId,
@@ -221,6 +222,7 @@ export interface MetricsNamespacedState {
    */
   unresolvedImportedPinnedCards: CardUniqueInfo[];
   cardMetadataMap: CardMetadataMap;
+  xWindow: SharedXWindow | null;
   cardStateMap: CardStateMap;
   cardStepIndex: CardStepIndexMap;
   tagFilter: string;

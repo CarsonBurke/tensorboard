@@ -1127,6 +1127,41 @@ describe('line_chart_v2/line_chart test', () => {
       window.localStorage.removeItem('tb_sync_zoom_enabled');
     });
 
+    it('refits a late-mounted card with stale zoom as data arrives', () => {
+      const sync = TestBed.inject(ChartSyncService);
+      sync.restoreWindow([2, 6]);
+      const fixture = createComponent({
+        seriesData: [],
+        seriesMetadataMap: {run1: buildMetadata({id: 'run1', visible: true})},
+        yScaleType: ScaleType.LINEAR,
+      });
+      const host = fixture.componentInstance;
+      host.userViewBox = {x: [50, 90], y: [0, 1000]};
+      host.enableChartSync = true;
+      const emitted: Array<Extent | null> = [];
+      host.viewBoxChanged.subscribe((e) => emitted.push(e));
+      fixture.detectChanges();
+      expect(emitted[0]!.x).toEqual([2, 6]);
+      host.seriesData = [
+        buildSeries({
+          id: 'run1',
+          points: [
+            {x: 1, y: 1000},
+            {x: 3, y: 10},
+            {x: 5, y: 20},
+          ],
+        }),
+      ];
+      fixture.detectChanges();
+      expect(emitted[1]!.x).toEqual([2, 6]);
+      expect(emitted[1]!.y[1]).toBeLessThan(100);
+      host.userViewBox = emitted[1];
+      fixture.detectChanges();
+      expect(host.chart.viewBox.x).toEqual([2, 6]);
+      sync.triggerResetAllZooms();
+      expect(emitted).toEqual([emitted[0], emitted[1], null]);
+    });
+
     it('syncs peer X extent with auto-fitted Y on linear and log scales and handles empty windows', () => {
       const chartSync = TestBed.inject(ChartSyncService);
       chartSync.setSyncZoomEnabled(true);

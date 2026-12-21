@@ -123,6 +123,7 @@ function buildBlankState(): MetricsState {
     unresolvedImportedPinnedCards: [],
     lastPinnedCardTime: 0,
     cardMetadataMap: {},
+    xWindow: null,
     cardStateMap: {},
     cardStepIndex: {},
     visibleCardMap: new Map(),

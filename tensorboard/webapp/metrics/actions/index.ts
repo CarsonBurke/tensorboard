@@ -77,6 +77,11 @@ export const metricsTagMetadataFailed = createAction(
   '[Metrics] Metrics Tag Metadata Failed'
 );
 
+export const metricsSharedWindowChanged = createAction(
+  '[Metrics] Shared X window changed',
+  props<{x: [number, number] | null}>()
+);
+
 export const metricsCatalogViewportChanged = createAction(
   '[Metrics] Catalog Viewport Changed',
   props<MetricsCatalogViewport>()

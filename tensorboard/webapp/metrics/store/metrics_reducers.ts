@@ -117,6 +117,16 @@ function tagGroupPageIndexRecordToMap(
   return result;
 }
 
+function clearCardViewBoxes(cards: CardStateMap): CardStateMap {
+  let result = cards;
+  for (const id of Object.keys(cards)) {
+    if (!cards[id]?.userViewBox) continue;
+    if (result === cards) result = {...cards};
+    result[id] = {...cards[id], userViewBox: null};
+  }
+  return result;
+}
+
 function normalizePageIndex(pageIndex: number): number {
   return Number.isInteger(pageIndex) && pageIndex >= 0 ? pageIndex : 0;
 }
@@ -361,6 +371,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       pinnedCardToOriginal: new Map(),
       unresolvedImportedPinnedCards: [],
       cardMetadataMap: {},
+      xWindow: null,
       cardStateMap: {},
       cardStepIndex: {},
       tagFilter: '',
@@ -573,6 +584,15 @@ const {initialState, reducers: namespaceContextedReducer} =
       if (!areSameRouteKindAndExperiments(oldRoute, newRoute)) {
         return {
           ...state,
+          // Axis settings are global, while windows belong to one dashboard.
+          ...(state.xWindow
+            ? {
+                settingOverrides: {
+                  ...state.settingOverrides,
+                  xAxisType: state.xWindow.axis,
+                },
+              }
+            : {}),
           // When the route changes we want to trigger tag metadata reload and
           // clear some of the metadata that is derived from that request:
           // tagMetadata, cardList, cardMetadataMap. These are the key inputs
@@ -708,12 +728,19 @@ const reducer = createReducer(
       };
     }
 
+    const xWindow = hydratedState.metrics.xWindow ?? null;
     const newState = {
       ...state,
       ...resolvedResult,
-      settingOverrides: newSettings,
+      xWindow,
+      settingOverrides: xWindow
+        ? {...newSettings, xAxisType: xWindow.axis}
+        : newSettings,
     };
 
+    if (xWindow || state.xWindow) {
+      newState.cardStateMap = clearCardViewBoxes(newState.cardStateMap);
+    }
     if (hydratedState.metrics.tagFilter !== null) {
       newState.tagFilter = hydratedState.metrics.tagFilter;
     }
@@ -1072,9 +1099,23 @@ const reducer = createReducer(
       },
     };
   }),
+  on(actions.metricsSharedWindowChanged, (state, {x}) => ({
+    ...state,
+    xWindow: x
+      ? {axis: state.settingOverrides.xAxisType ?? state.settings.xAxisType, x}
+      : null,
+  })),
   on(actions.metricsChangeXAxisType, (state, {xAxisType}) => {
+    if (
+      xAxisType ===
+      (state.settingOverrides.xAxisType ?? state.settings.xAxisType)
+    ) {
+      return state;
+    }
     return {
       ...state,
+      xWindow: null,
+      cardStateMap: clearCardViewBoxes(state.cardStateMap),
       settingOverrides: {
         ...state.settingOverrides,
         xAxisType,
@@ -1810,18 +1851,10 @@ const reducer = createReducer(
     };
   }),
   on(actions.allCardViewBoxesReset, (state) => {
-    let changed = false;
-    const nextCardStateMap = {...state.cardStateMap};
-    for (const cardId of Object.keys(nextCardStateMap)) {
-      if (nextCardStateMap[cardId]?.userViewBox) {
-        nextCardStateMap[cardId] = {
-          ...nextCardStateMap[cardId],
-          userViewBox: null,
-        };
-        changed = true;
-      }
-    }
-    return changed ? {...state, cardStateMap: nextCardStateMap} : state;
+    const cardStateMap = clearCardViewBoxes(state.cardStateMap);
+    return cardStateMap === state.cardStateMap && !state.xWindow
+      ? state
+      : {...state, cardStateMap, xWindow: null};
   }),
   on(actions.stepSelectorToggled, (state, {affordance, cardId}) => {
     const nextCardStateMap = {...state.cardStateMap};
