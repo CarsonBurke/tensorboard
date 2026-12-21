@@ -224,19 +224,19 @@ describe('line_chart_v2/sub_view/axis_utils test', () => {
           scale,
           scale.defaultFormatter,
           2,
-          [1.94515, 1.9452]
+          [112.94515, 112.9452]
         );
 
         expect(major).toEqual([
-          {start: 1.9451, tickFormattedString: '1.9451'},
-          {start: 1.9452, tickFormattedString: '1.9452'},
+          {start: 112.9451, tickFormattedString: '112.9451'},
+          {start: 112.9452, tickFormattedString: '112.9452'},
         ]);
         expect(minor).toEqual([
-          // Truncated by major tick, 1.9451.
-          {value: 1.94516, tickFormattedString: '…6'},
-          {value: 1.94518, tickFormattedString: '…8'},
-          // Truncated by major tick, 1.9452.
-          {value: 1.9452, tickFormattedString: '…0'},
+          // Truncated by major tick, 112.9451.
+          {value: 112.94516, tickFormattedString: '…6'},
+          {value: 112.94518, tickFormattedString: '…8'},
+          // Truncated by major tick, 112.9452.
+          {value: 112.9452, tickFormattedString: '…0'},
         ]);
       });
 
@@ -284,85 +284,85 @@ describe('line_chart_v2/sub_view/axis_utils test', () => {
           scale,
           scale.defaultFormatter,
           2,
-          [1.9452, 1.94515]
+          [112.9452, 112.94515]
         );
 
         expect(major).toEqual([
-          // Why is the formatted with trailing "23" stripped out? Fix it later.
-          {start: 1.9452, tickFormattedString: '1.9452'},
-          {start: 1.9451, tickFormattedString: '1.9451'},
+          {start: 112.9452, tickFormattedString: '112.9452'},
+          {start: 112.9451, tickFormattedString: '112.9451'},
         ]);
         expect(minor).toEqual([
-          {value: 1.9452, tickFormattedString: '…0'},
-          {value: 1.94518, tickFormattedString: '…8'},
-          {value: 1.94516, tickFormattedString: '…6'},
+          {value: 112.9452, tickFormattedString: '…0'},
+          {value: 112.94518, tickFormattedString: '…8'},
+          {value: 112.94516, tickFormattedString: '…6'},
         ]);
       });
 
-      it('handles 0 and small number close to 0 well', () => {
-        const {major, minor} = AxisUtils.getTicksForLinearScale(
+      it('needs no major ticks when whole labels are short enough', () => {
+        const labels = (
+          extent: [number, number],
+          count: number
+        ): Array<[number, string]> => {
+          const {major, minor} = AxisUtils.getTicksForLinearScale(
+            scale,
+            scale.defaultFormatter,
+            count,
+            extent
+          );
+          expect(major).toEqual([]);
+          return minor.map((tick) => [tick.value, tick.tickFormattedString]);
+        };
+
+        expect(labels([1.94515, 1.9452], 2)).toEqual([
+          [1.94516, '1.94516'],
+          [1.94518, '1.94518'],
+          [1.9452, '1.9452'],
+        ]);
+        expect(labels([0, 0.00019999999495], 4)).toEqual([
+          [0, '0'],
+          [0.00005, '5e-5'],
+          [0.0001, '1e-4'],
+          [0.00015, '1.5e-4'],
+        ]);
+        expect(labels([0.000001, 0.0001999], 2)).toEqual([[0.0001, '1e-4']]);
+        expect(labels([-0.000001999, -0.00001], 2).map(([v]) => v)).toEqual([
+          -0.000005, -0.00001,
+        ]);
+      });
+    });
+
+    describe('labels too coarse for the extent', () => {
+      function labels(extent: [number, number], count: number) {
+        return AxisUtils.getTicksForLinearScale(
           scale,
           scale.defaultFormatter,
-          2,
-          [0, 0.0001999]
-        );
-        expect(major).toEqual([
-          {start: 0, tickFormattedString: '—'},
-          {start: 0.0001, tickFormattedString: '1e-4'},
+          count,
+          extent
+        ).minor.map((tick) => tick.tickFormattedString);
+      }
+
+      it('spells out ticks that would share or round their label', () => {
+        // 1.2e+4, 1.21e+4, 1.21e+4, ... with the tick format.
+        expect(labels([12000, 12200], 4)).toEqual([
+          '12,000',
+          '12,050',
+          '12,100',
+          '12,150',
+          '12,200',
         ]);
-        expect(minor).toEqual([
-          {value: 0, tickFormattedString: '0'},
-          {value: 0.0001, tickFormattedString: '…0'},
+        expect(labels([-12100, -12000], 2)).toEqual([
+          '-12,100',
+          '-12,050',
+          '-12,000',
         ]);
       });
 
-      it('handles 0 and small number close to 0 well (more minor ticks)', () => {
-        const {major, minor} = AxisUtils.getTicksForLinearScale(
-          scale,
-          scale.defaultFormatter,
-          4,
-          [0, 0.00019999999495]
-        );
-        expect(major).toEqual([
-          {start: 0, tickFormattedString: '—'},
-          {start: 0.0001, tickFormattedString: '1e-4'},
-        ]);
-        expect(minor).toEqual([
-          {value: 0, tickFormattedString: '0'},
-          {value: 0.00005, tickFormattedString: '5e-5'},
-          {value: 0.0001, tickFormattedString: '…0'},
-          {value: 0.00015, tickFormattedString: '…5'},
-        ]);
+      it('keeps the short format where it is accurate', () => {
+        expect(labels([10000, 30000], 2)).toEqual(['1e+4', '2e+4', '3e+4']);
       });
+    });
 
-      it('handles extent close to 0s well', () => {
-        const {major, minor} = AxisUtils.getTicksForLinearScale(
-          scale,
-          scale.defaultFormatter,
-          2,
-          [0.000001, 0.0001999]
-        );
-        expect(major).toEqual([{start: 0.0001, tickFormattedString: '1e-4'}]);
-        expect(minor).toEqual([{value: 0.0001, tickFormattedString: '…0'}]);
-      });
-
-      it('handles negative extent close to 0s well', () => {
-        const {major, minor} = AxisUtils.getTicksForLinearScale(
-          scale,
-          scale.defaultFormatter,
-          2,
-          [-0.000001999, -0.00001]
-        );
-
-        expect(major).toEqual([
-          {start: -0.000005, tickFormattedString: '-5e-6'},
-          {start: -0.00001, tickFormattedString: '-1e-5'},
-        ]);
-        expect(minor).toEqual([
-          {value: -0.000005, tickFormattedString: '…5'},
-          {value: -0.00001, tickFormattedString: '…0'},
-        ]);
-      });
+    describe('scientific notation', () => {
       it('returns no major ticks for numbers which are transated to scientific notation', () => {
         const {major, minor} = AxisUtils.getTicksForLinearScale(
           scale,

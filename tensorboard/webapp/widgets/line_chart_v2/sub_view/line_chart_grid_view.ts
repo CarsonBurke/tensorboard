@@ -58,13 +58,14 @@ import {
       }
 
       line {
-        stroke: #ccc;
+        /* Follows the theme and stays behind the data, which it only locates. */
+        stroke: currentColor;
+        stroke-opacity: 0.12;
         stroke-width: 1px;
       }
 
       .zero {
-        stroke: #aaa;
-        stroke-width: 1.5px;
+        stroke-opacity: 0.35;
       }
     `,
   ],
