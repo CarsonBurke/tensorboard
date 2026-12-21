@@ -108,7 +108,9 @@ function rememberSelection(state: RunsState): RunsState {
     const known = new Set(group.runIds);
     const isMatch = createIdMatcher(group.regex);
     runIds = runIds.filter((id) => known.has(id) || isMatch(id));
-    if (!runIds.length) return state;
+    const isUnchanged =
+      runIds.length === known.size && runIds.every((id) => known.has(id));
+    if (!runIds.length || isUnchanged) return state;
   }
   // Whether that is every match is known once the matches are.
   return withGroup(state, {...group, runIds, isLive: false});

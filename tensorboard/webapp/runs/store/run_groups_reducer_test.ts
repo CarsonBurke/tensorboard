@@ -111,6 +111,14 @@ describe('run groups', () => {
       getSelected(reduce(state, actions.singleRunSelected({runId: 'sac_1'})))
     ).toEqual(['ppo_1']);
 
+    // Such a click does not stop the group from following new runs either.
+    const live = buildGroup({isLive: true});
+    const liveState = {
+      ...state,
+      ui: {...state.ui, savedRunGroups: [live]},
+    };
+    expect(reduce(liveState, toggle).ui.savedRunGroups).toEqual([live]);
+
     // Runs that do match can be picked already.
     const add = actions.runSelectionToggled({runId: 'ppo_2'});
     const remove = actions.runSelectionToggled({runId: 'ppo_1'});
