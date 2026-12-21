@@ -23,6 +23,7 @@ import {
   getCurrentRouteRunSelection,
   getMetricsHideEmptyCards,
   getMetricsTagMetadata,
+  getMetricsTagMetadataLoadState,
   getExperimentIdsFromRoute,
   getExperimentIdToExperimentAliasMap,
   getRunColorMap,
@@ -51,6 +52,7 @@ import {
   RunTableItem,
   RunTableExperimentItem,
 } from '../../../runs/views/runs_table/types';
+import {DataLoadState} from '../../../types/data';
 import {hasOwn} from '../../../util/lang';
 import {isValidRegex, matchRunToRegex} from '../../../util/matcher';
 import {isSingleRunPlugin, PluginType} from '../../data_source';
@@ -461,6 +463,45 @@ export const getCatalogRunIds = createSelector(
     return hparamFilters.size || metricFilters.size
       ? runIds.filter((runId) => filteredRunIds.has(runId))
       : runIds;
+  }
+);
+
+export enum NoCardsReason {
+  NO_RUNS_SELECTED,
+  SELECTED_RUNS_FILTERED_OUT,
+  NO_DATA_OF_CHOSEN_TYPES,
+  NO_DATA,
+}
+
+/**
+ * Why there would be no cards to show, or null while that is not known yet.
+ * Only meaningful to a view that has found itself without cards.
+ */
+export const getNoCardsReason = createSelector(
+  getMetricsTagMetadataLoadState,
+  getRunSelectionMapFilteredToCurrentRoute,
+  getCatalogRunIds,
+  getMetricsFilteredPluginTypes,
+  (
+    loadState,
+    checkedRuns,
+    catalogRunIds,
+    filteredPluginTypes
+  ): NoCardsReason | null => {
+    if (loadState.lastLoadedTimeInMs === null) return null;
+    if (![...checkedRuns.values()].some(Boolean)) {
+      return NoCardsReason.NO_RUNS_SELECTED;
+    }
+    // An invalid run filter leaves up what the last valid one showed.
+    if (!catalogRunIds) return null;
+    if (!catalogRunIds.length) {
+      return NoCardsReason.SELECTED_RUNS_FILTERED_OUT;
+    }
+    // Cards of newly selected runs may be on their way.
+    if (loadState.state !== DataLoadState.LOADED) return null;
+    return filteredPluginTypes.size
+      ? NoCardsReason.NO_DATA_OF_CHOSEN_TYPES
+      : NoCardsReason.NO_DATA;
   }
 );
 

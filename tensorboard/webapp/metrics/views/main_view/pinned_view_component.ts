@@ -26,47 +26,44 @@ import {CardIdWithMetadata} from '../metrics_view_types';
   standalone: false,
   selector: 'metrics-pinned-view-component',
   template: `
-    <div class="group-toolbar">
-      <div class="left-items">
-        <mat-icon svgIcon="keep_24px"></mat-icon>
-        <span class="group-text">
-          <span class="group-title" aria-role="heading" aria-level="3"
-            >Pinned</span
-          >
-          <span *ngIf="cardIdsWithMetadata.length > 1" class="group-card-count"
-            >{{ cardIdsWithMetadata.length }} cards</span
-          >
-          <span *ngIf="lastPinnedCardTime">
-            <span
-              *ngFor="let id of [lastPinnedCardTime]"
-              [attr.data-id]="id"
-              class="new-card-pinned"
-              >New card pinned</span
+    <ng-container *ngIf="cardIdsWithMetadata.length">
+      <div class="group-toolbar">
+        <div class="left-items">
+          <mat-icon svgIcon="keep_24px"></mat-icon>
+          <span class="group-text">
+            <span class="group-title" aria-role="heading" aria-level="3"
+              >Pinned</span
             >
+            <span
+              *ngIf="cardIdsWithMetadata.length > 1"
+              class="group-card-count"
+              >{{ cardIdsWithMetadata.length }} cards</span
+            >
+            <span *ngIf="lastPinnedCardTime">
+              <span
+                *ngFor="let id of [lastPinnedCardTime]"
+                [attr.data-id]="id"
+                class="new-card-pinned"
+                >New card pinned</span
+              >
+            </span>
           </span>
-        </span>
+        </div>
+        <div class="right-items" *ngIf="globalPinsEnabled">
+          <button
+            mat-stroked-button
+            aria-label="Clear all pinned cards"
+            (click)="onClearAllPinsClicked.emit()"
+          >
+            Clear all pins
+          </button>
+        </div>
       </div>
-      <div
-        class="right-items"
-        *ngIf="cardIdsWithMetadata.length > 0 && globalPinsEnabled"
-      >
-        <button
-          mat-stroked-button
-          aria-label="Clear all pinned cards"
-          (click)="onClearAllPinsClicked.emit()"
-        >
-          Clear all pins
-        </button>
-      </div>
-    </div>
-    <metrics-card-grid
-      *ngIf="cardIdsWithMetadata.length; else emptyPinnedView"
-      [cardIdsWithMetadata]="cardIdsWithMetadata"
-      [cardObserver]="cardObserver"
-    ></metrics-card-grid>
-    <ng-template #emptyPinnedView>
-      <div class="empty-message">Pin cards for a quick view and comparison</div>
-    </ng-template>
+      <metrics-card-grid
+        [cardIdsWithMetadata]="cardIdsWithMetadata"
+        [cardObserver]="cardObserver"
+      ></metrics-card-grid>
+    </ng-container>
   `,
   styleUrls: ['pinned_view_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,

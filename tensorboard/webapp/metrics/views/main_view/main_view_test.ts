@@ -926,6 +926,43 @@ describe('metrics main view', () => {
     });
   });
 
+  describe('without any cards', () => {
+    const byCss = By.css('metrics-card-groups .no-cards');
+
+    beforeEach(() => {
+      store.overrideSelector(selectors.getNonEmptyCardIdsWithMetadata, []);
+    });
+
+    it('says why there is nothing to show', () => {
+      store.overrideSelector(
+        common_selectors.getNoCardsReason,
+        common_selectors.NoCardsReason.NO_RUNS_SELECTED
+      );
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(byCss).nativeElement.textContent
+      ).toContain('No runs selected');
+
+      store.overrideSelector(
+        common_selectors.getNoCardsReason,
+        common_selectors.NoCardsReason.SELECTED_RUNS_FILTERED_OUT
+      );
+      store.refreshState();
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(byCss).nativeElement.textContent
+      ).toContain('hide every selected run');
+    });
+
+    it('says nothing while the reason is unknown', () => {
+      store.overrideSelector(common_selectors.getNoCardsReason, null);
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      expect(fixture.debugElement.query(byCss)).toBeNull();
+    });
+  });
+
   describe('expansion', () => {
     let selectSpy: jasmine.Spy;
 
@@ -1839,16 +1876,13 @@ describe('metrics main view', () => {
       return fixture.debugElement.query(By.directive(directive));
     }
 
-    it('shows an empty message only when there are no pinned cards', () => {
+    it('takes no space until a card is pinned', () => {
       store.overrideSelector(common_selectors.getRenderablePinnedCards, []);
       const fixture = TestBed.createComponent(MainViewContainer);
       fixture.detectChanges();
 
-      const emptyMessage = 'Pin cards for a quick view and comparison';
       const pinnedViewDebugEl = queryDirective(fixture, PinnedViewContainer);
-      expect(pinnedViewDebugEl.nativeElement.textContent).toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.nativeElement.textContent.trim()).toBe('');
 
       store.overrideSelector(common_selectors.getRenderablePinnedCards, [
         {cardId: 'card1', ...createCardMetadata()},
@@ -1856,9 +1890,7 @@ describe('metrics main view', () => {
       store.refreshState();
       fixture.detectChanges();
 
-      expect(pinnedViewDebugEl.nativeElement.textContent).not.toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.nativeElement.textContent).toContain('Pinned');
     });
 
     it('shows pinned card copies', () => {
@@ -1961,6 +1993,9 @@ describe('metrics main view', () => {
         fixture.detectChanges();
 
         store.overrideSelector(selectors.getLastPinnedCardTime, 100);
+        store.overrideSelector(common_selectors.getRenderablePinnedCards, [
+          {cardId: 'card1', ...createCardMetadata()},
+        ]);
         store.refreshState();
         fixture.detectChanges();
 

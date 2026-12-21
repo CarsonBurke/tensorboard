@@ -355,6 +355,89 @@ describe('metrics reducers', () => {
       );
     });
 
+    describe('opening the first groups', () => {
+      function metadata(
+        names: string[],
+        groupOffset: number | null = null
+      ): DataSourceTagMetadata {
+        return {
+          scalars: {
+            tagDescriptions: {},
+            tagToRuns:
+              groupOffset === null
+                ? Object.fromEntries(names.map((name) => [name, ['run1']]))
+                : {},
+          },
+          histograms: {tagDescriptions: {}, tagToRuns: {}},
+          images: {tagDescriptions: {}, tagRunSampledInfo: {}},
+          ...(groupOffset === null
+            ? {}
+            : {
+                catalog: {
+                  groups: names.map((name) => ({name, totalCards: 1})),
+                  totalGroups: 100,
+                  groupOffset,
+                  filteredOffset: 0,
+                  cards: [],
+                  totalCards: 100,
+                },
+              }),
+        };
+      }
+
+      function expandedAfterLoad(
+        tagMetadata: DataSourceTagMetadata,
+        expanded: Array<[string, boolean]>,
+        filters: Partial<MetricsState> = {}
+      ) {
+        return [
+          ...reducers(
+            buildMetricsState({
+              tagGroupExpanded: new Map(expanded),
+              ...filters,
+            }),
+            actions.metricsTagMetadataLoaded({tagMetadata})
+          ).tagGroupExpanded,
+        ];
+      }
+
+      for (const groupOffset of [null, 0]) {
+        const mode = groupOffset === null ? 'without' : 'with';
+
+        it(`ignores choices about other groups, ${mode} a catalog`, () => {
+          expect(
+            expandedAfterLoad(metadata(['a', 'b', 'c'], groupOffset), [
+              ['elsewhere', false],
+            ])
+          ).toEqual([
+            ['elsewhere', false],
+            ['a', true],
+            ['b', true],
+          ]);
+        });
+
+        it(`respects a choice about any group, ${mode} a catalog`, () => {
+          expect(
+            expandedAfterLoad(metadata(['a', 'b', 'c'], groupOffset), [
+              ['c', false],
+            ])
+          ).toEqual([['c', false]]);
+        });
+      }
+
+      it('opens nothing in a scrolled or filtered catalog', () => {
+        expect(expandedAfterLoad(metadata(['y', 'z'], 20), [])).toEqual([]);
+        for (const filters of [
+          {tagFilter: 'y'},
+          {filteredPluginTypes: new Set([PluginType.IMAGES])},
+        ]) {
+          expect(
+            expandedAfterLoad(metadata(['y', 'z'], 0), [], filters)
+          ).toEqual([]);
+        }
+      });
+    });
+
     it('does not add pinned copies to cardList on tag metadata loaded', () => {
       const cardMetadata = {
         plugin: PluginType.HISTOGRAMS,
