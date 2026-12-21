@@ -61,6 +61,8 @@ export type ScalarCardSeriesMetadataMap =
   DataSeriesMetadataMap<ScalarCardSeriesMetadata>;
 
 export interface ScalarCardPoint extends Point {
+  /** Number of independent runs contributing at this exact step. */
+  support?: number;
   wallTime: number;
   value: number;
   step: number;

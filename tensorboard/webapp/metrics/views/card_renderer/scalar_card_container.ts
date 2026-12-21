@@ -62,12 +62,15 @@ import {
   getRunColorMap,
   getRunDisplayNames,
   getRunDashes,
+  getRunMap,
+  getRunIdToExperimentId,
   getSelectedRunOrderMap,
   getCurrentRouteRunSelection,
   getGroupedHeadersForCard,
   getMultiRunCardLoadState,
   getRunToHparamMap,
 } from '../../../selectors';
+import {selectors as settingsSelectors} from '../../../settings';
 import {DataLoadState} from '../../../types/data';
 import {
   TimeSelection,
@@ -118,6 +121,8 @@ import {
 } from '../main_view/common_selectors';
 import {CardRenderer} from '../metrics_view_types';
 import {getTagDisplayName} from '../utils';
+import {SeedSettingsService} from './seed_settings';
+import {groupSeeds, SeedGrouping} from './seed_aggregation';
 import {DataDownloadDialogContainer} from './data_download_dialog_container';
 import {
   MinMaxStep,
@@ -174,6 +179,7 @@ function areSeriesEqual(
       [chartMetadataMap]="chartMetadataMap$ | async"
       [DataDownloadComponent]="DataDownloadComponent"
       [dataSeries]="dataSeries$ | async"
+      [seedGrouping]="seedGrouping$ | async"
       [ignoreOutliers]="ignoreOutliers$ | async"
       [isTooltipRowsLimitEnabled]="isTooltipRowsLimitEnabled$ | async"
       [tooltipRowsLimit]="tooltipRowsLimit$ | async"
@@ -228,7 +234,10 @@ function areSeriesEqual(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
-  constructor(private readonly store: Store<State>) {
+  constructor(
+    private readonly store: Store<State>,
+    private readonly seeds: SeedSettingsService
+  ) {
     this.columnFilters$ = this.store.select(getCurrentColumnFilters);
     this.numColumnsLoaded$ = this.store.select(
       hparamsSelectors.getNumDashboardHparamsLoaded
@@ -294,6 +303,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   tag$?: Observable<string>;
   isPinned$?: Observable<boolean>;
   dataSeries$?: Observable<ScalarCardDataSeries[]>;
+  seedGrouping$?: Observable<SeedGrouping | null>;
   chartMetadataMap$?: Observable<ScalarCardSeriesMetadataMap>;
   linkedTimeSelection$?: Observable<TimeSelectionView | null>;
   columnHeaders$?: Observable<ColumnHeader[]>;
@@ -386,6 +396,35 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
       distinctUntilChanged(areSeriesEqual),
       takeUntil(this.ngUnsubscribe),
       shareReplay(1)
+    );
+
+    this.seedGrouping$ = combineLatest([
+      this.seeds.settings$,
+      this.xAxisType$,
+    ]).pipe(
+      switchMap(([settings, axis]) =>
+        settings.enabled && axis === XAxisType.STEP
+          ? combineLatest([
+              partitionedSeries$,
+              this.store.select(getRunMap),
+              this.store.select(getRunIdToExperimentId),
+              this.store.select(settingsSelectors.getColorPalette),
+              this.useDarkMode$,
+            ]).pipe(
+              map(([series, runs, experiments, palette, dark]) =>
+                groupSeeds(
+                  settings,
+                  series,
+                  runs,
+                  experiments,
+                  palette.colors.map((color) =>
+                    dark ? color.darkHex : color.lightHex
+                  )
+                )
+              )
+            )
+          : of(null)
+      )
     );
 
     this.userViewBox$ = this.store.select(

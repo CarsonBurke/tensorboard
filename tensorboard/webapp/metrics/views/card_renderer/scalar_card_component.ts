@@ -24,6 +24,7 @@ import {
   OnDestroy,
   OnInit,
   Output,
+  SimpleChanges,
   ViewChild,
 } from '@angular/core';
 import {MatDialog} from '@angular/material/dialog';
@@ -77,6 +78,7 @@ import {
   FilterAddedEvent,
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
+import {SeedAggregator, SeedGrouping} from './seed_aggregation';
 import {isDatumVisible, TimeSelectionView} from './utils';
 import {ScalarInspection} from './scalar_inspection';
 import {RunToHparamMap} from '../../../runs/types';
@@ -117,6 +119,11 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() cardState?: Partial<CardState>;
   @Input() DataDownloadComponent!: ComponentType<Downloader>;
   @Input() dataSeries!: ScalarCardDataSeries[];
+  @Input() seedGrouping: SeedGrouping | null = null;
+  private readonly aggregator = new SeedAggregator();
+  plotData: ScalarCardDataSeries[] = [];
+  plotMetadata: ScalarCardSeriesMetadataMap = {};
+  groups: ScalarCardDataSeries[] = [];
   @Input() ignoreOutliers!: boolean;
   @Input() isTooltipRowsLimitEnabled!: boolean;
   @Input() tooltipRowsLimit!: number;
@@ -226,7 +233,21 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
     this.ngUnsubscribe.complete();
   }
 
-  ngOnChanges() {
+  ngOnChanges(changes: SimpleChanges) {
+    if (
+      changes['dataSeries'] ||
+      changes['chartMetadataMap'] ||
+      changes['seedGrouping']
+    ) {
+      const plot = this.aggregator.render(
+        this.dataSeries ?? [],
+        this.chartMetadataMap ?? {},
+        this.seedGrouping
+      );
+      this.plotData = plot.data;
+      this.plotMetadata = plot.metadata;
+      this.groups = plot.groups;
+    }
     if (this.cardState?.tableSorting) {
       this.sortingInfo = this.cardState.tableSorting;
     }
@@ -239,6 +260,16 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
 
   yScaleType = ScaleType.LINEAR;
   additionalItemsCount = 0;
+
+  get bandLabel() {
+    return this.seedGrouping?.settings.band === 'iqr' ? 'IQR' : 'Mean ± SD';
+  }
+
+  get groupSummary() {
+    return this.groups.length
+      ? `${this.groups.length} ${this.groups.length === 1 ? 'group' : 'groups'}`
+      : 'No groups';
+  }
 
   toggleYScaleType() {
     this.yScaleType =

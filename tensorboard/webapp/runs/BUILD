@@ -31,3 +31,8 @@ tf_ts_library(
     ],
     deps = ["//tensorboard/webapp/runs/data_source"],
 )
+
+tf_ts_library(
+    name = "parameter_pattern",
+    srcs = ["parameter_pattern.ts"],
+)

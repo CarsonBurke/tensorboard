@@ -26,6 +26,13 @@ limitations under the License.
         [isClipped]="linkedTimeSelection && linkedTimeSelection.clipped"
       ></vis-linked-time-selection-warning>
     </span>
+    <small
+      *ngIf="seedGrouping"
+      class="seed-summary"
+      title="Groups use selected runs observed at each step. Tables show individual runs."
+    >
+      {{ groupSummary }}
+    </small>
     <span class="controls">
       <button
         mat-icon-button
@@ -125,8 +132,8 @@ limitations under the License.
     ></mat-spinner>
     <line-chart
       [preferredRendererType]="forceSvg ? RendererType.SVG : RendererType.UPLOT"
-      [seriesData]="dataSeries"
-      [seriesMetadataMap]="chartMetadataMap"
+      [seriesData]="plotData"
+      [seriesMetadataMap]="plotMetadata"
       [xScaleType]="xScaleType"
       [yScaleType]="yScaleType"
       [customXFormatter]="getCustomXFormatter()"
@@ -181,6 +188,13 @@ limitations under the License.
                   ></tb-experiment-alias
                   >/</ng-container
                 >{{ datum.metadata.displayName }}
+                <span *ngIf="datum.dataPoint.support !== undefined">
+                  · n={{ datum.dataPoint.support }}</span
+                >
+                <small *ngIf="datum.dataPoint.band as band" class="seed-band">
+                  {{ bandLabel }} {{ valueFormatter.formatShort(band.lower) }} –
+                  {{ valueFormatter.formatShort(band.upper) }}
+                </small>
               </td>
               <td *ngIf="smoothingEnabled">
                 {{ valueFormatter.formatShort(datum.dataPoint.y) }}
@@ -190,11 +204,11 @@ limitations under the License.
               <td>{{ stepFormatter.formatShort(datum.dataPoint.step) }}</td>
               <td
                 *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.WALL_TIME"
-              >{{ datum.dataPoint.wallTime | date: 'short' }}</td>
+              >{{ datum.dataPoint.support !== undefined ? '—' : (datum.dataPoint.wallTime | date: 'short') }}</td>
               <td
                 *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.RELATIVE"
               >
-                {{
+                {{ datum.dataPoint.support !== undefined ? '—' :
                 relativeXFormatter.formatReadable(datum.dataPoint.relativeTimeInMs)
                 }}
               </td>
@@ -266,6 +280,7 @@ limitations under the License.
   let-viewExtent="viewExtent"
   let-domDim="domDimension"
   let-xScale="xScale"
+  let-yScale="yScale"
 >
   <ng-container *ngIf="inspection.snapshot$ | async as frozen">
     <div
@@ -278,6 +293,15 @@ limitations under the License.
       [style.left.px]="xScale.forward(viewExtent.x, [0, domDim.width], frozen.x)"
     ></div>
   </ng-container>
+  <metrics-seed-bands
+    *ngIf="groups.length && seedGrouping?.settings?.band !== 'none'"
+    [groups]="groups"
+    [metadata]="plotMetadata"
+    [extent]="viewExtent"
+    [size]="domDim"
+    [xScale]="xScale"
+    [yScale]="yScale"
+  ></metrics-seed-bands>
   <ng-container *ngIf="stepOrLinkedTimeSelection">
     <div
       [ngClass]="{

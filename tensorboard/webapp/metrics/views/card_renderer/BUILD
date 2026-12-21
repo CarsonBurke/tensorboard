@@ -311,12 +311,23 @@ tf_ng_module(
 )
 
 tf_ng_module(
+    name = "seed_settings",
+    srcs = ["seed_settings.ts"],
+    deps = [
+        "@npm//@angular/core",
+        "@npm//rxjs",
+    ],
+)
+
+tf_ng_module(
     name = "scalar_card",
     srcs = [
         "scalar_card_component.ts",
         "scalar_card_container.ts",
         "scalar_card_module.ts",
         "scalar_inspection.ts",
+        "seed_aggregation.ts",
+        "seed_bands_component.ts",
     ],
     assets = [
         ":scalar_card_styles",
@@ -327,6 +338,7 @@ tf_ng_module(
         ":scalar_card_data_table",
         ":scalar_card_line_chart",
         ":scalar_card_types",
+        ":seed_settings",
         ":utils",
         ":vis_linked_time_selection_warning",
         "//tensorboard/webapp:app_state",
@@ -348,8 +360,10 @@ tf_ng_module(
         "//tensorboard/webapp/metrics/views:types",
         "//tensorboard/webapp/metrics/views:utils",
         "//tensorboard/webapp/metrics/views/main_view:common_selectors",
+        "//tensorboard/webapp/runs:parameter_pattern",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/store:types",
+        "//tensorboard/webapp/settings",
         "//tensorboard/webapp/types",
         "//tensorboard/webapp/types:ui",
         "//tensorboard/webapp/util:value_formatter",
@@ -432,6 +446,7 @@ tf_ts_library(
         "scalar_card_fob_test.ts",
         "scalar_card_line_chart_test.ts",
         "scalar_card_test.ts",
+        "seed_aggregation_test.ts",
         "utils_test.ts",
     ],
     deps = [
@@ -444,6 +459,7 @@ tf_ts_library(
         ":scalar_card_data_table",
         ":scalar_card_line_chart",
         ":scalar_card_types",
+        ":seed_settings",
         ":utils",
         ":vis_linked_time_selection_warning",
         "//tensorboard/webapp:app_state",

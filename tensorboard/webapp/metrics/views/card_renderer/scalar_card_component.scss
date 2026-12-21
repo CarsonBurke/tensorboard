@@ -77,6 +77,12 @@ $_data_table_initial_height: 100px;
   }
 }
 
+.seed-summary {
+  white-space: nowrap;
+  margin: 0 6px 0 auto;
+  font-size: 11px;
+}
+
 .tag {
   overflow: hidden;
 }
@@ -148,6 +154,11 @@ $_data_table_initial_height: 100px;
   }
 
   $_circle-size: 12px;
+
+  .seed-band {
+    display: block;
+    opacity: 0.85;
+  }
 
   .tooltip-row {
     white-space: nowrap;

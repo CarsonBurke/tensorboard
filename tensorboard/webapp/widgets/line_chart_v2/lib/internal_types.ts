@@ -41,6 +41,8 @@ export interface DataSeriesMetadata {
   opacity?: number;
   /** Alternating on/off segments in canvas pixels. */
   dash?: number[];
+  /** Run IDs represented by a single aggregate curve. */
+  memberRunIds?: readonly string[];
   /**
    * Whether the series is auxiliary. When a datum is auxiliary, it is visible in the
    * chart but will not be used for calculating the data extent and will not be
@@ -56,6 +58,8 @@ export interface DataSeriesMetadataMap<
 }
 
 export interface Point {
+  /** Optional spread included in automatic Y-axis fitting. */
+  band?: {lower: number; upper: number};
   x: number;
   y: number;
 }

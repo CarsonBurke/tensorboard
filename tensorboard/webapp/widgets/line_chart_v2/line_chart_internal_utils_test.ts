@@ -54,6 +54,23 @@ describe('line_chart_v2/line_chart_internal_utils test', () => {
       }
     });
 
+    it('fits the spread of aggregate samples in the active X range', () => {
+      const points = [
+        {x: 0, y: 4, band: {lower: -10, upper: 20}},
+        {x: 1, y: 6, band: {lower: 3, upper: 9}},
+      ];
+      expect(
+        computeDataSeriesExtent(
+          [{id: 'foo', points}],
+          {foo: buildMetadata({id: 'foo'})},
+          false,
+          isFinite,
+          isFinite,
+          [1, 2]
+        )
+      ).toEqual({x: [1, 1], y: [3, 9]});
+    });
+
     it('preserves stable bounds for signed zero', () => {
       for (const values of [
         [0, -0],

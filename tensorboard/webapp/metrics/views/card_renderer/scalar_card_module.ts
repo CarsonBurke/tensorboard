@@ -23,6 +23,7 @@ import {LineChartModule as LineChartV2Module} from '../../../widgets/line_chart_
 import {ResizeDetectorModule} from '../../../widgets/resize_detector_module';
 import {TruncatedPathModule} from '../../../widgets/text/truncated_path_module';
 import {DataDownloadModule} from './data_download_module';
+import {SeedBandsComponent} from './seed_bands_component';
 import {ScalarCardComponent} from './scalar_card_component';
 import {ScalarCardContainer} from './scalar_card_container';
 import {ScalarCardDataTableModule} from './scalar_card_data_table_module';
@@ -30,7 +31,7 @@ import {ScalarCardLineChartModule} from './scalar_card_line_chart_module';
 import {VisLinkedTimeSelectionWarningModule} from './vis_linked_time_selection_warning_module';
 
 @NgModule({
-  declarations: [ScalarCardContainer, ScalarCardComponent],
+  declarations: [ScalarCardContainer, ScalarCardComponent, SeedBandsComponent],
   exports: [ScalarCardContainer],
   imports: [
     CommonModule,

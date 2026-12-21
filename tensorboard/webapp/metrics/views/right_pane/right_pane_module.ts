@@ -23,6 +23,7 @@ import {MatSliderModule} from '@angular/material/slider';
 import {FeatureFlagModule} from '../../../feature_flag/feature_flag_module';
 import {DropdownModule} from '../../../widgets/dropdown/dropdown_module';
 import {RangeInputModule} from '../../../widgets/range_input/range_input_module';
+import {SeedControlsComponent} from './seed_controls_component';
 import {RightPaneComponent} from './right_pane_component';
 import {SettingsViewComponent} from './settings_view_component';
 import {SettingsViewContainer} from './settings_view_container';
@@ -32,6 +33,7 @@ import {SavingPinsDialogModule} from './saving_pins_dialog/saving_pins_dialog_mo
 @NgModule({
   declarations: [
     RightPaneComponent,
+    SeedControlsComponent,
     SettingsViewComponent,
     SettingsViewContainer,
     SavingPinsCheckboxComponent,

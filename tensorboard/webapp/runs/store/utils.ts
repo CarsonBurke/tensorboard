@@ -12,6 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
+import {runParameterPattern} from '../parameter_pattern';
 import {GroupBy, GroupByKey, Run, RunGroup} from '../types';
 
 import {ExperimentId, RunId} from './runs_types';
@@ -193,20 +194,8 @@ export function runDisplayNames(
   return labels;
 }
 
-// Numeric fields may omit "=" (seed3, lr1e-4); categorical values require
-// an explicit separator. Only captured field values participate in grouping.
-const PARAMETER_START = String.raw`(?:^|[\s/_,;-])`;
-const PARAMETER_VALUE = String.raw`([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z][A-Za-z0-9.]*)`;
-const PARAMETER_END = String.raw`(?=$|[\s/_,;-])`;
-
 export function runParameterGroups(runs: ReadonlyArray<Pick<Run, 'name'>>) {
-  const pattern = new RegExp(
-    PARAMETER_START +
-      '([A-Za-z][A-Za-z0-9]{0,63}?)(?:[=:]|_?(?=[0-9]))' +
-      PARAMETER_VALUE +
-      PARAMETER_END,
-    'g'
-  );
+  const pattern = new RegExp(runParameterPattern(), 'g');
   const firstValue = new Map<string, string>();
   const varying = new Set<string>();
   for (const {name} of runs) {
@@ -217,12 +206,7 @@ export function runParameterGroups(runs: ReadonlyArray<Pick<Run, 'name'>>) {
   }
   return [...varying].sort().map((key) => ({
     key,
-    regexString:
-      PARAMETER_START +
-      key +
-      '(?:[=:]|_?(?=[0-9]))' +
-      PARAMETER_VALUE +
-      PARAMETER_END,
+    regexString: runParameterPattern(key),
   }));
 }
 

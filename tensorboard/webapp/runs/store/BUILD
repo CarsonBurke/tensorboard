@@ -37,6 +37,7 @@ tf_ts_library(
     ],
     deps = [
         ":types",
+        "//tensorboard/webapp/runs:parameter_pattern",
         "//tensorboard/webapp/runs:types",
     ],
 )

@@ -130,6 +130,7 @@ import {
 import {TooltipSort, XAxisType} from '../../types';
 import * as commonSelectors from '../main_view/common_selectors';
 import {ScalarCardComponent} from './scalar_card_component';
+import {SeedSettingsService} from './seed_settings';
 import {ScalarCardContainer} from './scalar_card_container';
 import {ScalarInspection} from './scalar_inspection';
 import {ScalarCardDataTable} from './scalar_card_data_table';
@@ -537,6 +538,64 @@ describe('scalar card', () => {
         lineChartEl.componentInstance.seriesMetadataMap[id];
       expect(displayName).toBe('Run1 name');
       expect(visible).toBe(true);
+    }));
+
+    it('pools only on the Step axis and keeps the raw table inputs', fakeAsync(() => {
+      provideMockCardRunToSeriesData(
+        selectSpy,
+        PluginType.SCALARS,
+        'card1',
+        null,
+        {
+          run1: [{wallTime: 100, value: 1, step: 333}],
+          run2: [{wallTime: 101, value: 3, step: 333}],
+        }
+      );
+      store.overrideSelector(
+        selectors.getCurrentRouteRunSelection,
+        new Map([
+          ['run1', true],
+          ['run2', true],
+        ])
+      );
+      store.overrideSelector(
+        commonSelectors.getFilteredRenderableRunsIds,
+        new Set(['run1', 'run2'])
+      );
+      store.overrideSelector(
+        selectors.getRunMap,
+        new Map([
+          ['run1', buildRun({name: 'model-seed0'})],
+          ['run2', buildRun({name: 'model-seed1'})],
+        ])
+      );
+      store.overrideSelector(selectors.getRunIdToExperimentId, {
+        run1: 'e',
+        run2: 'e',
+      });
+      const fixture = createComponent('card1');
+      const chart = fixture.debugElement.query(
+        Selector.LINE_CHART
+      ).componentInstance;
+      const card = fixture.debugElement.query(
+        By.directive(ScalarCardComponent)
+      ).componentInstance;
+      const settings = TestBed.inject(SeedSettingsService);
+      settings.update({enabled: true, individuals: 'hide'});
+      fixture.detectChanges();
+      expect(chart.seriesData.length).toBe(1);
+      expect(chart.seriesData[0].points[0].support).toBe(2);
+      expect(chart.seriesData[0].points[0].y).toBe(2);
+      expect(card.dataSeries.length).toBe(2);
+      store.overrideSelector(
+        selectors.getMetricsXAxisType,
+        XAxisType.WALL_TIME
+      );
+      triggerStoreUpdate();
+      fixture.detectChanges();
+      expect(chart.seriesData.length).toBe(2);
+      expect(chart.seriesData).toBe(card.dataSeries);
+      fixture.destroy();
     }));
 
     it('keeps selection stacking across fetch orders and card recreation', fakeAsync(() => {

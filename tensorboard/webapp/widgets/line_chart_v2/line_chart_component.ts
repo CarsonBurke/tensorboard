@@ -546,7 +546,11 @@ export class LineChartComponent
     }
     const runId = this.enableChartSync ? this.highlightedRunId : null;
     this.lineChart.setHighlightedSeriesPredicate(
-      runId === null ? null : (seriesId) => matchesSeriesRunId(seriesId, runId)
+      runId === null
+        ? null
+        : (seriesId) =>
+            this.seriesMetadataMap[seriesId]?.memberRunIds?.includes(runId) ||
+            matchesSeriesRunId(seriesId, runId)
     );
   }
 

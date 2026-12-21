@@ -101,6 +101,22 @@ export function computeDataSeriesExtent(
   const rangeMin = hasXRange ? Math.min(xRange[0], xRange[1]) : -Infinity;
   const rangeMax = hasXRange ? Math.max(xRange[0], xRange[1]) : Infinity;
 
+  function includeY(y: number) {
+    if (isYSafeNumber(y)) {
+      if (ignoreYOutliers) {
+        if (yCount === yValues.length) {
+          const grown = new Float64Array(Math.max(1024, yCount * 2));
+          grown.set(yValues);
+          yValues = grown;
+        }
+        yValues[yCount++] = y;
+      }
+      yMin = yMin === undefined || y < yMin ? y : yMin;
+      // Keep the last equal maximum, as the stable sort does (including -0).
+      yMax = yMax === undefined || y >= yMax ? y : yMax;
+    }
+  }
+
   for (const {id, points} of data) {
     const meta = metadataMap[id];
     if (!meta || meta.aux || !meta.visible) continue;
@@ -114,18 +130,11 @@ export function computeDataSeriesExtent(
         xMin = xMin === null || x < xMin ? x : xMin;
         xMax = xMax === null || x > xMax ? x : xMax;
       }
-      if (isYSafeNumber(y)) {
-        if (ignoreYOutliers) {
-          if (yCount === yValues.length) {
-            const grown = new Float64Array(Math.max(1024, yCount * 2));
-            grown.set(yValues);
-            yValues = grown;
-          }
-          yValues[yCount++] = y;
-        }
-        yMin = yMin === undefined || y < yMin ? y : yMin;
-        // Keep the last equal maximum, as the stable sort does (including -0).
-        yMax = yMax === undefined || y >= yMax ? y : yMax;
+      includeY(y);
+      const band = points[index].band;
+      if (band) {
+        includeY(band.lower);
+        includeY(band.upper);
       }
     }
   }
