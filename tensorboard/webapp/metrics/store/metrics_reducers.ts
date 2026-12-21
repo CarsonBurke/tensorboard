@@ -85,8 +85,6 @@ import {
   TagMetadata,
   TimeSeriesData,
   TimeSeriesLoadable,
-  CardToPinnedCard,
-  PinnedCardToCard,
 } from './metrics_types';
 import {dataTableUtils} from '../../widgets/data_table/utils';
 
@@ -2065,30 +2063,41 @@ const reducer = createReducer(
       ? next
       : state;
   }),
-  on(actions.metricsClearAllPinnedCards, (state) => {
-    const nextCardMetadataMap = {...state.cardMetadataMap};
-    const nextCardStepIndex = {...state.cardStepIndex};
-    const nextCardStateMap = {...state.cardStateMap};
+  on(
+    actions.metricsClearAllPinnedCards,
+    actions.metricsWorkspacePinsRestored,
+    (state, action) => {
+      const nextCardMetadataMap = {...state.cardMetadataMap};
+      const nextCardStepIndex = {...state.cardStepIndex};
+      const nextCardStateMap = {...state.cardStateMap};
 
-    for (const cardId of state.pinnedCardToOriginal.keys()) {
-      delete nextCardMetadataMap[cardId];
-      delete nextCardStepIndex[cardId];
-      delete nextCardStateMap[cardId];
+      for (const cardId of state.pinnedCardToOriginal.keys()) {
+        delete nextCardMetadataMap[cardId];
+        delete nextCardStepIndex[cardId];
+        delete nextCardStateMap[cardId];
+      }
+
+      // Replace unavailable pins too. Only a deliberate Clear triggers the
+      // separate effect that deletes globally saved pins.
+      return {
+        ...state,
+        scalarPinPattern: '',
+        scalarPinPatternFailed: false,
+        ...buildOrReturnStateWithUnresolvedImportedPins(
+          action.type === actions.metricsWorkspacePinsRestored.type
+            ? action.cards
+            : [],
+          state.cardList,
+          nextCardMetadataMap,
+          new Map(),
+          new Map(),
+          new Map(),
+          nextCardStepIndex,
+          nextCardStateMap
+        ),
+      };
     }
-
-    return {
-      ...state,
-      cardMetadataMap: nextCardMetadataMap,
-      cardStateMap: nextCardStateMap,
-      cardStepIndex: nextCardStepIndex,
-      scalarPinPattern: '',
-      scalarPinPatternFailed: false,
-      unresolvedImportedPinnedCards: [],
-      cardToPinnedCopy: new Map() as CardToPinnedCard,
-      cardToPinnedCopyCache: new Map() as CardToPinnedCard,
-      pinnedCardToOriginal: new Map() as PinnedCardToCard,
-    };
-  }),
+  ),
   on(actions.unusedTimeSeriesPurged, (state, {runIds}) => {
     const {timeSeriesData, inactiveTimeSeries, changedLoadableKeys} =
       retainTimeSeriesRuns(

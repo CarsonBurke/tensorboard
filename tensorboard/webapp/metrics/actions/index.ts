@@ -353,6 +353,11 @@ export const scalarPinPatternResolved = createAction(
   props<{pattern: string; tags: string[] | null}>()
 );
 
+export const metricsWorkspacePinsRestored = createAction(
+  '[Metrics] Workspace Pins Restored',
+  props<{cards: CardUniqueInfo[]}>()
+);
+
 export const metricsClearAllPinnedCards = createAction(
   '[Metrics] Clear all pinned cards'
 );

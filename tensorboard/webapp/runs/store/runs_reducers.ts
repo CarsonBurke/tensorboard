@@ -378,6 +378,7 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
     {
       selectionState: new Map<string, boolean>(),
       selectionUndo: null,
+      workspaceMode: null,
       selectionRestored: false,
       pendingSelectionDefault: false,
       runsTableHeaders: [
@@ -444,6 +445,17 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
 
 const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
   uiInitialState,
+  on(
+    ...runsActions.selectionChanges,
+    runsActions.runSelectorRegexFilterChanged,
+    (state, action) => {
+      const workspaceMode =
+        'workspaceMode' in action ? action.workspaceMode : null;
+      if ((state.workspaceMode ?? null) === (workspaceMode ?? null))
+        return state;
+      return {...state, workspaceMode: workspaceMode ?? null};
+    }
+  ),
   on(runsActions.runCatalogWindowChanged, (state, {offset, limit}) => ({
     ...state,
     catalogWindow: {offset, limit},
@@ -468,6 +480,15 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
         ([id, selected]) => !action.catalog || selected || retained.has(id)
       )
     );
+
+    if (state.workspaceMode) {
+      // The live query is resolved after metadata arrives. Never momentarily
+      // check unrelated runs or silently expand an empty fixed selection.
+      for (const {id} of action.runsForAllExperiments) {
+        if (!nextSelectionState.has(id)) nextSelectionState.set(id, false);
+      }
+      return {...state, selectionState: nextSelectionState};
+    }
 
     if (!action.catalog) {
       // Populate selection states for previously unseen runs.
@@ -591,6 +612,9 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
   on(
     runsActions.runLocalStorageHydrated,
     (state, {runIds, selection, selectionOrder, restoredSelection}) => {
+      // A hydration action may carry a snapshot from before the live query
+      // resolved. Explicit workspace choices always win over browser defaults.
+      if (state.workspaceMode) return {...state, selectionRestored: true};
       const currentRunIds = new Set(runIds);
       const nextSelectionState = new Map<string, boolean>();
       for (const [runId, selected] of state.selectionState.entries()) {

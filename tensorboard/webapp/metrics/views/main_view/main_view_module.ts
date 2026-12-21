@@ -46,6 +46,7 @@ import {PinnedViewComponent} from './pinned_view_component';
 import {PinnedViewContainer} from './pinned_view_container';
 import {ViewportControlsComponent} from './viewport_controls_component';
 import {ScalarInspectorComponent} from './scalar_inspector_component';
+import {WorkspaceComponent} from './workspace_component';
 
 @NgModule({
   declarations: [
@@ -69,6 +70,7 @@ import {ScalarInspectorComponent} from './scalar_inspector_component';
     PinnedViewComponent,
     PinnedViewContainer,
     ScalarInspectorComponent,
+    WorkspaceComponent,
   ],
   exports: [MainViewContainer],
   imports: [

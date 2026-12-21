@@ -42,7 +42,10 @@ import {
 import {HparamFilter, MetricFilter} from '../../hparams/_redux/types';
 import {SessionGroup} from '../../hparams/_types';
 import {ExperimentAlias} from '../../experiments/types';
-import {utils as runFilterUtils} from '../../metrics/views/main_view/common_selectors';
+import {
+  getFilteredRenderableRunsIds,
+  utils as runFilterUtils,
+} from '../../metrics/views/main_view/common_selectors';
 import {metricsTagMetadataLoaded} from '../../metrics/actions';
 import {
   getActiveRoute,
@@ -51,6 +54,7 @@ import {
   getRuns,
   getRunsLoadState,
   getRunSelectionMap,
+  getWorkspaceSelectionMode,
   getRunSelectorRegexFilter,
   getRunsTableSortingInfo,
   getRunMap,
@@ -238,10 +242,14 @@ export class RunsEffects {
 
     this.selectAllRuns$ = createEffect(() =>
       this.actions$.pipe(
-        ofType(actions.selectAllRuns),
-        // Without paged fetching the table already holds every run, so the
-        // container toggles the emitted ids directly.
-        filter(() => !!this.runsDataSource.fetchRunsPage),
+        ofType(actions.selectAllRuns, actions.fetchRunsSucceeded),
+        withLatestFrom(this.store.select(getWorkspaceSelectionMode)),
+        filter(([action, mode]) =>
+          action.type === actions.selectAllRuns.type
+            ? !!this.runsDataSource.fetchRunsPage
+            : mode === 'live'
+        ),
+        map(([action]) => action),
         withLatestFrom(
           this.store.select(getExperimentIdsFromRoute),
           this.store.select(getRunCatalog),
@@ -251,12 +259,12 @@ export class RunsEffects {
           this.store.select(getActiveRoute),
           this.store.select(getDashboardSessionGroups),
           this.store.select(getDashboardHparamFilterMap),
-          this.store.select(getDashboardMetricsFilterMap)
+          this.store.select(getDashboardMetricsFilterMap),
+          this.store
         ),
-        filter(([, , catalog]) => !!catalog),
         switchMap(
           ([
-            ,
+            action,
             experimentIds,
             catalog,
             query,
@@ -266,14 +274,49 @@ export class RunsEffects {
             sessionGroups,
             hparamFilters,
             metricFilters,
+            state,
           ]) => {
+            const live = action.type === actions.fetchRunsSucceeded.type;
+            const apply = (runIds: string[]) => {
+              if (!live) return of(actions.runPageSelectionToggled({runIds}));
+              return this.store.select(getRunSelectionMap).pipe(
+                take(1),
+                // Retaining offscreen selections can itself fetch another page.
+                // Keep the current stacking order and avoid a dispatch loop.
+                filter(
+                  (selection) =>
+                    runIds.some((id) => !selection.get(id)) ||
+                    [...selection.values()].filter(Boolean).length !==
+                      runIds.length
+                ),
+                map(() =>
+                  actions.runSelectionReplaced({runIds, workspaceMode: 'live'})
+                )
+              );
+            };
+            if (live) {
+              if (!catalog) {
+                return apply([...getFilteredRenderableRunsIds(state)]);
+              }
+              // A live workspace includes all matching runs. The catalog
+              // retains their metadata, so on ordinary reloads and scrolls
+              // we already have all matches and need no full list request.
+              const total = Object.values(catalog.totals).reduce(
+                (a, b) => a + b,
+                0
+              );
+              if (catalog.runIds.length === total) return apply(catalog.runIds);
+              const loaded = getFilteredRenderableRunsIds(state);
+              if (loaded.size === total) return apply([...loaded]);
+            }
+            if (!catalog || !this.runsDataSource.fetchRunsPage) return EMPTY;
             try {
               new RegExp(query);
             } catch {
               return of(actions.runPageSelectionToggled({runIds: []}));
             }
             const ids = [...new Set(experimentIds)];
-            const totals = catalog!.totals;
+            const totals = catalog.totals;
             const requests = this.buildRunPageRequests(ids, {
               window: {offset: 0, limit: 0},
               query,
@@ -309,10 +352,8 @@ export class RunsEffects {
                   )
                 )
               ),
-              map((pages) =>
-                actions.runPageSelectionToggled({
-                  runIds: pages.flatMap(({runs}) => runs.map((run) => run.id)),
-                })
+              switchMap((pages) =>
+                apply(pages.flatMap(({runs}) => runs.map((run) => run.id)))
               ),
               catchError(() => EMPTY)
             );

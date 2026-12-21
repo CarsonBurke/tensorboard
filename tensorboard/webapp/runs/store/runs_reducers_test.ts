@@ -29,6 +29,58 @@ import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT, Run, RunsState} from './runs_types';
 import {buildRun, buildRunsState} from './testing';
 
 describe('runs_reducers', () => {
+  it('scopes live selection to the workspace experiment', () => {
+    const live = runsReducers.reducers(
+      buildRunsState(),
+      actions.runSelectionReplaced({runIds: ['run'], workspaceMode: 'live'})
+    );
+    const other = runsReducers.reducers(
+      live,
+      buildNavigatedAction({beforeNamespaceId: 'a', afterNamespaceId: 'b'})
+    );
+    expect(other.ui.workspaceMode).toBeNull();
+    expect(other.ui.selectionUndo).toBeNull();
+    const returned = runsReducers.reducers(
+      other,
+      buildNavigatedAction({beforeNamespaceId: 'b', afterNamespaceId: 'a'})
+    );
+    expect(returned.ui.workspaceMode).toBe('live');
+    expect(returned.ui.selectionState.get('run')).toBeTrue();
+  });
+
+  it('keeps an empty fixed workspace empty when runs arrive, then detaches on a manual edit', () => {
+    const fixed = runsReducers.reducers(
+      buildRunsState(),
+      actions.runSelectionReplaced({runIds: [], workspaceMode: 'fixed'})
+    );
+    const run = buildRun({id: 'new'});
+    const refreshed = runsReducers.reducers(
+      fixed,
+      actions.fetchRunsSucceeded({
+        experimentIds: ['a'],
+        newRuns: {a: {runs: [run]}},
+        runsForAllExperiments: [run],
+      })
+    );
+    expect(refreshed.ui.selectionState.get(run.id)).toBeFalse();
+    expect(refreshed.ui.workspaceMode).toBe('fixed');
+    const hydrated = runsReducers.reducers(
+      refreshed,
+      actions.runLocalStorageHydrated({
+        runIds: [run.id],
+        selection: {[run.id]: true},
+        colorOverrides: {},
+        restoredSelection: true,
+      })
+    );
+    expect(hydrated.ui.selectionState.get(run.id)).toBeFalse();
+    const edited = runsReducers.reducers(
+      refreshed,
+      actions.runSelectionToggled({runId: run.id})
+    );
+    expect(edited.ui.workspaceMode).toBeNull();
+  });
+
   [
     {
       action: actions.fetchRunsRequested,

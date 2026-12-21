@@ -76,6 +76,8 @@ export type RunsDataState = NamespaceContextedState<
 >;
 
 export interface RunsUiNamespacedState {
+  /** Restored selection policy, detached on the next manual edit. */
+  workspaceMode?: 'fixed' | 'live' | null;
   /**
    * Indicates whether the run is selected. Selected entries iterate in selection
    * order, oldest first. Reselecting a run moves it after every selected run.

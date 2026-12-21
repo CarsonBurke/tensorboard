@@ -81,6 +81,33 @@ function createScalarStepSeries(length: number): ScalarStepDatum[] {
 }
 
 describe('metrics reducers', () => {
+  it('restores available workspace pins immediately and replaces stale unresolved pins', () => {
+    const card = createScalarCardMetadata();
+    const id = getCardId(card);
+    const old = {plugin: PluginType.SCALARS, tag: 'old'};
+    const missing = {plugin: PluginType.SCALARS, tag: 'missing'};
+    const before = buildMetricsState({
+      cardList: [id],
+      cardMetadataMap: {[id]: card},
+      unresolvedImportedPinnedCards: [old],
+    });
+    const after = reducers(
+      before,
+      actions.metricsWorkspacePinsRestored({
+        cards: [{plugin: card.plugin, tag: card.tag}, missing],
+      })
+    );
+    expect(after.unresolvedImportedPinnedCards).toEqual([missing]);
+    expect(after.cardToPinnedCopy.get(id)).toBe(getPinnedCardId(id));
+    const empty = reducers(
+      after,
+      actions.metricsWorkspacePinsRestored({cards: []})
+    );
+    expect(empty.cardToPinnedCopy.size).toBe(0);
+    expect(empty.unresolvedImportedPinnedCards).toEqual([]);
+    expect(empty.cardMetadataMap).toEqual(before.cardMetadataMap);
+  });
+
   it('preserves the catalog window when selecting or deselecting runs', () => {
     const viewport = {
       groupOffset: 80,

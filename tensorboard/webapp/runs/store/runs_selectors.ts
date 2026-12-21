@@ -317,6 +317,11 @@ export const getCanUndoRunSelection = createSelector(
   (state: RunsUiState) => Boolean(state.selectionUndo)
 );
 
+export const getWorkspaceSelectionMode = createSelector(
+  getUiState,
+  (state) => state.workspaceMode ?? null
+);
+
 /**
  * Returns Observable that emits selection state of runs. If the runs for the
  * current route are desired, please see ui_selectors.ts's

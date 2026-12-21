@@ -43,6 +43,8 @@ import {
   getRunsLoadState,
   getRunCatalog,
   getRunCatalogWindow,
+  getWorkspaceSelectionMode,
+  getRunSelectionMap,
   getRunSelectorRegexFilter,
   getRunsTableSortingInfo,
 } from '../../selectors';
@@ -888,6 +890,51 @@ describe('runs_effects', () => {
       subscription.unsubscribe();
     });
   }
+  it('selects new live matches across pages and avoids a repeat dispatch on metadata retention', () => {
+    const all = [createRun({id: 'a/first'}), createRun({id: 'a/second'})];
+    Object.assign(runsDataSource, {
+      fetchRunsPage: (_: string, request: RunPageRequest) => {
+        expect(request.limit).toBe(2);
+        return of({runs: all, total: 2});
+      },
+    });
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    store.overrideSelector(getWorkspaceSelectionMode, 'live');
+    store.overrideSelector(getExperimentIdsFromRoute, ['a']);
+    store.overrideSelector(getRunCatalog, {
+      runIds: ['a/first'],
+      totals: {a: 2},
+      offset: 0,
+    });
+    store.overrideSelector(getRunSelectionMap, new Map([['a/first', true]]));
+    store.refreshState();
+    const received: Action[] = [];
+    const sub = effects.selectAllRuns$.subscribe((a) => received.push(a));
+    const refreshed = actions.fetchRunsSucceeded({
+      experimentIds: ['a'],
+      newRuns: {},
+      runsForAllExperiments: [],
+    });
+    action.next(refreshed);
+    expect(received).toEqual([
+      actions.runSelectionReplaced({
+        runIds: ['a/first', 'a/second'],
+        workspaceMode: 'live',
+      }),
+    ]);
+    store.overrideSelector(
+      getRunSelectionMap,
+      new Map([
+        ['a/first', true],
+        ['a/second', true],
+      ])
+    );
+    store.refreshState();
+    action.next(refreshed);
+    expect(received.length).toBe(1);
+    sub.unsubscribe();
+  });
+
   it('resolves every run in scope for select-all in paged mode', () => {
     const runs = {
       a: [

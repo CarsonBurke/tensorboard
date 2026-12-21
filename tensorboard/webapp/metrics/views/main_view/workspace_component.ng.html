@@ -1,0 +1,93 @@
+<!--
+@license
+Copyright 2026 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<button mat-button class="trigger" aria-haspopup="dialog" (click)="open(panel)">
+  Workspaces{{ (mode$ | async) === 'live' ? ' · Live' : '' }}
+</button>
+<ng-template #panel>
+  <div class="header">
+    <h2>Workspaces</h2>
+    <button mat-button mat-dialog-close>Close</button>
+  </div>
+  <mat-dialog-content class="body">
+    <p>
+      Save this view in your browser for this experiment. Export a JSON file to
+      use it elsewhere.
+    </p>
+    <div class="row" *ngFor="let view of workspaces">
+      <button class="open" (click)="restore(view)">
+        <strong>{{ view.name }}</strong>
+        <small
+          >{{view.runIds === null ? 'Live · ' + (view.runFilter || 'All runs') :
+          view.runIds.length + ' fixed runs'}} · {{view.pins.length}} pins ·
+          {{view.axis}}</small
+        >
+      </button>
+      <div class="actions" *ngIf="pendingDelete !== view; else confirmDelete">
+        <button mat-button (click)="exportView(view)">Export</button>
+        <button mat-button (click)="pendingDelete = view">Delete</button>
+      </div>
+      <ng-template #confirmDelete>
+        <div class="actions">
+          <button mat-button (click)="pendingDelete = null">Cancel</button>
+          <button mat-button (click)="remove(view)">Confirm delete</button>
+        </div>
+      </ng-template>
+    </div>
+    <div class="form">
+      <input
+        aria-label="Workspace name"
+        maxlength="80"
+        placeholder="Name this view"
+        [value]="name"
+        (input)="name = $any($event.target).value"
+      />
+      <select
+        aria-label="Run selection"
+        [value]="live ? 'live' : 'fixed'"
+        (change)="live = $any($event.target).value === 'live'"
+      >
+        <option value="fixed">Fixed runs</option>
+        <option value="live">Live filter</option>
+      </select>
+      <button mat-stroked-button [disabled]="!name.trim()" (click)="save()">
+        {{existing ? 'Replace' : 'Save'}}
+      </button>
+    </div>
+    <small *ngIf="live; else fixedHelp">
+      Open to follow all matching runs, including new matches on refresh. Manual
+      run edits stop following.
+    </small>
+    <ng-template #fixedHelp>
+      <small
+        >Keep the currently selected runs that match your filter, in stacking
+        order.</small
+      >
+    </ng-template>
+    <p role="alert" *ngIf="error">{{error}}</p>
+    <p role="status" *ngIf="notice">{{notice}}</p>
+    <div class="actions">
+      <input
+        #file
+        type="file"
+        hidden
+        accept=".json,application/json"
+        (change)="importView(file)"
+      />
+      <button mat-button (click)="file.click()">Import JSON</button>
+    </div>
+  </mat-dialog-content>
+</ng-template>
