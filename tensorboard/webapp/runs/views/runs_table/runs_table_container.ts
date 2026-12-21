@@ -22,7 +22,14 @@ import {
   Output,
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
-import {BehaviorSubject, combineLatest, Observable, of, Subject} from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  merge,
+  Observable,
+  of,
+  Subject,
+} from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
@@ -253,9 +260,13 @@ export class RunsTableContainer implements OnInit, OnDestroy {
         takeUntil(this.ngUnsubscribe)
       )
       .subscribe(() => this.scrollReset.emit());
-    this.store
-      .select(getRunSelectorRegexFilter)
-      .pipe(skip(1), takeUntil(this.ngUnsubscribe))
+    // Whatever changes the filter or the order, such as a group chosen by key or
+    // a chart ranking the runs, the user wants to see what comes first.
+    merge(
+      this.store.select(getRunSelectorRegexFilter).pipe(skip(1)),
+      this.sortingInfo$.pipe(skip(1))
+    )
+      .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(() => this.scrollReset.emit());
   }
 
@@ -379,7 +390,6 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   sortDataBy(sortingInfo: SortingInfo) {
-    this.scrollReset.emit();
     this.store.dispatch(runsTableSortingInfoChanged({sortingInfo}));
   }
 

@@ -25,6 +25,7 @@ import {fakeAsync, TestBed, tick} from '@angular/core/testing';
 import {MatButtonModule} from '@angular/material/button';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MatMenuModule} from '@angular/material/menu';
+import {MatTooltip} from '@angular/material/tooltip';
 import {By} from '@angular/platform-browser';
 import {sendKeys} from '../../../testing/dom';
 import {MatIconTestingModule} from '../../../testing/mat_icon_module';
@@ -41,6 +42,7 @@ import {
 } from '../../../widgets/data_table/types';
 import {FilterInputModule} from '../../../widgets/filter_input/filter_input_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {createRunMetricHeader} from '../../types';
 import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
@@ -199,6 +201,35 @@ describe('runs_data_table', () => {
     expect(headers[2].componentInstance.header.name).toEqual('run');
     expect(headers[3].componentInstance.header.name).toEqual('disabled_header');
     expect(headers[4].componentInstance.header.name).toEqual('other_header');
+  });
+
+  it('shortens only the header of the metric column', () => {
+    const hparam = {
+      name: 'lr',
+      type: ColumnHeaderType.HPARAM,
+      displayName: 'Learning rate',
+      enabled: true,
+      tags: ['differs'],
+    };
+    const fixture = createComponent({
+      headers: [createRunMetricHeader('losses/value'), hparam],
+    });
+    const headers = fixture.debugElement
+      .queryAll(By.directive(HeaderCellComponent))
+      .slice(-2);
+
+    expect(
+      headers.map(({nativeElement}) =>
+        nativeElement.classList.contains('metric-column')
+      )
+    ).toEqual([true, false]);
+    expect(
+      headers.map(
+        (header) =>
+          header.query(By.directive(MatTooltip)).injector.get(MatTooltip)
+            .message
+      )
+    ).toEqual(['losses/value', 'lr']);
   });
 
   it('projects content for each header, selected, and color column', () => {

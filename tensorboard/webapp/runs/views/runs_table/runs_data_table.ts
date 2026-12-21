@@ -44,6 +44,7 @@ import {
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {isValidRegex} from '../../../util/matcher';
 import {memoize} from '../../../util/memoize';
+import {RUN_METRIC_COLUMN} from '../../types';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
 const ROW_HEIGHT_IN_PX = 32;
@@ -88,6 +89,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   private lastClickedRunId: string | null = null;
   private lastClickedTargetSelected = true;
   private hoveredRunId: string | null = null;
+  readonly RUN_METRIC_COLUMN = RUN_METRIC_COLUMN;
   private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(

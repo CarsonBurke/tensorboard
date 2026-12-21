@@ -80,7 +80,7 @@ the table down, moving the next checkbox out from under the pointer. -->
           [header]="header"
           [sortingInfo]="sortingInfo"
           [ngClass]="['table-column-' + header.name]"
-          [class.tag-column]="!!header.tags"
+          [class.metric-column]="header.name === RUN_METRIC_COLUMN"
         >
           <ng-container [ngSwitch]="header.name">
             <div *ngSwitchCase="'selected'">

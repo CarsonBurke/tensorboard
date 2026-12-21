@@ -1181,6 +1181,27 @@ describe('runs_selectors', () => {
         }),
       ]);
     });
+
+    it('keeps the metric between the names and the hparams', () => {
+      const metric = createRunMetricHeader('eval/acc');
+      const headers = selectors.getGroupedRunsTableHeaders({
+        ...state,
+        runs: buildRunsState(
+          {},
+          {
+            runsTableHeaders: [...selectors.getRunsTableHeaders(state), metric],
+          }
+        ),
+      });
+      expect(headers.map(({name}) => name)).toEqual([
+        'run',
+        'experimentAlias',
+        metric.name,
+        'conv_layers',
+        'conv_kernel_size',
+        'color',
+      ]);
+    });
   });
 
   describe('#getRunsTableSortingInfo', () => {

@@ -49,7 +49,7 @@ export function createRunMetricHeader(tag: string): ColumnHeader {
       /[_.-]/g,
       '$&\u200b'
     ),
-    tags: [tag],
+    fullName: tag,
     enabled: true,
     removable: true,
     sortable: true,

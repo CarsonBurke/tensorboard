@@ -169,7 +169,7 @@ tb-data-table-header-cell {
 
 // A tag is often longer than its values, which would leave no room for names. It
 // takes two lines, and its buttons are above each other.
-.tag-column ::ng-deep {
+.metric-column ::ng-deep {
   .cell {
     display: grid;
     grid-template-columns: auto auto;

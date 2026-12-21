@@ -57,7 +57,7 @@ import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
 import {RunsTableContainer} from './runs_table_container';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
-import {createRunMetricHeader} from '../../types';
+import {createRunMetricHeader, RUN_METRIC_COLUMN} from '../../types';
 import {RunTableItem, RunsTableColumn} from './types';
 import {
   ColumnHeaderType,
@@ -257,6 +257,25 @@ describe('runs_table', () => {
     expect(scrollReset).not.toHaveBeenCalled();
 
     store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+    store.refreshState();
+    expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the top when a chart ranks the runs', () => {
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: 'run',
+      order: SortingOrder.ASCENDING,
+    });
+    const fixture = createComponent([]);
+    const scrollReset = jasmine.createSpy();
+    fixture.componentInstance.scrollReset.subscribe(scrollReset);
+    fixture.detectChanges();
+    expect(scrollReset).not.toHaveBeenCalled();
+
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: RUN_METRIC_COLUMN,
+      order: SortingOrder.DESCENDING,
+    });
     store.refreshState();
     expect(scrollReset).toHaveBeenCalledTimes(1);
   });

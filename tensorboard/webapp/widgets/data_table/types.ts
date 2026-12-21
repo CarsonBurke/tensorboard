@@ -79,6 +79,8 @@ export declare interface ColumnHeader {
   type: ColumnHeaderType;
   name: string;
   displayName: string;
+  // What `displayName` is short for, to show on hover. Defaults to `name`.
+  fullName?: string;
   enabled: boolean;
   tags?: string[];
 
