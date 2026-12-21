@@ -59,10 +59,6 @@ mat-icon {
   @include common.metrics-card-group-count-text;
 }
 
-.empty-message {
-  @include common.metrics-empty-message;
-}
-
 .new-card-pinned {
   animation: pinned-view-fade-out 3s linear;
   background: mat.m2-get-color-from-palette(mat.$m2-red-palette, 500);

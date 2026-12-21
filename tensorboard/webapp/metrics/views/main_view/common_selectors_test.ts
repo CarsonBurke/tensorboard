@@ -32,6 +32,7 @@ import {
 } from '../../../runs/store/testing';
 import {RunTableItem} from '../../../runs/views/runs_table/types';
 import {buildMockState} from '../../../testing/utils';
+import {DataLoadState} from '../../../types/data';
 import {MetricsState} from '../../store';
 import {
   appStateFromMetricsState,
@@ -272,6 +273,54 @@ describe('common selectors', () => {
         })
       )
     ).not.toBe(scope);
+  });
+
+  describe('getNoCardsReason', () => {
+    const loaded = {state: DataLoadState.LOADED, lastLoadedTimeInMs: 1};
+    const loading = {state: DataLoadState.LOADING, lastLoadedTimeInMs: 1};
+    const {NoCardsReason} = selectors;
+    const reason = (
+      loadState: {state: DataLoadState; lastLoadedTimeInMs: number | null},
+      checkedRuns: Map<string, boolean>,
+      catalogRunIds: string[] | null,
+      pluginTypes: PluginType[] = []
+    ) =>
+      selectors.getNoCardsReason.projector(
+        loadState,
+        checkedRuns,
+        catalogRunIds,
+        new Set(pluginTypes)
+      );
+
+    it('blames the selection, then the filters, then the data', () => {
+      const none = new Map([['run1', false]]);
+      const some = new Map([['run1', true]]);
+      expect(reason(loaded, new Map(), [])).toBe(
+        NoCardsReason.NO_RUNS_SELECTED
+      );
+      expect(reason(loaded, none, [])).toBe(NoCardsReason.NO_RUNS_SELECTED);
+      expect(reason(loaded, some, [])).toBe(
+        NoCardsReason.SELECTED_RUNS_FILTERED_OUT
+      );
+      expect(reason(loaded, some, ['run1'], [PluginType.IMAGES])).toBe(
+        NoCardsReason.NO_DATA_OF_CHOSEN_TYPES
+      );
+      expect(reason(loaded, some, ['run1'])).toBe(NoCardsReason.NO_DATA);
+    });
+
+    it('is unknown until the data it depends on has loaded', () => {
+      const some = new Map([['run1', true]]);
+      expect(
+        reason(
+          {state: DataLoadState.LOADING, lastLoadedTimeInMs: null},
+          new Map(),
+          []
+        )
+      ).toBeNull();
+      expect(reason(loading, some, ['run1'])).toBeNull();
+      // An unfinished regular expression says nothing about its matches.
+      expect(reason(loaded, some, null)).toBeNull();
+    });
   });
 
   describe('getCatalogRunIds', () => {

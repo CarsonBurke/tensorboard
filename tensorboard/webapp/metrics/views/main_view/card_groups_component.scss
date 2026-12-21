@@ -26,3 +26,24 @@ limitations under the License.
 .catalog-spacer {
   overflow-anchor: none;
 }
+
+.no-cards {
+  @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 72px 16px;
+  text-align: center;
+
+  .title {
+    @include tb_theme.tb-theme-foreground-prop(color, text);
+    font-size: 16px;
+    margin-bottom: 4px;
+  }
+
+  kbd {
+    @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+    border-radius: 3px;
+    font-family: inherit;
+    padding: 0 5px;
+  }
+}
