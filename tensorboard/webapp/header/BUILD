@@ -51,6 +51,7 @@ tf_ng_module(
         "//tensorboard/webapp/feature_flag/actions",
         "//tensorboard/webapp/feature_flag/store",
         "//tensorboard/webapp/feature_flag/store:types",
+        "//tensorboard/webapp/reloader:reload_service",
         "//tensorboard/webapp/settings",
         "//tensorboard/webapp/types",
         "//tensorboard/webapp/webapp_data_source",

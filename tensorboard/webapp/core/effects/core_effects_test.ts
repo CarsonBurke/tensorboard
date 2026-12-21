@@ -657,6 +657,21 @@ describe('core_effects', () => {
     );
   });
 
+  it('can retry a failed legacy run request', () => {
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[0].error('No runs!');
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[1].next([]);
+    expect(recordedActions).toEqual([
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchFailed(),
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchSucceeded(),
+    ]);
+  });
+
   it('loads the legacy run catalog only after switching away from native charts', () => {
     store.overrideSelector(getPlugins, {
       native: buildPluginMetadata({

@@ -15,6 +15,7 @@ limitations under the License.
 import {stateRehydratedFromUrl} from '../../app_routing/actions/app_routing_actions';
 import {RouteKind} from '../../app_routing/types';
 import {persistentSettingsLoaded} from '../../persistent_settings';
+import {LoadingMechanismType} from '../../types/api';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {runsTableFullScreenToggled} from '../actions';
@@ -326,8 +327,50 @@ describe('core reducer', () => {
         });
       });
 
+      const plugins = {
+        native: buildPluginMetadata({
+          loading_mechanism: {type: LoadingMechanismType.NG_COMPONENT},
+        }),
+        legacy: buildPluginMetadata({
+          loading_mechanism: {
+            type: LoadingMechanismType.CUSTOM_ELEMENT,
+            element_name: 'tf-legacy',
+          },
+        }),
+      };
+
+      it('completes initial and repeated native refreshes without a Polymer request', () => {
+        let state = createCoreState();
+        for (const time of [1000, 2000]) {
+          jasmine.clock().mockDate(new Date(time));
+          state = reducers(state, actions.pluginsListingRequested());
+          expect(state.coreDataLoadState.state).toBe(DataLoadState.LOADING);
+          state = reducers(state, actions.pluginsListingLoaded({plugins}));
+          expect(state.coreDataLoadState).toEqual({
+            state: DataLoadState.LOADED,
+            lastLoadedTimeInMs: time,
+          });
+          expect(state.polymerRunsLoadState.state).toBe(
+            DataLoadState.NOT_LOADED
+          );
+        }
+      });
+
+      it('waits for a legacy request but ignores a late failure after switching to native charts', () => {
+        let state = createCoreState({activePlugin: 'legacy'});
+        state = reducers(state, actions.polymerRunsFetchRequested());
+        state = reducers(state, actions.pluginsListingLoaded({plugins}));
+        expect(state.coreDataLoadState.state).toBe(DataLoadState.LOADING);
+        state = reducers(state, actions.changePlugin({plugin: 'native'}));
+        expect(state.coreDataLoadState.state).toBe(DataLoadState.LOADED);
+        const failed = reducers(state, actions.polymerRunsFetchFailed());
+        expect(failed.coreDataLoadState).toEqual(state.coreDataLoadState);
+        expect(failed.polymerRunsLoadState.state).toBe(DataLoadState.FAILED);
+      });
+
       it('noops when polymerRuns are not loaded', () => {
         const state = createCoreState({
+          activePlugin: 'legacy',
           pluginsListLoaded: {
             lastLoadedTimeInMs: null,
             state: DataLoadState.LOADING,
@@ -344,7 +387,7 @@ describe('core reducer', () => {
         });
         const nextState = reducers(
           state,
-          actions.pluginsListingLoaded({plugins: createPluginsListing()})
+          actions.pluginsListingLoaded({plugins})
         );
 
         expect(nextState.coreDataLoadState).toEqual({

@@ -18,11 +18,31 @@ limitations under the License.
 // redundant copies in sync.  If the state shape and the API types need to
 // diverge in the future, that's straightforward: we'll leave types/api in place,
 // remove this import, and write the divergent state types explicitly here.
-import {Environment, PluginId, PluginsListing} from '../../types/api';
+import {
+  Environment,
+  LoadingMechanismType,
+  PluginId,
+  PluginsListing,
+} from '../../types/api';
 import {DataLoadState, LoadState} from '../../types/data';
 import {PluginsListFailureCode, Run, RunId} from '../types';
 
 export const CORE_FEATURE_KEY = 'core';
+
+// Keep the refresh completion criteria in sync with the requests CoreEffects
+// actually makes. Native dashboards query their own run catalogs.
+export function usesPolymerRuns(
+  plugins: PluginsListing,
+  activePlugin: PluginId | null
+) {
+  const type = activePlugin
+    ? plugins[activePlugin]?.loading_mechanism?.type
+    : undefined;
+  return (
+    type === LoadingMechanismType.CUSTOM_ELEMENT ||
+    type === LoadingMechanismType.IFRAME
+  );
+}
 
 export interface CoreState {
   activePlugin: PluginId | null;

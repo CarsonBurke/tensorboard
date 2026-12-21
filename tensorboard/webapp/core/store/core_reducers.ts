@@ -19,7 +19,7 @@ import {persistentSettingsLoaded} from '../../persistent_settings';
 import {DataLoadState} from '../../types/data';
 import {composeReducers} from '../../util/ngrx';
 import * as actions from '../actions';
-import {CoreState, initialState} from './core_types';
+import {CoreState, initialState, usesPolymerRuns} from './core_types';
 import {URLDeserializedState} from '../types';
 
 const reducer = createReducer(
@@ -28,6 +28,21 @@ const reducer = createReducer(
     actions.changePlugin,
     actions.pluginUrlHashChanged,
     (state: CoreState, {plugin}): CoreState => {
+      // A legacy request can still be pending when switching to a native tab.
+      if (
+        state.pluginsListLoaded.state === DataLoadState.LOADED &&
+        usesPolymerRuns(state.plugins, state.activePlugin) &&
+        !usesPolymerRuns(state.plugins, plugin)
+      ) {
+        return {
+          ...state,
+          activePlugin: plugin,
+          coreDataLoadState: {
+            state: DataLoadState.LOADED,
+            lastLoadedTimeInMs: state.pluginsListLoaded.lastLoadedTimeInMs,
+          },
+        };
+      }
       return {...state, activePlugin: plugin};
     }
   ),
@@ -70,7 +85,10 @@ const reducer = createReducer(
     const lastLoadedTimeInMs = Date.now();
     let coreDataLoadState = state.coreDataLoadState;
 
-    if (state.polymerRunsLoadState.state === DataLoadState.LOADED) {
+    if (
+      !usesPolymerRuns(plugins, activePlugin) ||
+      state.polymerRunsLoadState.state === DataLoadState.LOADED
+    ) {
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
@@ -106,7 +124,11 @@ const reducer = createReducer(
     const lastLoadedTimeInMs = Date.now();
     let coreDataLoadState = state.coreDataLoadState;
 
-    if (state.pluginsListLoaded.state === DataLoadState.LOADED) {
+    if (
+      state.pluginsListLoaded.state === DataLoadState.LOADED &&
+      (!state.activePlugin ||
+        usesPolymerRuns(state.plugins, state.activePlugin))
+    ) {
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
@@ -126,10 +148,11 @@ const reducer = createReducer(
   on(actions.polymerRunsFetchFailed, (state: CoreState): CoreState => {
     return {
       ...state,
-      coreDataLoadState: {
-        ...state.coreDataLoadState,
-        state: DataLoadState.FAILED,
-      },
+      coreDataLoadState:
+        state.activePlugin &&
+        !usesPolymerRuns(state.plugins, state.activePlugin)
+          ? state.coreDataLoadState
+          : {...state.coreDataLoadState, state: DataLoadState.FAILED},
       polymerRunsLoadState: {
         ...state.polymerRunsLoadState,
         state: DataLoadState.FAILED,

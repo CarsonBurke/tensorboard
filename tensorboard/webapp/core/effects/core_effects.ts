@@ -38,7 +38,6 @@ import {
 } from '../../app_routing/store/app_routing_selectors';
 import {RouteKind} from '../../app_routing/types';
 import {getEnabledExperimentalPlugins} from '../../feature_flag/store/feature_flag_selectors';
-import {LoadingMechanismType} from '../../types/api';
 import {DataLoadState} from '../../types/data';
 import {
   TBServerDataSource,
@@ -64,6 +63,7 @@ import {
   getPlugins,
   getPolymerRunsLoadState,
 } from '../store';
+import {usesPolymerRuns} from '../store/core_types';
 import {PluginsListFailureCode} from '../types';
 
 // throttle + 1ms are somewhat random but it does following:
@@ -278,9 +278,6 @@ export class CoreEffects {
             this.store.select(getPlugins)
           ),
           filter(([, routeKind, loadState, activePlugin, plugins]) => {
-            const loadingType = activePlugin
-              ? plugins[activePlugin]?.loading_mechanism.type
-              : undefined;
             // While the same check was applied earlier, `delay` + `throttleTime`
             // makes it unpredictable and we can sometimes make requests for the
             // wrong route. This check prevents making the request in wrong
@@ -288,23 +285,22 @@ export class CoreEffects {
             return (
               DASHBOARD_ROUTE_KIND.has(routeKind) &&
               loadState.state !== DataLoadState.LOADING &&
-              (loadingType === LoadingMechanismType.CUSTOM_ELEMENT ||
-                loadingType === LoadingMechanismType.IFRAME)
+              usesPolymerRuns(plugins, activePlugin)
             );
           }),
           tap(() => {
             this.store.dispatch(polymerRunsFetchRequested());
           }),
-          switchMap(() => {
-            return this.refreshPolymerRuns();
-          }),
-          tap(() => {
-            this.store.dispatch(polymerRunsFetchSucceeded());
-          }),
-          catchError(() => {
-            this.store.dispatch(polymerRunsFetchFailed());
-            return EMPTY;
-          })
+          switchMap(() =>
+            this.refreshPolymerRuns().pipe(
+              tap(() => this.store.dispatch(polymerRunsFetchSucceeded())),
+              // Fail this request without ending the reload stream.
+              catchError(() => {
+                this.store.dispatch(polymerRunsFetchFailed());
+                return EMPTY;
+              })
+            )
+          )
         );
 
         return merge(pluginsListingReload$, runsReload$);

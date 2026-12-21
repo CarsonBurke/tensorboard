@@ -229,6 +229,11 @@ describe('header test', () => {
       );
       button.nativeElement.click();
       backendReload.error(new Error('reload failed'));
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('app-header-reload [role="status"]')
+          .textContent
+      ).toContain('Refresh failed');
 
       expect(dispatch).not.toHaveBeenCalled();
     });
@@ -245,6 +250,10 @@ describe('header test', () => {
       const button = fixture.debugElement.query(
         By.css('app-header-reload button')
       );
+      expect(
+        fixture.nativeElement.querySelector('app-header-reload [role="status"]')
+          .textContent
+      ).toContain('Updated');
       expect(button.properties['title']).toBe(
         'Last Updated: Jan 1, 2000, 12:00:00 AM'
       );

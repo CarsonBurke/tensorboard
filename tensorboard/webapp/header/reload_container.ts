@@ -14,9 +14,9 @@ limitations under the License.
 ==============================================================================*/
 import {ChangeDetectionStrategy, Component} from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
-import {BehaviorSubject, Observable} from 'rxjs';
-import {combineLatestWith, finalize, map} from 'rxjs/operators';
-import {manualReload} from '../core/actions';
+import {Observable} from 'rxjs';
+import {combineLatestWith, map} from 'rxjs/operators';
+import {ReloadService} from '../reloader/reload_service';
 import {
   getActivePlugin,
   getAppLastLoadedTimeInMs,
@@ -25,7 +25,6 @@ import {
 } from '../core/store/core_selectors';
 import {State} from '../core/store/core_types';
 import {DataLoadState} from '../types/data';
-import {TBServerDataSource} from '../webapp_data_source/tb_server_data_source';
 
 const isReloadDisabledByPlugin = createSelector(
   getPlugins,
@@ -41,7 +40,23 @@ const isReloadDisabledByPlugin = createSelector(
   standalone: false,
   selector: 'app-header-reload',
   template: `
+    <span class="status" role="status" *ngIf="!(reloadDisabled$ | async)">
+      <ng-container *ngIf="isReloading$ | async; else idle"
+        >Refreshing…</ng-container
+      >
+      <ng-template #idle>
+        <ng-container *ngIf="failed$ | async; else updated"
+          >Refresh failed</ng-container
+        >
+        <ng-template #updated>
+          <ng-container *ngIf="lastLoadedTimeInMs$ | async as time">
+            Updated {{ time | date: 'mediumTime' }}
+          </ng-container>
+        </ng-template>
+      </ng-template>
+    </span>
     <button
+      aria-label="Refresh data"
       class="reload-button"
       [class.loading]="isReloading$ | async"
       mat-icon-button
@@ -54,6 +69,25 @@ const isReloadDisabledByPlugin = createSelector(
   `,
   styles: [
     `
+      :host {
+        display: flex;
+        align-items: center;
+      }
+      .status {
+        font-size: 12px;
+        font-weight: 400;
+        opacity: 0.88;
+      }
+      @media (max-width: 880px) {
+        .status {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+      }
+
       .reload-button,
       .refresh-icon {
         align-items: center;
@@ -86,15 +120,12 @@ export class ReloadContainer {
 
   lastLoadedTimeInMs$: Observable<number | null>;
 
-  private readonly backendReloadInFlight$ = new BehaviorSubject(false);
+  readonly failed$: Observable<boolean>;
 
-  constructor(
-    private readonly store: Store<State>,
-    private readonly webappDataSource: TBServerDataSource
-  ) {
-    this.reloadDisabled$ = this.store.select(isReloadDisabledByPlugin);
-    this.isReloading$ = this.store.select(getCoreDataLoadedState).pipe(
-      combineLatestWith(this.reloadDisabled$, this.backendReloadInFlight$),
+  constructor(store: Store<State>, private readonly reload: ReloadService) {
+    this.reloadDisabled$ = store.select(isReloadDisabledByPlugin);
+    this.isReloading$ = store.select(getCoreDataLoadedState).pipe(
+      combineLatestWith(this.reloadDisabled$, this.reload.scanning$),
       map(([loadState, reloadDisabled, backendReloadInFlight]) => {
         return (
           !reloadDisabled &&
@@ -102,22 +133,15 @@ export class ReloadContainer {
         );
       })
     );
-    this.lastLoadedTimeInMs$ = this.store.select(getAppLastLoadedTimeInMs);
+    this.failed$ = store.select(getCoreDataLoadedState).pipe(
+      combineLatestWith(this.reload.scanFailed$),
+      map(([state, scanFailed]) => state === DataLoadState.FAILED || scanFailed)
+    );
+    this.lastLoadedTimeInMs$ = store.select(getAppLastLoadedTimeInMs);
   }
 
   triggerReload() {
-    if (this.backendReloadInFlight$.value) {
-      return;
-    }
-    this.backendReloadInFlight$.next(true);
-    this.webappDataSource
-      .requestBackendReload()
-      .pipe(finalize(() => this.backendReloadInFlight$.next(false)))
-      .subscribe({
-        next: () => this.store.dispatch(manualReload()),
-        // Keep the existing data and timestamp when the backend rescan fails.
-        error: () => undefined,
-      });
+    this.reload.request();
   }
 
   getReloadTitle(dateString: string | null) {

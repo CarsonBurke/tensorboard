@@ -3,17 +3,26 @@ load("//tensorboard/defs:defs.bzl", "tf_ng_module", "tf_ts_library")
 package(default_visibility = ["//tensorboard:internal"])
 
 tf_ng_module(
+    name = "reload_service",
+    srcs = ["reload_service.ts"],
+    deps = [
+        "//tensorboard/webapp/core/actions",
+        "//tensorboard/webapp/webapp_data_source",
+        "@npm//@angular/core",
+        "@npm//@ngrx/store",
+        "@npm//rxjs",
+    ],
+)
+
+tf_ng_module(
     name = "reloader",
     srcs = [
         "reloader_component.ts",
         "reloader_module.ts",
     ],
     deps = [
-        "//tensorboard/webapp/core",
-        "//tensorboard/webapp/core/actions",
-        "//tensorboard/webapp/core/store",
+        ":reload_service",
         "//tensorboard/webapp/settings",
-        "//tensorboard/webapp/webapp_data_source",
         "@npm//@angular/common",
         "@npm//@angular/core",
         "@npm//@ngrx/store",
