@@ -309,7 +309,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 2}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 2},
+          offset: 0,
+        },
       })
     );
 
@@ -344,7 +349,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 1000}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 1000},
+          offset: 0,
+        },
       })
     );
 
@@ -430,6 +440,7 @@ describe('RunsLocalStorageEffects', () => {
           runsForAllExperiments: runs,
           newRuns: {exp1: {runs}},
           catalog: {
+            query: '',
             runIds: runs.map(({id}) => id),
             totals: {exp1: 1000},
             offset: 0,

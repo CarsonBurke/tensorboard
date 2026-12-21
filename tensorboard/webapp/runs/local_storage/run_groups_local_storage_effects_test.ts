@@ -97,8 +97,16 @@ describe('run groups local storage', () => {
     hydrate();
 
     expect(dispatched).toEqual([
-      runsActions.runGroupsHydrated({groups: [GROUP], activeGroupId: '1'}),
-      runsActions.runGroupsHydrated({groups: [GROUP], activeGroupId: null}),
+      runsActions.runGroupsHydrated({
+        groups: [GROUP],
+        activeGroupId: '1',
+        isFromAnotherTab: false,
+      }),
+      runsActions.runGroupsHydrated({
+        groups: [GROUP],
+        activeGroupId: null,
+        isFromAnotherTab: false,
+      }),
     ]);
   });
 
@@ -110,8 +118,16 @@ describe('run groups local storage', () => {
     );
 
     expect(dispatched).toEqual([
-      runsActions.runGroupsHydrated({groups: [], activeGroupId: null}),
-      runsActions.runGroupsHydrated({groups: [GROUP], activeGroupId: null}),
+      runsActions.runGroupsHydrated({
+        groups: [],
+        activeGroupId: null,
+        isFromAnotherTab: false,
+      }),
+      runsActions.runGroupsHydrated({
+        groups: [GROUP],
+        activeGroupId: null,
+        isFromAnotherTab: true,
+      }),
     ]);
   });
 

@@ -28,6 +28,8 @@ export type ExperimentIdToRuns = Record<
  * the window, the backend's per-experiment run counts, and the window offset.
  */
 export interface RunCatalog {
+  /** The run filter that the window was requested with. */
+  query: string;
   runIds: string[];
   totals: Record<string, number>;
   offset: number;

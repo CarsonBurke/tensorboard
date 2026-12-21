@@ -99,6 +99,10 @@ function activate(state: RunsState, groupId: string | null): RunsState {
 /** Records what the user selected by hand in the active group. */
 function rememberSelection(state: RunsState): RunsState {
   const group = findGroup(state, state.ui.activeRunGroupId);
+  const {catalog, regexFilter} = state.data;
+  // Until its list arrives, the page still shows the runs of the last filter.
+  // They are not the group's to pick, so the click is undone.
+  if (catalog && catalog.query !== regexFilter) return state;
   // Whether that is every match is known once the matches are.
   return group
     ? withGroup(state, {

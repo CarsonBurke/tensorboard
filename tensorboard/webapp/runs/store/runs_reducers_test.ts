@@ -142,6 +142,7 @@ describe('runs_reducers', () => {
           runsForAllExperiments: [first, unselected],
           newRuns: {exp: {runs: [first, unselected]}},
           catalog: {
+            query: '',
             runIds: [first.id, unselected.id],
             totals: {exp: 1000000},
             offset: 0,
@@ -160,7 +161,12 @@ describe('runs_reducers', () => {
           experimentIds: ['exp'],
           runsForAllExperiments: [second, first],
           newRuns: {exp: {runs: [second, first]}},
-          catalog: {runIds: [second.id], totals: {exp: 1000000}, offset: 100},
+          catalog: {
+            query: '',
+            runIds: [second.id],
+            totals: {exp: 1000000},
+            offset: 100,
+          },
         })
       );
       expect(state.ui.selectionState.get(first.id)).toBeTrue();
@@ -186,6 +192,7 @@ describe('runs_reducers', () => {
         runsForAllExperiments: [first, second],
         newRuns: {exp: {runs: [first, second]}},
         catalog: {
+          query: '',
           runIds: [first.id, second.id],
           totals: {exp: 2},
           offset: 0,
@@ -221,6 +228,7 @@ describe('runs_reducers', () => {
           runsForAllExperiments: [paged, chosen],
           newRuns: {exp: {runs: [paged, chosen]}},
           catalog: {
+            query: '',
             runIds: [paged.id, chosen.id],
             totals: {exp: 2},
             offset: 0,
@@ -258,7 +266,7 @@ describe('runs_reducers', () => {
           experimentIds: ['exp'],
           runsForAllExperiments: [first],
           newRuns: {exp: {runs: [first]}},
-          catalog: {runIds: [first.id], totals: {exp: 1}, offset: 0},
+          catalog: {query: '', runIds: [first.id], totals: {exp: 1}, offset: 0},
         })
       );
 

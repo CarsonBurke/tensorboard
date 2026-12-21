@@ -65,17 +65,22 @@ export class RunGroupsLocalStorageEffects {
             namespace,
             activeGroupId:
               namespace && this.dataSource.getState(namespace).activeGroupId,
+            isFromAnotherTab: false,
           }))
         ),
         // Another tab changed the groups. This one keeps its own active group.
         this.dataSource.changedElsewhere$.pipe(
           withLatestFrom(namespace$, this.store.select(getActiveRunGroupId)),
-          map(([, namespace, activeGroupId]) => ({namespace, activeGroupId}))
+          map(([, namespace, activeGroupId]) => ({
+            namespace,
+            activeGroupId,
+            isFromAnotherTab: true,
+          }))
         )
       ).pipe(
         withLatestFrom(this.store.select(getRunSelectorRegexFilter)),
         filter(([{namespace}]) => namespace !== null),
-        map(([{namespace, activeGroupId}, regexFilter]) => {
+        map(([{namespace, activeGroupId, isFromAnotherTab}, regexFilter]) => {
           const {groups, ungroupedView} = this.dataSource.getState(namespace!);
           // On load the filter comes from the URL, and decides whether the
           // group that was active last still is.
@@ -84,6 +89,7 @@ export class RunGroupsLocalStorageEffects {
             groups,
             activeGroupId: active?.regex === regexFilter ? active.id : null,
             ...(ungroupedView ? {ungroupedView} : {}),
+            isFromAnotherTab,
           });
         })
       )

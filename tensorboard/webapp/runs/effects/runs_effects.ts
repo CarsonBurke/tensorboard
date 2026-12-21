@@ -297,24 +297,42 @@ export class RunsEffects {
         ofType(
           actions.fetchRunsSucceeded,
           actions.runGroupsHydrated,
+          actions.runGroupSaved,
           actions.runSelectionToggled,
           actions.singleRunSelected,
           actions.runPageSelectionToggled,
           // With paged fetching these end in a response for the new filter.
           ...(this.runsDataSource.fetchRunsPage
             ? []
-            : [
-                actions.runGroupActivated,
-                actions.runGroupSaved,
-                actions.runGroupEdited,
-              ])
+            : [actions.runGroupActivated, actions.runGroupEdited])
+        ),
+        // The other tab found the matches. Without paging it may know other
+        // runs than this one, and the two would keep correcting each other.
+        filter(
+          (action) =>
+            action.type !== actions.runGroupsHydrated.type ||
+            !action.isFromAnotherTab
         ),
         withLatestFrom(
           this.store.select(getSavedRunGroups),
           this.store.select(getActiveRunGroupId)
         ),
-        switchMap(([{type}, groups, activeId]) => {
-          const group = groups.find(({id}) => id === activeId);
+        map(([{type}, groups, activeId]) => ({
+          type,
+          group: groups.find(({id}) => id === activeId),
+        })),
+        // Only the user can turn picked runs into every match. A list may lack
+        // the others because they are deleted or not indexed yet.
+        filter(
+          ({type, group}) =>
+            !group ||
+            group.isLive ||
+            type === actions.runGroupSaved.type ||
+            type === actions.runSelectionToggled.type ||
+            type === actions.singleRunSelected.type ||
+            type === actions.runPageSelectionToggled.type
+        ),
+        switchMap(({type, group}) => {
           if (!group) return EMPTY;
           return this.getGroupMatches(
             group.regex,
@@ -857,6 +875,7 @@ export class RunsEffects {
                   runsForAllExperiments,
                   expNameByExpId,
                   catalog: {
+                    query,
                     runIds: catalog.runs.map(({id}) => id),
                     totals: catalog.totals,
                     offset: catalog.offset,

@@ -264,6 +264,7 @@ describe('runs_table', () => {
 
     it('resolves the full scope instead of the window when paged', () => {
       store.overrideSelector(getRunCatalog, {
+        query: '',
         runIds: ['a/1'],
         totals: {a: 100},
         offset: 0,
@@ -622,6 +623,7 @@ describe('runs_table', () => {
 
       it('disables catalog paging and uses runPageSelectionToggled for Select All while showSelectedOnly is active', () => {
         store.overrideSelector(getRunCatalog, {
+          query: '',
           runIds: ['id1', 'id2'],
           totals: {exp1: 5000},
           offset: 0,

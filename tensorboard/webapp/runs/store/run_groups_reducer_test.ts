@@ -97,6 +97,21 @@ describe('run groups', () => {
     expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_1', 'eid/ppo_9']);
   });
 
+  it('ignores clicks on the rows of the last filter', () => {
+    const state = buildState(['ppo_1'], 'ppo', [buildGroup()], '1');
+    const toggle = actions.runSelectionToggled({runId: 'sac_1'});
+    state.data.catalog = {
+      query: '',
+      runIds: RUN_IDS,
+      totals: {eid: 4},
+      offset: 0,
+    };
+    expect(getSelected(reduce(state, toggle))).toEqual(['ppo_1']);
+
+    state.data.catalog = {...state.data.catalog, query: 'ppo'};
+    expect(getSelected(reduce(state, toggle))).toEqual(['ppo_1', 'sac_1']);
+  });
+
   it('keeps its runs when something else changes the selection', () => {
     const state = reduce(
       buildState(['ppo_1'], 'ppo', [buildGroup()], '1'),
@@ -118,6 +133,7 @@ describe('run groups', () => {
         groups: [buildGroup()],
         activeGroupId: '1',
         ungroupedView: {regex: 'x', runIds: ['sac_1']},
+        isFromAnotherTab: false,
       })
     );
     expect(getSelected(state)).toEqual(['ppo_1']);

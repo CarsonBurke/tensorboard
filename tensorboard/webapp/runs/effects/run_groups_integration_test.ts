@@ -163,6 +163,25 @@ describe('run groups with paged runs', () => {
     ]);
   });
 
+  it('keeps picked runs while the list lacks the others', () => {
+    select(['sac_1', 'sac_2']);
+    saveGroup('sac');
+    const all = names;
+    names = ['sac_1'];
+    reload();
+    names = all;
+    reload();
+    expect(getSelected()).toEqual(['sac_1', 'sac_2']);
+  });
+
+  it('follows matches when saved with all of them selected', () => {
+    select(['ppo_1', 'ppo_2']);
+    saveGroup('ppo');
+    names.push('ppo_3');
+    reload();
+    expect(getSelected()).toEqual(['ppo_1', 'ppo_2', 'ppo_3']);
+  });
+
   it('keeps all runs selected in a group larger than the window', () => {
     select(['sac_1']);
     saveGroup('sac');

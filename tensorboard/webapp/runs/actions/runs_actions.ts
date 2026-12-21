@@ -186,5 +186,7 @@ export const runGroupsHydrated = createAction(
     activeGroupId: string | null;
     /** What to return to from the active group, if it was stored. */
     ungroupedView?: UngroupedRunView;
+    /** Whether they changed in another tab, instead of being restored here. */
+    isFromAnotherTab: boolean;
   }>()
 );
