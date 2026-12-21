@@ -87,6 +87,27 @@ function getTicksForTemporalScale(
   };
 }
 
+/** Longest label, in characters, that fits the widest y axis. */
+const MAX_TICK_LABEL_LENGTH = 8;
+
+/**
+ * Whether labels can be read back as the ticks they stand for. A formatter with
+ * few significant digits can give neighbouring ticks the same label, or round
+ * one of them to a value it is not at, e.g., 12,050 to 1.21e+4.
+ */
+function areLabelsAccurate(ticks: MinorTick[], extentSize: number): boolean {
+  const labels = ticks.map((tick) => tick.tickFormattedString);
+  if (new Set(labels).size !== labels.length) return false;
+
+  // Less than a pixel on any reasonably sized chart.
+  const tolerance = extentSize / 1000;
+  return ticks.every(({value}, index) => {
+    const parsed = Number(labels[index].replace(/,/g, ''));
+    // Labels with units cannot be compared; being distinct has to do.
+    return Number.isNaN(parsed) || Math.abs(parsed - value) <= tolerance;
+  });
+}
+
 function getTicksForLinearScale(
   scale: LinearScale,
   formatter: Formatter,
@@ -95,10 +116,30 @@ function getTicksForLinearScale(
 ): {minor: MinorTick[]; major: MajorTick[]} {
   const [low, high] = lowAndHigh;
   const diff = Math.abs(high - low);
-  if (diff > 1e-3) {
-    // Return standard ticks.
-    return getStandardTicks(scale, formatter, maxMinorTickCount, lowAndHigh);
+  const standardTicks = getStandardTicks(
+    scale,
+    formatter,
+    maxMinorTickCount,
+    lowAndHigh
+  );
+  if (areLabelsAccurate(standardTicks.minor, diff)) return standardTicks;
+
+  const longTicks = standardTicks.minor.map(({value}) => ({
+    value,
+    tickFormattedString: formatter.formatLong(value),
+  }));
+  if (
+    longTicks.every(
+      ({tickFormattedString}) =>
+        tickFormattedString.length <= MAX_TICK_LABEL_LENGTH
+    ) &&
+    areLabelsAccurate(longTicks, diff)
+  ) {
+    return {major: [], minor: longTicks};
   }
+
+  // Offsets from a major tick only work within a small fractional range.
+  if (diff > 1e-3) return standardTicks;
 
   const minorTickVals = scale.ticks([low, high], maxMinorTickCount);
   const majorTickVals = scale.ticks([low, high], 2);
@@ -110,7 +151,7 @@ function getTicksForLinearScale(
     containsScientificNotation(minorTickVals) ||
     containsScientificNotation(majorTickVals)
   ) {
-    return getStandardTicks(scale, formatter, maxMinorTickCount, lowAndHigh);
+    return standardTicks;
   }
 
   const minor: MinorTick[] = [];
