@@ -1528,19 +1528,14 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Value', 'Step']);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
-        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
+        ['', 'Row 1', '1000', '10'],
+        ['', 'Row 2', '-1000', '1,000'],
       ]);
     }));
 
@@ -1594,30 +1589,16 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Smoothed',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Smoothed', 'Value', 'Step']);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 1', '1e+7', '1e+7', '10'],
         // Print the step with comma for readability. The value is yet optimize for
         // readability (we may use the scientific formatting).
-        [
-          '',
-          'Row 2',
-          '-5e-4',
-          '-0.9312',
-          '1,000',
-          '12/31/20, 12:00 AM',
-          '5 sec',
-        ],
+        ['', 'Row 2', '-5e-4', '-0.9312', '1,000'],
       ]);
     }));
 
@@ -1672,15 +1653,10 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Value', 'Step', 'Relative']);
 
       const rows = fixture.debugElement.queryAll(Selector.TOOLTIP_ROW);
       const tableContent = rows.map((row) => {
@@ -1690,9 +1666,53 @@ describe('scalar card', () => {
       });
 
       expect(tableContent).toEqual([
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
-        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
+        ['', 'Row 1', '1000', '10', '10 ms'],
+        ['', 'Row 2', '-1000', '1,000', '5 day'],
       ]);
+    }));
+
+    it('states a step all rows share once, and times of the closest row', fakeAsync(() => {
+      store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+      const fixture = createComponent('card1');
+      const row = (id: string, wallTime: string, domY: number) =>
+        buildTooltipDatum(
+          {
+            id,
+            type: SeriesType.ORIGINAL,
+            displayName: id,
+            alias: null,
+            visible: true,
+            color: '#00f',
+          },
+          {
+            step: 1000,
+            value: 5,
+            wallTime: new Date(wallTime).getTime(),
+            relativeTimeInMs: 2 * 60 * 60 * 1000,
+          },
+          {x: 0, y: domY}
+        );
+      setTooltipData(fixture, [
+        row('far', '2020-01-01', 90),
+        row('near', '2020-12-31', 10),
+      ]);
+      setCursorLocation(fixture, {x: 0, y: 0}, {x: 0, y: 0});
+      fixture.detectChanges();
+
+      expect(
+        fixture.debugElement
+          .queryAll(Selector.TOOLTIP_HEADER_COLUMN)
+          .map((col) => col.nativeElement.textContent.trim())
+      ).toEqual(['', 'Step 1,000', 'Value']);
+      assertTooltipRows(fixture, [
+        ['', 'far', '5'],
+        ['', 'near', '5'],
+      ]);
+      expect(
+        fixture.debugElement
+          .query(By.css('table.tooltip .closest-details'))
+          .nativeElement.textContent.trim()
+      ).toBe('2 hr in, 12/31/20, 12:00\u202fAM');
     }));
 
     it('renders alias when alias is non-null', fakeAsync(() => {
@@ -1721,8 +1741,8 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', anyString, anyString, anyString, anyString],
-        ['', '50myAlias/Row 2', anyString, anyString, anyString, anyString],
+        ['', 'Row 1', anyString],
+        ['', '50myAlias/Row 2', anyString],
       ]);
     }));
 
@@ -1792,9 +1812,9 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 1', '1000', '10', anyString, anyString],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 1', '1000', '10'],
       ]);
     }));
 
@@ -1864,9 +1884,9 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
+        ['', 'Row 1', '1000', '10'],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 2', '-500', '1,000'],
       ]);
     }));
 
@@ -1948,34 +1968,34 @@ describe('scalar card', () => {
       setCursorLocation(fixture, {x: 500, y: -100}, {x: 50, y: 0});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
 
       setCursorLocation(fixture, {x: 500, y: 600}, {x: 50, y: 80});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
 
       setCursorLocation(fixture, {x: 10000, y: -100}, {x: 1000, y: 20});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 1', '1000', '0', anyString, anyString],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 1', '1000', '0'],
       ]);
 
       // Right between row 1 and row 2. When tied, original order is used.
       setCursorLocation(fixture, {x: 500, y: 250}, {x: 25, y: 50});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
     }));
 
@@ -2044,9 +2064,9 @@ describe('scalar card', () => {
       ]);
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'cat', '3', '10,000', anyString, anyString],
-        ['', 'hello', '1000', '0', anyString, anyString],
-        ['', 'world', '-500', '1,000', anyString, anyString],
+        ['', 'cat', '3', '10,000'],
+        ['', 'hello', '1000', '0'],
+        ['', 'world', '-500', '1,000'],
       ]);
     }));
 
@@ -2125,6 +2145,42 @@ describe('scalar card', () => {
         expect(legendRow.nativeElement.textContent.trim()).toBe(
           `${additionalItemsCount} additional items`
         );
+      }));
+
+      it('keeps the closest row, among its neighbors, when limiting rows', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsTooltipSort,
+          TooltipSort.ASCENDING
+        );
+        const fixture = createComponent('card1');
+        setTooltipData(
+          fixture,
+          buildTooltipData(TOTAL_TOOLTIP_ITEMS_FOR_TEST).map((datum, i) => ({
+            ...datum,
+            dataPoint: {...datum.dataPoint, y: i},
+            domPoint: {x: 0, y: 10 * i},
+          }))
+        );
+        const namesNear = (y: number) => {
+          setCursorLocation(fixture, {x: 0, y: 0}, {x: 0, y});
+          fixture.detectChanges();
+          expect(
+            fixture.debugElement.queryAll(By.css('.tooltip-row.closest')).length
+          ).toBe(1);
+          return fixture.debugElement
+            .queryAll(By.css('.tooltip-row .name'))
+            .map((name) => name.nativeElement.textContent.trim());
+        };
+
+        expect(namesNear(70)).toEqual([
+          'Row 6',
+          'Row 7',
+          'Row 8',
+          'Row 9',
+          'Row 10',
+        ]);
+        expect(namesNear(0)[0]).toBe('Row 1');
+        expect(namesNear(110)[4]).toBe('Row 12');
       }));
 
       it('shows legend with singular text for 1 additional item', fakeAsync(() => {

@@ -322,7 +322,7 @@ export const METRICS_SETTINGS_DEFAULT: MetricsSettings = {
   hideEmptyCards: true,
   scalarSmoothing: 0.6,
   scalarPartitionNonMonotonicX: false,
-  isTooltipRowsLimitEnabled: false,
+  isTooltipRowsLimitEnabled: true,
   tooltipRowsLimit: TOOLTIP_ROWS_LIMIT_DEFAULT,
   imageBrightnessInMilli: 1000,
   imageContrastInMilli: 1000,

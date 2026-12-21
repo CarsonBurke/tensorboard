@@ -114,26 +114,39 @@ $_data_table_initial_height: 100px;
 }
 
 .tooltip {
-  border-spacing: 8px;
-  font-size: 13px;
+  border-spacing: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+
+  th,
+  td {
+    padding: 1px 6px;
+    text-align: right;
+    white-space: nowrap;
+  }
 
   th {
+    font-weight: 500;
+    padding-bottom: 4px;
+  }
+
+  .name,
+  .legend td,
+  .closest-details td {
     text-align: left;
   }
 
-  td {
-    text-align: justify;
+  .legend,
+  .closest-details {
+    color: rgba(255, 255, 255, 0.7);
+  }
 
-    .legend {
-      font-weight: 500;
-    }
+  .closest-details td {
+    padding-top: 4px;
   }
 
   $_circle-size: 12px;
-
-  .tooltip-row {
-    white-space: nowrap;
-  }
 
   .tooltip-row-circle {
     align-items: center;
@@ -149,6 +162,10 @@ $_data_table_initial_height: 100px;
     // Subtract by border width (1px on both sides)
     height: $_circle-size - 2px;
     width: $_circle-size - 2px;
+  }
+
+  .closest {
+    background-color: rgba(255, 255, 255, 0.16);
   }
 
   .closest .tooltip-row-circle > span {
