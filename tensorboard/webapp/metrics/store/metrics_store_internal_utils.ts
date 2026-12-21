@@ -35,6 +35,7 @@ import {
   CardStepIndexMap,
   CardStepIndexMetaData,
   CardToPinnedCard,
+  MAX_PIN_COUNT,
   MetricsState,
   PinnedCardToCard,
   RunToLoadState,
@@ -692,7 +693,7 @@ export function generateScalarCardMinMaxStep(
  * https://github.com/tensorflow/tensorboard/issues/4242
  */
 const util = {
-  MAX_PIN_COUNT: 10,
+  MAX_PIN_COUNT,
 };
 
 export function canCreateNewPins(state: MetricsState) {

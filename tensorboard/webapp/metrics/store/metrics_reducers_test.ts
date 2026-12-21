@@ -101,6 +101,47 @@ describe('metrics reducers', () => {
     }
   });
 
+  it('auto-pins only new matches up to the shared limit and stops on Clear all', () => {
+    const before = buildMetricsState({
+      cardMetadataMap: {pin: createScalarCardMetadata()},
+      pinnedCardToOriginal: new Map([['pin', 'original']]),
+      unresolvedImportedPinnedCards: [
+        {plugin: PluginType.SCALARS, tag: 'tagB'},
+      ],
+    });
+    const enabled = reducers(
+      before,
+      actions.scalarPinPatternChanged({pattern: 'tag'})
+    );
+    const matches = actions.scalarPinPatternResolved({
+      pattern: 'tag',
+      tags: [
+        'tagA',
+        'tagB',
+        'tagC',
+        'tagC',
+        ...Array.from({length: 10}, (_, i) => 'tag' + i),
+      ],
+    });
+    const next = reducers(enabled, matches);
+    expect(next.unresolvedImportedPinnedCards.map(({tag}) => tag)).toEqual([
+      'tagB',
+      'tagC',
+      'tag0',
+      'tag1',
+      'tag2',
+      'tag3',
+      'tag4',
+      'tag5',
+      'tag6',
+    ]);
+    expect(reducers(next, matches)).toBe(next);
+    const cleared = reducers(next, actions.metricsClearAllPinnedCards());
+    expect(cleared.scalarPinPattern).toBe('');
+    expect(cleared.unresolvedImportedPinnedCards).toEqual([]);
+    expect(reducers(cleared, matches)).toBe(cleared);
+  });
+
   describe('loading tag metadata', () => {
     it('materializes only the catalog card window even for a billion-image tag', () => {
       const descriptor = {

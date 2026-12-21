@@ -200,7 +200,12 @@ export type CardToPinnedCard = Map<NonPinnedCardId, PinnedCardId>;
 
 export type PinnedCardToCard = Map<PinnedCardId, NonPinnedCardId>;
 
+export const MAX_PIN_COUNT = 10;
+
 export interface MetricsNamespacedState {
+  /** Auto-pin rules are local to this experiment and browser session. */
+  scalarPinPattern: string;
+  scalarPinPatternFailed: boolean;
   /** Immutable source response, retained to skip unchanged metadata rebuilds. */
   tagMetadataSource?: DataSourceTagMetadata | undefined;
   tagMetadataLoadState: LoadState;

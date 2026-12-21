@@ -370,6 +370,8 @@ const {initialState, reducers: namespaceContextedReducer} =
       cardToPinnedCopyCache: new Map(),
       pinnedCardToOriginal: new Map(),
       unresolvedImportedPinnedCards: [],
+      scalarPinPattern: '',
+      scalarPinPatternFailed: false,
       cardMetadataMap: {},
       xWindow: null,
       cardStateMap: {},
@@ -2027,6 +2029,42 @@ const reducer = createReducer(
       };
     }
   ),
+  on(actions.scalarPinPatternChanged, (state, {pattern}) => ({
+    ...state,
+    scalarPinPattern: pattern,
+    scalarPinPatternFailed: false,
+  })),
+  on(actions.scalarPinPatternResolved, (state, {pattern, tags}) => {
+    if (!pattern || pattern !== state.scalarPinPattern) return state;
+    if (!tags) return {...state, scalarPinPatternFailed: true};
+    // A matched card may be outside the current catalog window. The existing
+    // imported-pin path requests its metadata and resolves it on arrival.
+    const pending = [...state.unresolvedImportedPinnedCards];
+    const known = new Set(
+      pending
+        .filter((card) => card.plugin === PluginType.SCALARS)
+        .map((card) => card.tag)
+    );
+    for (const id of state.pinnedCardToOriginal.keys()) {
+      const card = state.cardMetadataMap[id];
+      if (card?.plugin === PluginType.SCALARS) known.add(card.tag);
+    }
+    const next = {
+      ...state,
+      unresolvedImportedPinnedCards: pending,
+      scalarPinPatternFailed: false,
+    };
+    for (const tag of tags) {
+      if (!canCreateNewPins(next)) break;
+      if (known.has(tag)) continue;
+      known.add(tag);
+      pending.push({plugin: PluginType.SCALARS, tag});
+    }
+    return pending.length !== state.unresolvedImportedPinnedCards.length ||
+      state.scalarPinPatternFailed
+      ? next
+      : state;
+  }),
   on(actions.metricsClearAllPinnedCards, (state) => {
     const nextCardMetadataMap = {...state.cardMetadataMap};
     const nextCardStepIndex = {...state.cardStepIndex};
@@ -2043,6 +2081,9 @@ const reducer = createReducer(
       cardMetadataMap: nextCardMetadataMap,
       cardStateMap: nextCardStateMap,
       cardStepIndex: nextCardStepIndex,
+      scalarPinPattern: '',
+      scalarPinPatternFailed: false,
+      unresolvedImportedPinnedCards: [],
       cardToPinnedCopy: new Map() as CardToPinnedCard,
       cardToPinnedCopyCache: new Map() as CardToPinnedCard,
       pinnedCardToOriginal: new Map() as PinnedCardToCard,

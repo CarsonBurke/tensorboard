@@ -60,6 +60,16 @@ import {dataTableUtils} from '../../widgets/data_table/utils';
 const selectMetricsState =
   createFeatureSelector<MetricsState>(METRICS_FEATURE_KEY);
 
+export const getScalarPinPattern = createSelector(
+  selectMetricsState,
+  (state) => state.scalarPinPattern
+);
+
+export const getScalarPinPatternFailed = createSelector(
+  selectMetricsState,
+  (state) => state.scalarPinPatternFailed
+);
+
 export const getMetricsTagMetadataLoadState = createSelector(
   selectMetricsState,
   (state: MetricsState): LoadState => state.tagMetadataLoadState

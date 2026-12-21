@@ -343,6 +343,16 @@ export const metricsUnresolvedPinnedCardsFromLocalStorageAdded = createAction(
   props<{cards: CardUniqueInfo[]}>()
 );
 
+export const scalarPinPatternChanged = createAction(
+  '[Metrics] Scalar Pin Pattern Changed',
+  props<{pattern: string}>()
+);
+
+export const scalarPinPatternResolved = createAction(
+  '[Metrics] Scalar Pin Pattern Resolved',
+  props<{pattern: string; tags: string[] | null}>()
+);
+
 export const metricsClearAllPinnedCards = createAction(
   '[Metrics] Clear all pinned cards'
 );

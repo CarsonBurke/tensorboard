@@ -63,6 +63,7 @@ import {
   getCardMetadata,
   getCardRunLoadStates,
   getPinnedCardsWithMetadata,
+  MAX_PIN_COUNT,
 } from '../store';
 import {CardId, CardMetadata, PluginType} from '../types';
 import {getCatalogRunIds} from '../views/main_view/common_selectors';
@@ -585,6 +586,66 @@ export class MetricsEffects implements OnInitEffects {
       })
     );
 
+    // A bounded search covers collapsed groups and offscreen cards without
+    // loading an entire catalog. Scrolling and pin resolution must not cause
+    // additional requests, and stopping a rule cancels an outstanding search.
+    const autoPins$ = this.store.select(selectors.getScalarPinPattern).pipe(
+      switchMap((pattern) => {
+        if (!pattern) return EMPTY;
+        return combineLatest([
+          this.store.select(getActivePlugin),
+          this.store.select(selectors.getExperimentIdsFromRoute),
+          this.store.select(getCatalogRunIds),
+        ]).pipe(
+          debounceTime(0, asapScheduler),
+          distinctUntilChanged(
+            (a, b) => JSON.stringify(a) === JSON.stringify(b)
+          ),
+          switchMap(([plugin, experimentIds, runIds]) => {
+            if (
+              plugin !== METRICS_PLUGIN_ID ||
+              !experimentIds ||
+              !runIds?.length
+            ) {
+              return EMPTY;
+            }
+            return merge(of(null), this.reloadRequestedWhileShown$).pipe(
+              switchMap(() =>
+                this.metricsDataSource
+                  .fetchTagMetadata(experimentIds, {
+                    runIds,
+                    plugins: [PluginType.SCALARS],
+                    query: pattern,
+                    groupOffset: 0,
+                    groupLimit: 0,
+                    groups: [],
+                    filteredOffset: 0,
+                    filteredLimit: MAX_PIN_COUNT,
+                    pinnedTags: [],
+                  })
+                  .pipe(
+                    map(({catalog, scalars}) => {
+                      if (catalog) return catalog.cards.map(({tag}) => tag);
+                      // Legacy providers can ignore the request and return all tags.
+                      const regex = new RegExp(pattern, 'i');
+                      return Object.keys(scalars.tagToRuns)
+                        .filter((tag) => regex.test(tag))
+                        .slice(0, MAX_PIN_COUNT);
+                    }),
+                    catchError(() => of(null)),
+                    tap((tags) =>
+                      this.store.dispatch(
+                        actions.scalarPinPatternResolved({pattern, tags})
+                      )
+                    )
+                  )
+              )
+            );
+          })
+        );
+      })
+    );
+
     this.addOrRemovePin$ = this.actions$.pipe(
       ofType(actions.cardPinStateToggled),
       withLatestFrom(
@@ -711,6 +772,7 @@ export class MetricsEffects implements OnInitEffects {
            * Subscribes to: dashboard shown, route navigation, reloads.
            */
           this.loadTagMetadata$,
+          autoPins$,
 
           /**
            * Subscribes to: card visibility, reloads, run selection changes.

@@ -121,6 +121,8 @@ function buildBlankState(): MetricsState {
     cardToPinnedCopyCache: new Map(),
     pinnedCardToOriginal: new Map(),
     unresolvedImportedPinnedCards: [],
+    scalarPinPattern: '',
+    scalarPinPatternFailed: false,
     lastPinnedCardTime: 0,
     cardMetadataMap: {},
     xWindow: null,

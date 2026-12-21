@@ -156,6 +156,43 @@ describe('metrics effects', () => {
         ).and.returnValue(new Subject<TagMetadata>());
       });
 
+      it('searches all scalar groups for the pin rule and cancels stale results', () => {
+        const response = new Subject<TagMetadata>();
+        fetchTagMetadataSpy.and.callFake((_ids, request) =>
+          request.query === '^loss' ? response : new Subject<TagMetadata>()
+        );
+        store.overrideSelector(selectors.getExperimentIdsFromRoute, ['exp']);
+        store.overrideSelector(getActivePlugin, METRICS_PLUGIN_ID);
+        store.overrideSelector(getCatalogRunIds, ['exp/r']);
+        store.overrideSelector(selectors.getScalarPinPattern, '^loss');
+        store.refreshState();
+        scheduler.flush();
+        const patternCalls = () =>
+          fetchTagMetadataSpy.calls
+            .allArgs()
+            .filter(([, request]) => request.query === '^loss');
+        expect(patternCalls().length).toBe(1);
+        expect(patternCalls()[0][1]).toEqual(
+          jasmine.objectContaining({
+            plugins: [PluginType.SCALARS],
+            runIds: ['exp/r'],
+            groups: [],
+            filteredLimit: 10,
+          })
+        );
+        const metadata = buildDataSourceTagMetadata();
+        metadata.scalars.tagToRuns = {Loss: ['exp/r'], other: ['exp/r']};
+        response.next(metadata);
+        expect(actualActions).toContain(
+          actions.scalarPinPatternResolved({pattern: '^loss', tags: ['Loss']})
+        );
+        dispatchAction(coreActions.manualReload());
+        expect(patternCalls().length).toBe(2);
+        store.overrideSelector(selectors.getScalarPinPattern, '');
+        store.refreshState();
+        expect(response.observed).toBeFalse();
+      });
+
       it('requests members only for visible expanded categories and their current page', () => {
         store.overrideSelector(selectors.getExperimentIdsFromRoute, ['exp']);
         store.overrideSelector(getActivePlugin, METRICS_PLUGIN_ID);
