@@ -15,6 +15,16 @@ sass_binary(
 )
 
 sass_binary(
+    name = "comparison_component_styles",
+    src = "comparison_component.scss",
+    include_paths = ["external/npm/node_modules"],
+    deps = [
+        "//tensorboard/webapp/angular_components:material_sass",
+        "//tensorboard/webapp/theme",
+    ],
+)
+
+sass_binary(
     name = "filter_input_component_styles",
     src = "filter_input_component.scss",
     include_paths = ["external/npm/node_modules"],
@@ -110,6 +120,8 @@ tf_ng_module(
         "card_group_toolbar_container.ts",
         "card_groups_component.ts",
         "card_groups_container.ts",
+        "comparison.ts",
+        "comparison_component.ts",
         "empty_tag_match_message_component.ts",
         "empty_tag_match_message_container.ts",
         "filter_input_component.ts",
@@ -126,11 +138,13 @@ tf_ng_module(
     ],
     assets = [
         "card_grid_component.ng.html",
+        "comparison_component.ng.html",
         "filter_input_component.ng.html",
         "main_view_component.ng.html",
         ":card_grid_component_styles",
         ":card_group_toolbar_component_styles",
         ":card_groups_component_styles",
+        ":comparison_component_styles",
         ":filter_input_component_styles",
         ":filtered_view_component_styles",
         ":main_view_styles",
@@ -160,6 +174,7 @@ tf_ng_module(
         "//tensorboard/webapp/metrics/views/card_renderer:scalar_card",
         "//tensorboard/webapp/metrics/views/right_pane",
         "//tensorboard/webapp/metrics/views/right_pane/scalar_column_editor",
+        "//tensorboard/webapp/runs/store:selectors",
         "//tensorboard/webapp/settings",
         "//tensorboard/webapp/types",
         "//tensorboard/webapp/types:ui",
@@ -182,6 +197,8 @@ tf_ts_library(
     srcs = [
         "card_grid_test.ts",
         "common_selectors_test.ts",
+        "comparison_component_test.ts",
+        "comparison_test.ts",
         "filter_input_test.ts",
         "main_view_test.ts",
     ],

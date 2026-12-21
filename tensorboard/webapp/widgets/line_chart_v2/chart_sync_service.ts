@@ -316,15 +316,35 @@ export class ChartSyncService {
     this.pendingXExtent = null;
   }
 
+  // Hovering in the runs list or inspector temporarily overrides the
+  // comparison focus. Releasing either must leave the other owner intact.
+  private hoveredRunId: string | null = null;
+  private focusedRunId: string | null = null;
+
+  getFocusedRunId(): string | null {
+    return this.focusedRunId;
+  }
+
+  setFocusedRunId(runId: string | null): void {
+    this.focusedRunId = runId;
+    this.updateHighlight();
+  }
+
   setHighlightedRunId(runId: string | null): void {
-    if (this.highlightedRunId$.getValue() !== runId) {
-      this.highlightedRunId$.next(runId);
-    }
+    this.hoveredRunId = runId;
+    this.updateHighlight();
   }
 
   clearHighlightedRunId(runId: string): void {
-    if (this.highlightedRunId$.getValue() === runId) {
-      this.highlightedRunId$.next(null);
+    if (this.hoveredRunId === runId) {
+      this.setHighlightedRunId(null);
+    }
+  }
+
+  private updateHighlight(): void {
+    const runId = this.hoveredRunId ?? this.focusedRunId;
+    if (this.highlightedRunId$.getValue() !== runId) {
+      this.highlightedRunId$.next(runId);
     }
   }
 

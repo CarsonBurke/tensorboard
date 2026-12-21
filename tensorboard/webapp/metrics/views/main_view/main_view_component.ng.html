@@ -138,6 +138,15 @@ limitations under the License.
   <metrics-viewport-controls *ngIf="syncZoomEnabled"></metrics-viewport-controls>
   <tb-customization [customizableComponent]="customShareButton">
   </tb-customization>
+  <button
+    mat-button
+    class="compare-button"
+    title="Compare pinned scalars (c)"
+    [attr.aria-pressed]="comparisonOpen"
+    (click)="comparisonOpen = !comparisonOpen"
+  >
+    Compare
+  </button>
   <div class="right-items">
     <button
       mat-button
@@ -165,7 +174,7 @@ limitations under the License.
     </button>
   </div>
 </div>
-<div class="analysis-tools"></div>
+<metrics-comparison *ngIf="comparisonOpen"></metrics-comparison>
 <div class="split-content" [style.--settings-width]="settingsWidth + 'px'">
   <div
     cdkScrollable

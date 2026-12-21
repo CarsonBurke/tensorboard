@@ -2737,6 +2737,24 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(chartSync.baselineRunId$.value).toBe('run0');
   });
 
+  it('uses C and the toolbar to open and close the pinned comparison', () => {
+    const fixture = TestBed.createComponent(MainViewContainer);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('.compare-button');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'c'}));
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('metrics-comparison')
+    ).not.toBeNull();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    button.click();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('metrics-comparison')
+    ).toBeNull();
+  });
+
   it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {
     const fixture = TestBed.createComponent(MainViewContainer);
     fixture.detectChanges();

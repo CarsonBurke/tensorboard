@@ -114,6 +114,7 @@ export class MainViewComponent {
       Math.max(this.minSettingsWidth, Math.min(this.maxSettingsWidth, width))
     );
   }
+  comparisonOpen = false;
 
   @Input() showFilteredView!: boolean;
 

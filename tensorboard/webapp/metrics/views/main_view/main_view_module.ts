@@ -31,6 +31,7 @@ import {CardGroupsComponent} from './card_groups_component';
 import {CardGroupsContainer} from './card_groups_container';
 import {CardGroupToolBarComponent} from './card_group_toolbar_component';
 import {CardGroupToolBarContainer} from './card_group_toolbar_container';
+import {ComparisonComponent} from './comparison_component';
 import {EmptyTagMatchMessageComponent} from './empty_tag_match_message_component';
 import {EmptyTagMatchMessageContainer} from './empty_tag_match_message_container';
 import {FilteredViewComponent} from './filtered_view_component';
@@ -52,6 +53,7 @@ import {ScalarInspectorComponent} from './scalar_inspector_component';
     CardGroupsContainer,
     CardGroupToolBarComponent,
     CardGroupToolBarContainer,
+    ComparisonComponent,
     EmptyTagMatchMessageComponent,
     EmptyTagMatchMessageContainer,
     FilteredViewComponent,

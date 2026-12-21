@@ -214,6 +214,29 @@ describe('chart_sync_service', () => {
       expect(service.currentXExtent).toBeNull();
     });
 
+    it('restores comparison focus when a transient highlight ends', () => {
+      const service = new ChartSyncService();
+      const changes: Array<string | null> = [];
+      service.highlightedRunId$.subscribe((id) => changes.push(id));
+      service.setFocusedRunId('a');
+      service.setHighlightedRunId('a');
+      service.clearHighlightedRunId('a');
+      service.setHighlightedRunId('b');
+      service.clearHighlightedRunId('a');
+      service.clearHighlightedRunId('b');
+      expect(changes).toEqual([null, 'a', 'b', 'a']);
+    });
+
+    it('releases focus without interrupting a hover over the same run', () => {
+      const service = new ChartSyncService();
+      service.setFocusedRunId('a');
+      service.setHighlightedRunId('a');
+      service.setFocusedRunId(null);
+      expect(service.highlightedRunId$.value).toBe('a');
+      service.clearHighlightedRunId('a');
+      expect(service.highlightedRunId$.value).toBeNull();
+    });
+
     it('tracks highlighted run and hovered card controls without clobbering newer owner', () => {
       const service = new ChartSyncService();
       const controlsA = {toggleLogScale: () => {}, resetZoom: () => {}};

@@ -393,6 +393,15 @@ export class MainViewContainer implements OnInit, OnDestroy {
         this.ngZone.run(() => this.focusChartsChange.emit(!this.focusCharts));
         break;
       }
+      case 'c': {
+        if (event.shiftKey) break;
+        const button = host.querySelector<HTMLButtonElement>('.compare-button');
+        if (button) {
+          event.preventDefault();
+          this.ngZone.run(() => button.click());
+        }
+        break;
+      }
       case 'r': {
         if (event.shiftKey) break;
         event.preventDefault();

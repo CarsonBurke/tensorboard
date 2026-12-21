@@ -1,0 +1,215 @@
+<!--
+@license
+Copyright 2026 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<section aria-label="Compare pinned scalars" *ngIf="ready">
+  <div class="empty" *ngIf="!columns.length">
+    Pin scalar charts to compare their measurements here.
+  </div>
+  <div class="empty" *ngIf="columns.length && !rows.length">
+    Select runs that match your filters.
+  </div>
+  <ng-container *ngIf="columns.length && rows.length">
+    <div class="controls">
+      <strong
+        >{{ rows.length }} {{ rows.length === 1 ? 'run' : 'runs' }}</strong
+      >
+      <select
+        #modeInput
+        aria-label="Compare raw values by"
+        [value]="mode"
+        (change)="setMode($any(modeInput.value))"
+      >
+        <option value="common">Latest common step</option>
+        <option value="cursor" [disabled]="!canFollow">Follow cursor</option>
+        <option value="step">Fixed step</option>
+        <option value="latest">Latest per series</option>
+        <option value="minimum">Best · minimum</option>
+        <option value="maximum">Best · maximum</option>
+        <option value="mean">Interval mean</option>
+      </select>
+      <span
+        *ngIf="(mode === 'common' || mode === 'cursor') && query.step !== null"
+        >Step {{ query.step }}</span
+      >
+      <button
+        *ngIf="mode === 'cursor'"
+        [disabled]="query.step === null"
+        (click)="setMode('step')"
+      >
+        Freeze
+      </button>
+      <label *ngIf="mode === 'step' || mode === 'mean'">
+        {{ mode === 'mean' ? 'From' : 'Step' }}
+        <input
+          #start
+          type="number"
+          [value]="query.step"
+          (change)="setStep(start)"
+        />
+      </label>
+      <label *ngIf="mode === 'mean'">
+        To
+        <input
+          #end
+          type="number"
+          [value]="query.end"
+          (change)="setStep(end, true)"
+        />
+      </label>
+      <span class="hint" *ngIf="loading">Loading scalars…</span>
+      <span
+        class="hint"
+        *ngIf="!loading && mode === 'common' && query.step === null"
+        >No shared sample across all runs and pins. Try a fixed step.</span
+      >
+      <span class="hint" *ngIf="mode === 'cursor'"
+        >Hover a step chart to inspect</span
+      >
+      <span class="hint"
+        >Raw values ·
+        {{ rows[0].baseline ? 'Δ from ★' : '☆ Set a baseline' }}</span
+      >
+      <div class="exports">
+        <button
+          (click)="download('csv')"
+          [disabled]="loading"
+          title="Download all rows as CSV"
+        >
+          CSV
+        </button>
+        <button
+          (click)="download('md')"
+          [disabled]="loading"
+          title="Download all rows as Markdown"
+        >
+          Markdown
+        </button>
+      </div>
+    </div>
+    <div class="matrix">
+      <table aria-label="Selected runs by pinned metric">
+        <thead>
+          <tr>
+            <th scope="col">
+              Run
+              <ng-container *ngIf="rows.length > pageSize">
+                <button
+                  (click)="showPage(page - 1)"
+                  [disabled]="!page"
+                  aria-label="Previous runs"
+                >
+                  ‹
+                </button>
+                {{ page + 1 }}
+                <button
+                  (click)="showPage(page + 1)"
+                  [disabled]="(page + 1) * pageSize >= rows.length"
+                  aria-label="Next runs"
+                >
+                  ›
+                </button>
+              </ng-container>
+            </th>
+            <th
+              scope="col"
+              *ngFor="let col of columns; let i = index"
+              [attr.aria-sort]="
+                sortIndex !== i ? null : ascending ? 'ascending' : 'descending'
+              "
+            >
+              <button
+                class="tag"
+                [title]="'Sort by ' + col.tag"
+                (click)="sort(i, 'value')"
+              >
+                {{ col.tag
+                }}{{
+                  sortIndex === i && sortKey === 'value'
+                    ? ascending
+                      ? ' ↑'
+                      : ' ↓'
+                    : ''
+                }}
+              </button>
+              <button
+                *ngIf="rows[0].baseline"
+                [title]="'Sort by difference in ' + col.tag"
+                (click)="sort(i, 'delta')"
+              >
+                Δ{{
+                  sortIndex === i && sortKey === 'delta'
+                    ? ascending
+                      ? ' ↑'
+                      : ' ↓'
+                    : ''
+                }}
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            *ngFor="let row of visible; trackBy: byId"
+            [class.reference]="row.baseline"
+            [class.focused]="isHighlighted(row.id)"
+          >
+            <th scope="row">
+              <button
+                class="star"
+                [attr.aria-pressed]="row.baseline"
+                [attr.aria-label]="'Baseline ' + row.name"
+                (click)="setBaseline(row.id)"
+              >
+                {{ row.baseline ? '★' : '☆' }}
+              </button>
+              <button
+                class="run"
+                [title]="row.id"
+                [attr.aria-pressed]="isHighlighted(row.id)"
+                (click)="highlight(row.id)"
+              >
+                <i [style.background]="row.color"></i>{{ row.name }}
+              </button>
+            </th>
+            <td
+              *ngFor="let cell of row.cells; trackBy: byIndex"
+              [title]="
+                cell.value === null
+                  ? cell.detail
+                  : cell.value + ' · ' + cell.detail
+              "
+            >
+              {{ format(cell.value) }}
+              <span class="delta" *ngIf="cell.delta !== null"
+                >{{ cell.delta! > 0 ? '+' : '' }}{{ format(cell.delta) }}</span
+              >
+              <small
+                *ngIf="
+                  !cell.comparable ||
+                  mode === 'minimum' ||
+                  mode === 'maximum' ||
+                  mode === 'latest' ||
+                  mode === 'mean'
+                "
+                >{{ cell.detail }}</small
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </ng-container>
+</section>
