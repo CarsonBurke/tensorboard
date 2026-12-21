@@ -1,0 +1,104 @@
+<!--
+@license
+Copyright 2026 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<header>
+  <h2>{{titles[page]}}</h2>
+  <button type="button" aria-label="Close" (click)="dialog.close()">✕</button>
+</header>
+<ng-container *ngIf="page === 'commands'">
+  <input
+    #search
+    role="combobox"
+    aria-label="Search commands, metrics and runs"
+    aria-controls="command-options"
+    aria-expanded="true"
+    aria-autocomplete="list"
+    [attr.aria-activedescendant]="'command-' + active"
+    autocomplete="off"
+    placeholder="Search commands, metrics and runs…"
+    (input)="filter(search.value)"
+    (keydown)="handleKey($event)"
+  />
+  <div
+    #options
+    id="command-options"
+    class="list"
+    role="listbox"
+    aria-label="Results"
+  >
+    <button
+      *ngFor="let command of results; let i = index"
+      type="button"
+      tabindex="-1"
+      class="row"
+      role="option"
+      [id]="'command-' + i"
+      [attr.aria-selected]="active === i"
+      [title]="command.label"
+      (click)="choose(command)"
+    >
+      <span>{{command.label}}</span>
+      <kbd *ngIf="command.key">{{command.key}}</kbd>
+    </button>
+  </div>
+  <footer>
+    <span>↑ ↓ Navigate · Enter Select · Esc Close</span>
+    <button type="button" (click)="show('help')">Shortcuts <kbd>?</kbd></button>
+  </footer>
+</ng-container>
+<ng-container *ngIf="page === 'help'">
+  <div class="list" tabindex="0">
+    <div *ngFor="let shortcut of shortcuts" class="row">
+      {{shortcut[1]}} <kbd>{{shortcut[0]}}</kbd>
+    </div>
+  </div>
+  <footer>
+    <span>Shortcuts pause while typing.</span>
+    <button type="button" (click)="show('commands')">Search commands</button>
+  </footer>
+</ng-container>
+<ng-container *ngIf="page === 'pins'">
+  <p>
+    Pin matching scalar tags from selected runs now and on refresh. This
+    dashboard can hold up to {{maxPins}} pins. Stopping the rule keeps existing
+    pins.
+  </p>
+  <label for="pin-pattern">Tag pattern (case-insensitive regex)</label>
+  <input
+    id="pin-pattern"
+    #search
+    autocomplete="off"
+    placeholder="^(train|eval)/loss$"
+    [value]="pattern"
+    [attr.aria-invalid]="!!pattern && !validPattern"
+    (input)="pattern = search.value"
+    (keydown.enter)="validPattern && saveRule(pattern)"
+  />
+  <p *ngIf="pattern && !validPattern" role="alert">
+    Enter a valid regular expression.
+  </p>
+  <footer>
+    <button type="button" (click)="show('commands')">Commands</button>
+    <button type="button" *ngIf="rule" (click)="saveRule('')">Stop rule</button>
+    <button
+      type="button"
+      [disabled]="!validPattern"
+      (click)="saveRule(pattern)"
+    >
+      {{rule ? 'Update rule' : 'Start auto-pin'}}
+    </button>
+  </footer>
+</ng-container>

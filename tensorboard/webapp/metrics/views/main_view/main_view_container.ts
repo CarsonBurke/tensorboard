@@ -24,12 +24,12 @@ import {
   NgZone,
   OnDestroy,
   OnInit,
+  ViewChild,
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
 import {distinctUntilChanged, map, skip, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
-import {manualReload} from '../../../core/actions';
 import {
   getCurrentRouteRunSelection,
   getPlugins,
@@ -37,6 +37,7 @@ import {
 } from '../../../selectors';
 import {getActiveNamespaceId} from '../../../selectors';
 import {getExperimentIdsFromRoute} from '../../../selectors';
+import {ReloadService} from '../../../reloader/reload_service';
 import {DataLoadState} from '../../../types/data';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
@@ -119,6 +120,7 @@ const selectViewport = createSelector(
   getMetricsSharedWindow,
   (namespace, axis, window) => ({namespace, axis, x: window?.x ?? null})
 );
+import {MainViewComponent} from './main_view_component';
 
 const BLOCKING_OVERLAY_SELECTOR =
   'dialog[open], .cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
@@ -195,11 +197,13 @@ export class MainViewContainer implements OnInit, OnDestroy {
   readonly xAxisType$;
   readonly availablePlugins$;
   readonly emptyMessage$;
+  @ViewChild(MainViewComponent) private view?: MainViewComponent;
   private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(
     private readonly store: Store<State>,
     private readonly inspection: ScalarInspection,
+    private readonly reload: ReloadService,
     private readonly chartSync: ChartSyncService,
     private readonly ngZone: NgZone,
     private readonly hostRef: ElementRef<HTMLElement>,
@@ -318,11 +322,14 @@ export class MainViewContainer implements OnInit, OnDestroy {
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
+    const palette =
+      event.key.toLowerCase() === 'k' &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey;
     if (
       event.defaultPrevented ||
       event.repeat ||
-      event.ctrlKey ||
-      event.metaKey ||
+      ((event.ctrlKey || event.metaKey) && !palette) ||
       event.altKey ||
       event.isComposing
     ) {
@@ -345,6 +352,12 @@ export class MainViewContainer implements OnInit, OnDestroy {
       return;
     }
 
+    const commands = this.view?.commands;
+    if (commands && (palette || event.key === '?')) {
+      event.preventDefault();
+      this.ngZone.run(() => commands.open(palette ? 'commands' : 'help'));
+      return;
+    }
     const host = this.hostRef.nativeElement;
     switch (event.key) {
       case 'i': {
@@ -406,7 +419,7 @@ export class MainViewContainer implements OnInit, OnDestroy {
         if (event.shiftKey) break;
         event.preventDefault();
         this.ngZone.run(() => {
-          this.store.dispatch(manualReload());
+          this.reload.request();
         });
         break;
       }

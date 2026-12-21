@@ -18,6 +18,7 @@ import {CustomizationModule} from '../../../customization/customization_module';
 import {NgModule} from '@angular/core';
 import {MatAutocompleteModule} from '@angular/material/autocomplete';
 import {MatButtonModule} from '@angular/material/button';
+import {MatDialogModule} from '@angular/material/dialog';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
@@ -32,6 +33,7 @@ import {CardGroupsContainer} from './card_groups_container';
 import {CardGroupToolBarComponent} from './card_group_toolbar_component';
 import {CardGroupToolBarContainer} from './card_group_toolbar_container';
 import {ComparisonComponent} from './comparison_component';
+import {CommandsComponent, CommandsDialog} from './commands_component';
 import {EmptyTagMatchMessageComponent} from './empty_tag_match_message_component';
 import {EmptyTagMatchMessageContainer} from './empty_tag_match_message_container';
 import {FilteredViewComponent} from './filtered_view_component';
@@ -54,6 +56,8 @@ import {ScalarInspectorComponent} from './scalar_inspector_component';
     CardGroupToolBarComponent,
     CardGroupToolBarContainer,
     ComparisonComponent,
+    CommandsComponent,
+    CommandsDialog,
     EmptyTagMatchMessageComponent,
     EmptyTagMatchMessageContainer,
     FilteredViewComponent,
@@ -74,6 +78,7 @@ import {ScalarInspectorComponent} from './scalar_inspector_component';
     FilterInputModule,
     MatAutocompleteModule,
     MatButtonModule,
+    MatDialogModule,
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,

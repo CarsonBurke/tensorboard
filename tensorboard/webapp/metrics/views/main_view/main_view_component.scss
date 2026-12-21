@@ -181,21 +181,6 @@ limitations under the License.
   }
 }
 
-.analysis-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-
-  &:not(:empty) {
-    @include tb_theme.tb-theme-foreground-prop(
-      border-bottom,
-      border,
-      1px solid
-    );
-    padding: 4px 12px;
-  }
-}
 
 .split-content {
   display: flex;

@@ -28,6 +28,7 @@ import {
 import {CdkScrollable} from '@angular/cdk/scrolling';
 
 import {PluginType, SCALARS_SMOOTHING_MAX, XAxisType} from '../../types';
+import {CommandsComponent} from './commands_component';
 import {
   CardObserver,
   CARD_RETENTION_VIEWPORTS,
@@ -45,6 +46,8 @@ export const SHARE_BUTTON_COMPONENT = new InjectionToken<Type<unknown>>(
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainViewComponent {
+  @ViewChild(CommandsComponent) commands?: CommandsComponent;
+
   @ViewChild(CdkScrollable, {static: true})
   set scrollable(scrollable: CdkScrollable | undefined) {
     if (!scrollable) {
