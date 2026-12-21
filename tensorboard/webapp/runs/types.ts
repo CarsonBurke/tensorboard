@@ -52,10 +52,16 @@ export interface SavedRunGroup {
   regex: string;
   /**
    * Whether the group selects every run that matches, including runs that start
-   * later. Ends when the user picks runs by hand.
+   * later. Ends when the user picks some of them by hand.
    */
   isLive: boolean;
-  /** The runs the group selected last, in selection order. */
+  /** The runs the group selects, in selection order. */
+  runIds: string[];
+}
+
+/** The run filter and the selection outside of any saved group. */
+export interface UngroupedRunView {
+  regex: string;
   runIds: string[];
 }
 

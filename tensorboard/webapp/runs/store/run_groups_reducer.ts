@@ -18,24 +18,11 @@ import * as runsActions from '../actions';
 import {SavedRunGroup} from '../types';
 import {RunId, RunsState} from './runs_types';
 
-/** Selected runs that the filter lists, in selection order. */
-function getSelectedMatches({data, ui}: RunsState, regex: string): RunId[] {
+/** Whether the name in a run id, which is `<experiment id>/<name>`, matches. */
+function createIdMatcher(regex: string): (id: RunId) => boolean {
   const matcher = new RegExp(regex, 'i');
-  return [...ui.selectionState]
-    .filter(
-      ([id, selected]) =>
-        selected && matcher.test(data.runMetadata[id]?.name ?? '')
-    )
-    .map(([id]) => id);
-}
-
-function countMatches({data}: RunsState, regex: string): number {
-  if (data.catalog) {
-    return Object.values(data.catalog.totals).reduce((sum, n) => sum + n, 0);
-  }
-  const matcher = new RegExp(regex, 'i');
-  return Object.values(data.runMetadata).filter(({name}) => matcher.test(name))
-    .length;
+  // Not every selected run is loaded, so its metadata may not be there yet.
+  return (id) => matcher.test(id.slice(id.indexOf('/') + 1));
 }
 
 function getSelectedRunIds({ui}: RunsState): RunId[] {
@@ -112,14 +99,14 @@ function activate(state: RunsState, groupId: string | null): RunsState {
 /** Records what the user selected by hand in the active group. */
 function rememberSelection(state: RunsState): RunsState {
   const group = findGroup(state, state.ui.activeRunGroupId);
-  if (!group) return state;
-  const runIds = getSelectedMatches(state, group.regex);
-  return withGroup(state, {
-    ...group,
-    runIds,
-    isLive:
-      runIds.length > 0 && runIds.length >= countMatches(state, group.regex),
-  });
+  // Whether that is every match is known once the matches are.
+  return group
+    ? withGroup(state, {
+        ...group,
+        runIds: getSelectedRunIds(state),
+        isLive: false,
+      })
+    : state;
 }
 
 const reducer = createReducer<RunsState>(
@@ -132,12 +119,12 @@ const reducer = createReducer<RunsState>(
     const existing = savedRunGroups.find((group) => group.regex === regex);
     if (existing) return activate(state, existing.id);
 
-    const runIds = getSelectedMatches(state, regex);
+    const runIds = getSelectedRunIds(state).filter(createIdMatcher(regex));
     const group: SavedRunGroup = {
       id: String(Math.max(0, ...savedRunGroups.map(({id}) => Number(id))) + 1),
       name: '',
       regex,
-      isLive: !runIds.length || runIds.length >= countMatches(state, regex),
+      isLive: !runIds.length,
       runIds,
     };
     const next = activate(
@@ -163,7 +150,8 @@ const reducer = createReducer<RunsState>(
       name,
       regex,
       isLive: true,
-      runIds: [],
+      // The rest of the matches follow.
+      runIds: group.runIds.filter(createIdMatcher(regex)),
     });
     return state.ui.activeRunGroupId === groupId
       ? withFilter(next, regex)
@@ -184,31 +172,40 @@ const reducer = createReducer<RunsState>(
   }),
   on(
     runsActions.runGroupMatchesLoaded,
-    (state, {groupId, runIds}): RunsState => {
+    (state, {groupId, regex, runIds}): RunsState => {
       const group = findGroup(state, groupId);
-      if (!group?.isLive) return state;
+      if (group?.regex !== regex) return state;
+      const picked = new Set(group.runIds);
+      const isLive =
+        group.isLive ||
+        (runIds.length > 0 && runIds.every((id) => picked.has(id)));
+      if (!isLive) return state;
       // Runs that were there keep their place, and with it their color.
       const matches = new Set(runIds);
-      const merged = [
-        ...new Set([
-          ...group.runIds.filter((id) => matches.has(id)),
-          ...runIds,
-        ]),
-      ];
-      const next = withGroup(state, {...group, runIds: merged});
-      return state.ui.activeRunGroupId === groupId
-        ? withSelection(next, merged)
-        : next;
+      return withGroup(state, {
+        ...group,
+        isLive,
+        runIds: [
+          ...new Set([
+            ...group.runIds.filter((id) => matches.has(id)),
+            ...runIds,
+          ]),
+        ],
+      });
     }
   ),
   on(
     runsActions.runGroupsHydrated,
-    (state, {groups, activeGroupId}): RunsState => ({
+    (state, {groups, activeGroupId, ungroupedView}): RunsState => ({
       ...state,
       ui: {
         ...state.ui,
         savedRunGroups: groups,
         activeRunGroupId: activeGroupId,
+        ungroupedView:
+          state.ui.activeRunGroupId === null
+            ? ungroupedView ?? {regex: '', runIds: getSelectedRunIds(state)}
+            : state.ui.ungroupedView,
       },
     })
   ),
@@ -223,13 +220,33 @@ const reducer = createReducer<RunsState>(
 /**
  * Saved groups tie the filter, which is data, to the selection, which is UI
  * state, so they are reduced on top of both.
+ *
+ * The runs of the active group are the selection. Users change both at once,
+ * and whatever else would change the selection, such as new runs that are
+ * selected by default or a restored selection, does not apply to the group.
  */
-export function reduceRunGroups(state: RunsState, action: Action): RunsState {
+export function reduceRunGroups(
+  previous: RunsState | undefined,
+  state: RunsState,
+  action: Action
+): RunsState {
   const next = reducer(state, action);
+  const {activeRunGroupId, selectionState} = next.ui;
+  if (activeRunGroupId === null) return next;
+  const group = findGroup(next, activeRunGroupId);
   // However the filter changed, another one is no longer that of the group.
-  const active = findGroup(next, next.ui.activeRunGroupId);
-  return next.ui.activeRunGroupId !== null &&
-    active?.regex !== next.data.regexFilter
-    ? {...next, ui: {...next.ui, activeRunGroupId: null}}
-    : next;
+  if (group?.regex !== next.data.regexFilter) {
+    return {...next, ui: {...next.ui, activeRunGroupId: null}};
+  }
+  if (
+    previous?.ui.selectionState === selectionState &&
+    findGroup(previous, activeRunGroupId) === group
+  ) {
+    return next;
+  }
+  const selected = getSelectedRunIds(next);
+  return selected.length === group.runIds.length &&
+    selected.every((id, index) => id === group.runIds[index])
+    ? next
+    : withSelection(next, group.runIds);
 }

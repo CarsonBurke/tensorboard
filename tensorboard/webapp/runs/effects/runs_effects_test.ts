@@ -1077,6 +1077,7 @@ describe('runs_effects', () => {
       expect(load(true, [], 2)).toEqual([
         actions.runGroupMatchesLoaded({
           groupId: '1',
+          regex: 'ppo',
           runIds: ['ppo_1', 'ppo_2'],
         }),
       ]);
@@ -1087,6 +1088,7 @@ describe('runs_effects', () => {
       expect(load(true, ['ppo_1', 'ppo_2'], 3)).toEqual([
         actions.runGroupMatchesLoaded({
           groupId: '1',
+          regex: 'ppo',
           runIds: ['ppo_1', 'ppo_2', 'ppo_3'],
         }),
       ]);
@@ -1096,10 +1098,52 @@ describe('runs_effects', () => {
       expect(load(true, ['ppo_2', 'ppo_1'], 2)).toEqual([]);
     });
 
-    it('leaves picked runs and very large groups alone', () => {
+    it('leaves picked runs alone', () => {
       expect(load(false, ['ppo_1'], 2)).toEqual([]);
-      expect(load(true, [], 501)).toEqual([]);
-      expect(fetchRunsPage).not.toHaveBeenCalled();
+    });
+
+    it('reports when the picked runs are every match', () => {
+      expect(load(false, ['ppo_2', 'ppo_1'], 2)).toEqual([
+        actions.runGroupMatchesLoaded({
+          groupId: '1',
+          regex: 'ppo',
+          runIds: ['ppo_1', 'ppo_2'],
+        }),
+      ]);
+    });
+
+    it('does not select a very large group', () => {
+      load(true, [], 501);
+      fetchRunsPage.and.returnValue(of({runs, total: 501}));
+      const emitted: Action[] = [];
+      effects.loadRunGroupMatches$.subscribe((value) => emitted.push(value));
+      action.next(fetched);
+      expect(emitted).toEqual([]);
+    });
+
+    it('asks for the matches that a column filter hides', () => {
+      store.overrideSelector(
+        getDashboardHparamFilterMap,
+        new Map([
+          [
+            'lr',
+            {
+              type: DomainType.DISCRETE,
+              includeUndefined: true,
+              possibleValues: [],
+              filterValues: [],
+            },
+          ],
+        ])
+      );
+      load(true, [], 2);
+      expect(fetchRunsPage).toHaveBeenCalledOnceWith(
+        'a',
+        jasmine.objectContaining({query: '(?i)ppo', limit: 500})
+      );
+      expect(
+        fetchRunsPage.calls.mostRecent().args[1].sessionRanks
+      ).toBeUndefined();
     });
 
     it('matches the known runs of data sources without paging', () => {
@@ -1120,6 +1164,7 @@ describe('runs_effects', () => {
       expect(emitted).toEqual([
         actions.runGroupMatchesLoaded({
           groupId: '1',
+          regex: 'PPO',
           runIds: ['ppo_1', 'ppo_2', 'ppo_3'],
         }),
       ]);

@@ -646,7 +646,11 @@ export function reducers(
   state: RunsState | undefined,
   action: Action
 ): RunsState {
-  const nextState = reduceRunGroups(combinedReducers(state, action), action);
+  const nextState = reduceRunGroups(
+    state,
+    combinedReducers(state, action),
+    action
+  );
   const {data, ui} = nextState;
   if (
     state?.data.defaultRunColorIdForGroupBy ===

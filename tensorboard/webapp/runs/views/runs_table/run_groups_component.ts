@@ -13,10 +13,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
   EventEmitter,
+  Injector,
   Input,
   Output,
   ViewChild,
@@ -56,6 +58,11 @@ export class RunGroupsComponent {
 
   readonly isValidRegex = isValidRegex;
 
+  constructor(
+    private readonly host: ElementRef<HTMLElement>,
+    private readonly injector: Injector
+  ) {}
+
   trackById(index: number, group: SavedRunGroup) {
     return group.id;
   }
@@ -75,6 +82,19 @@ export class RunGroupsComponent {
   finishEditing(name: string, regex: string) {
     if (!regex || !isValidRegex(regex)) return;
     this.edit.emit({groupId: this.editedGroup!.id, name: name.trim(), regex});
+    this.stopEditing();
+  }
+
+  /** Closes the editor and gives the focus back to the button it came from. */
+  stopEditing() {
+    const index = this.groups.findIndex(({id}) => id === this.editedGroup?.id);
     this.editedGroup = null;
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelectorAll<HTMLElement>('button.menu')
+          [index]?.focus(),
+      {injector: this.injector}
+    );
   }
 }

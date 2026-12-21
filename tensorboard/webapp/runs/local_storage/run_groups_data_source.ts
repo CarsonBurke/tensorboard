@@ -16,13 +16,21 @@ import {Injectable} from '@angular/core';
 import {fromEvent, Observable} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {isValidRegex} from '../../util/matcher';
-import {SavedRunGroup} from '../types';
+import {SavedRunGroup, UngroupedRunView} from '../types';
 
 const STORAGE_KEY = '_tb_run_groups.v1';
 
 export interface StoredRunGroups {
   groups: SavedRunGroup[];
   activeGroupId: string | null;
+  /** What to return to from the active group. */
+  ungroupedView?: UngroupedRunView;
+}
+
+function sanitizeRunIds(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((id) => typeof id === 'string')
+    : [];
 }
 
 function sanitizeGroups(value: unknown): SavedRunGroup[] {
@@ -47,9 +55,7 @@ function sanitizeGroups(value: unknown): SavedRunGroup[] {
         name: typeof group.name === 'string' ? group.name : '',
         regex: group.regex,
         isLive: group.isLive !== false,
-        runIds: Array.isArray(group.runIds)
-          ? group.runIds.filter((id) => typeof id === 'string')
-          : [],
+        runIds: sanitizeRunIds(group.runIds),
       },
     ];
   });
@@ -73,11 +79,21 @@ export class RunGroupsDataSource {
       | undefined;
     const groups = sanitizeGroups(stored?.groups);
     const activeGroupId = stored?.activeGroupId ?? null;
+    if (!groups.some(({id}) => id === activeGroupId)) {
+      return {groups, activeGroupId: null};
+    }
+    const view = stored?.ungroupedView;
     return {
       groups,
-      activeGroupId: groups.some(({id}) => id === activeGroupId)
-        ? activeGroupId
-        : null,
+      activeGroupId,
+      ...(view && typeof view.regex === 'string'
+        ? {
+            ungroupedView: {
+              regex: view.regex,
+              runIds: sanitizeRunIds(view.runIds),
+            },
+          }
+        : {}),
     };
   }
 

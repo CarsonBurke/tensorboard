@@ -30,6 +30,7 @@ import {
   getExperimentIdsFromRoute,
   getRunSelectorRegexFilter,
   getSavedRunGroups,
+  getUngroupedRunView,
 } from '../../selectors';
 import * as runsActions from '../actions';
 import {RunGroupsDataSource} from './run_groups_data_source';
@@ -75,13 +76,14 @@ export class RunGroupsLocalStorageEffects {
         withLatestFrom(this.store.select(getRunSelectorRegexFilter)),
         filter(([{namespace}]) => namespace !== null),
         map(([{namespace, activeGroupId}, regexFilter]) => {
-          const {groups} = this.dataSource.getState(namespace!);
+          const {groups, ungroupedView} = this.dataSource.getState(namespace!);
           // On load the filter comes from the URL, and decides whether the
           // group that was active last still is.
           const active = groups.find(({id}) => id === activeGroupId);
           return runsActions.runGroupsHydrated({
             groups,
             activeGroupId: active?.regex === regexFilter ? active.id : null,
+            ...(ungroupedView ? {ungroupedView} : {}),
           });
         })
       )
@@ -103,11 +105,16 @@ export class RunGroupsLocalStorageEffects {
           withLatestFrom(
             namespace$,
             this.store.select(getSavedRunGroups),
-            this.store.select(getActiveRunGroupId)
+            this.store.select(getActiveRunGroupId),
+            this.store.select(getUngroupedRunView)
           ),
-          tap(([, namespace, groups, activeGroupId]) => {
+          tap(([, namespace, groups, activeGroupId, ungroupedView]) => {
             if (!namespace) return;
-            this.dataSource.setState(namespace, {groups, activeGroupId});
+            this.dataSource.setState(namespace, {
+              groups,
+              activeGroupId,
+              ...(activeGroupId === null ? {} : {ungroupedView}),
+            });
           })
         ),
       {dispatch: false}

@@ -160,6 +160,7 @@ describe('run groups', () => {
     );
     fixture.detectChanges();
     expect(query(fixture, '.editor')).toEqual([]);
+    expect(document.activeElement).toBe(query(fixture, 'button.menu')[1]);
     expect(dispatched).toEqual([]);
   });
 

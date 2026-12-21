@@ -42,6 +42,7 @@ tf_ts_library(
     name = "effects_test",
     testonly = True,
     srcs = [
+        "run_groups_integration_test.ts",
         "runs_effects_test.ts",
     ],
     deps = [
@@ -60,6 +61,9 @@ tf_ts_library(
         "//tensorboard/webapp/runs/actions",
         "//tensorboard/webapp/runs/data_source",
         "//tensorboard/webapp/runs/data_source:testing",
+        "//tensorboard/webapp/runs/local_storage",
+        "//tensorboard/webapp/runs/store",
+        "//tensorboard/webapp/runs/store:types",
         "//tensorboard/webapp/runs/views/runs_table:sorting_utils",
         "//tensorboard/webapp/testing:utils",
         "//tensorboard/webapp/types",

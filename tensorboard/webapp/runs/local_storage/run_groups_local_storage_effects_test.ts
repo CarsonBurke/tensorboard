@@ -24,6 +24,7 @@ import {
   getExperimentIdsFromRoute,
   getRunSelectorRegexFilter,
   getSavedRunGroups,
+  getUngroupedRunView,
 } from '../../selectors';
 import {provideMockTbStore} from '../../testing/utils';
 import * as runsActions from '../actions';
@@ -118,6 +119,7 @@ describe('run groups local storage', () => {
     dataSource.setState('other', {groups: [GROUP], activeGroupId: null});
     store.overrideSelector(getSavedRunGroups, [{...GROUP, name: 'Mine'}]);
     store.overrideSelector(getActiveRunGroupId, '1');
+    store.overrideSelector(getUngroupedRunView, {regex: 'x', runIds: ['b']});
     store.refreshState();
     subscription.add(
       TestBed.inject(RunGroupsLocalStorageEffects).persistRunGroups$.subscribe()
@@ -127,6 +129,7 @@ describe('run groups local storage', () => {
     expect(dataSource.getState(NAMESPACE)).toEqual({
       groups: [{...GROUP, name: 'Mine'}],
       activeGroupId: '1',
+      ungroupedView: {regex: 'x', runIds: ['b']},
     });
     expect(dataSource.getState('other').groups).toEqual([GROUP]);
   });

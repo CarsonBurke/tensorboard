@@ -76,13 +76,55 @@ describe('run groups', () => {
   });
 
   it('follows new matches when all or none of them were selected', () => {
+    const loaded = (runIds: string[]) =>
+      actions.runGroupMatchesLoaded({groupId: '1', regex: 'ppo', runIds});
     for (const selected of [[], ['ppo_1', 'ppo_2']]) {
       const state = reduce(
         buildState(selected, 'ppo'),
-        actions.runGroupSaved()
+        actions.runGroupSaved(),
+        loaded(['ppo_1', 'ppo_2']),
+        loaded(['ppo_1', 'ppo_2', 'ppo_3'])
       );
-      expect(state.ui.savedRunGroups[0].isLive).toBe(true);
+      expect(getSelected(state)).toEqual(['ppo_1', 'ppo_2', 'ppo_3']);
     }
+  });
+
+  it('keeps runs that are selected but not loaded', () => {
+    const state = reduce(
+      buildState([], 'ppo', [buildGroup()], '1'),
+      actions.runPageSelectionToggled({runIds: ['ppo_1', 'eid/ppo_9']})
+    );
+    expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_1', 'eid/ppo_9']);
+  });
+
+  it('keeps its runs when something else changes the selection', () => {
+    const state = reduce(
+      buildState(['ppo_1'], 'ppo', [buildGroup()], '1'),
+      actions.runLocalStorageHydrated({
+        runIds: RUN_IDS,
+        selection: {ppo_1: false, sac_1: true},
+        selectionOrder: ['ppo_1', 'sac_1'],
+        colorOverrides: {},
+        restoredSelection: true,
+      })
+    );
+    expect(getSelected(state)).toEqual(['ppo_1']);
+  });
+
+  it('restores the active group and what to return to from it', () => {
+    const state = reduce(
+      buildState(['ppo_2'], 'ppo'),
+      actions.runGroupsHydrated({
+        groups: [buildGroup()],
+        activeGroupId: '1',
+        ungroupedView: {regex: 'x', runIds: ['sac_1']},
+      })
+    );
+    expect(getSelected(state)).toEqual(['ppo_1']);
+
+    const ungrouped = reduce(state, actions.runGroupActivated({groupId: null}));
+    expect(ungrouped.data.regexFilter).toBe('x');
+    expect(getSelected(ungrouped)).toEqual(['sac_1']);
   });
 
   it('does not save an empty, invalid or already saved filter', () => {
@@ -144,7 +186,6 @@ describe('run groups', () => {
       actions.runSelectionToggled({runId: 'ppo_2'})
     );
     expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_1', 'ppo_2']);
-    expect(state.ui.savedRunGroups[0].isLive).toBe(true);
 
     state = reduce(state, actions.runSelectionToggled({runId: 'ppo_1'}));
     expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_2']);
@@ -164,7 +205,11 @@ describe('run groups', () => {
     const live = buildGroup({isLive: true, runIds: ['ppo_2']});
     const state = reduce(
       buildState(['ppo_2'], 'ppo', [live], '1'),
-      actions.runGroupMatchesLoaded({groupId: '1', runIds: ['ppo_1', 'ppo_2']})
+      actions.runGroupMatchesLoaded({
+        groupId: '1',
+        regex: 'ppo',
+        runIds: ['ppo_1', 'ppo_2'],
+      })
     );
     expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_2', 'ppo_1']);
     expect(getSelected(state)).toEqual(['ppo_2', 'ppo_1']);
@@ -174,7 +219,11 @@ describe('run groups', () => {
     const before = buildState(['ppo_1'], 'ppo', [buildGroup()], '1');
     const state = reduce(
       before,
-      actions.runGroupMatchesLoaded({groupId: '1', runIds: ['ppo_2']})
+      actions.runGroupMatchesLoaded({
+        groupId: '1',
+        regex: 'ppo',
+        runIds: ['ppo_2'],
+      })
     );
     expect(state.ui.savedRunGroups).toEqual(before.ui.savedRunGroups);
     expect(getSelected(state)).toEqual(['ppo_1']);

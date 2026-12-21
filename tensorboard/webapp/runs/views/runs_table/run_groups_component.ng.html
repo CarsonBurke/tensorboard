@@ -39,7 +39,7 @@ limitations under the License.
     </button>
     <button
       class="menu"
-      aria-label="Group options"
+      [attr.aria-label]="'Options for group ' + (group.name || group.regex)"
       title="Group options"
       [matMenuTriggerFor]="menu"
     >
@@ -71,7 +71,7 @@ limitations under the License.
   *ngIf="editedGroup"
   class="editor"
   (submit)="$event.preventDefault(); finishEditing(name.value, regex.value)"
-  (keydown.escape)="editedGroup = null"
+  (keydown.escape)="stopEditing()"
 >
   <input
     #name
@@ -92,9 +92,7 @@ limitations under the License.
     (input)="(0)"
   />
   <span class="actions">
-    <button mat-button type="button" (click)="editedGroup = null">
-      Cancel
-    </button>
+    <button mat-button type="button" (click)="stopEditing()">Cancel</button>
     <button
       mat-button
       class="save-edit"

@@ -18,7 +18,13 @@ limitations under the License.
 
 import {createAction, props} from '@ngrx/store';
 import {Run} from '../data_source/runs_data_source_types';
-import {ExperimentIdToRuns, GroupBy, RunCatalog, SavedRunGroup} from '../types';
+import {
+  ExperimentIdToRuns,
+  GroupBy,
+  RunCatalog,
+  SavedRunGroup,
+  UngroupedRunView,
+} from '../types';
 import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 
 /**
@@ -167,13 +173,18 @@ export const runGroupDeleted = createAction(
   props<{groupId: string}>()
 );
 
-/** Every run that matches the filter of a live group is known. */
+/** Every run that matches `regex`, the filter of a group, is known. */
 export const runGroupMatchesLoaded = createAction(
   '[Runs] Run Group Matches Loaded',
-  props<{groupId: string; runIds: string[]}>()
+  props<{groupId: string; regex: string; runIds: string[]}>()
 );
 
 export const runGroupsHydrated = createAction(
   '[Runs] Run Groups Hydrated',
-  props<{groups: SavedRunGroup[]; activeGroupId: string | null}>()
+  props<{
+    groups: SavedRunGroup[];
+    activeGroupId: string | null;
+    /** What to return to from the active group, if it was stored. */
+    ungroupedView?: UngroupedRunView;
+  }>()
 );

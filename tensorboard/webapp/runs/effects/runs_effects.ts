@@ -74,7 +74,7 @@ import {
   RunPageRequest,
   RunsDataSource,
 } from '../data_source/runs_data_source_types';
-import {ExperimentIdToRuns, RunCatalog, SavedRunGroup} from '../types';
+import {catalogCoversAllRuns, ExperimentIdToRuns} from '../types';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../store/runs_types';
 import {
   RUN_START_TIME_SORT_KEY,
@@ -165,6 +165,7 @@ export class RunsEffects {
               actions.singleRunSelected,
               actions.runPageSelectionToggled,
               actions.runGroupMatchesLoaded,
+              actions.runGroupsHydrated,
               metricsTagMetadataLoaded
             ),
             filter(() => !!this.runsDataSource.fetchRunsPage),
@@ -262,7 +263,7 @@ export class RunsEffects {
           } catch {
             return of(actions.runPageSelectionToggled({runIds: []}));
           }
-          return this.fetchAllMatches(catalog!).pipe(
+          return this.fetchAllMatches(catalog!.totals).pipe(
             // A full-scope request can outlive a newer choice. Never let its
             // eventual response toggle runs in a different selection or view.
             takeUntil(
@@ -284,7 +285,7 @@ export class RunsEffects {
                 )
               )
             ),
-            map((runIds) => actions.runPageSelectionToggled({runIds})),
+            map(({runIds}) => actions.runPageSelectionToggled({runIds})),
             catchError(() => EMPTY)
           );
         })
@@ -293,39 +294,45 @@ export class RunsEffects {
 
     this.loadRunGroupMatches$ = createEffect(() =>
       this.actions$.pipe(
-        // With paged fetching, every change of filter ends in this action. Other
-        // data sources hold every run, so the change itself is enough.
         ofType(
           actions.fetchRunsSucceeded,
-          actions.runGroupActivated,
-          actions.runGroupSaved,
-          actions.runGroupEdited
-        ),
-        filter(
-          ({type}) =>
-            type === actions.fetchRunsSucceeded.type ||
-            !this.runsDataSource.fetchRunsPage
+          actions.runGroupsHydrated,
+          actions.runSelectionToggled,
+          actions.singleRunSelected,
+          actions.runPageSelectionToggled,
+          // With paged fetching these end in a response for the new filter.
+          ...(this.runsDataSource.fetchRunsPage
+            ? []
+            : [
+                actions.runGroupActivated,
+                actions.runGroupSaved,
+                actions.runGroupEdited,
+              ])
         ),
         withLatestFrom(
           this.store.select(getSavedRunGroups),
-          this.store.select(getActiveRunGroupId),
-          this.store.select(getRunCatalog),
-          this.store.select(getDashboardRuns)
+          this.store.select(getActiveRunGroupId)
         ),
-        switchMap(([, groups, activeId, catalog, runs]) => {
+        switchMap(([{type}, groups, activeId]) => {
           const group = groups.find(({id}) => id === activeId);
-          if (!group?.isLive) return EMPTY;
-          return this.getGroupMatches(group, catalog, runs).pipe(
+          if (!group) return EMPTY;
+          return this.getGroupMatches(
+            group.regex,
+            type === actions.fetchRunsSucceeded.type
+          ).pipe(
             filter((runIds) => {
               const known = new Set(group.runIds);
-              return (
-                runIds.length <= MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT &&
-                (runIds.length !== known.size ||
-                  runIds.some((id) => !known.has(id)))
-              );
+              const areAllKnown = runIds.every((id) => known.has(id));
+              return group.isLive
+                ? !areAllKnown || runIds.length !== known.size
+                : areAllKnown && runIds.length > 0;
             }),
             map((runIds) =>
-              actions.runGroupMatchesLoaded({groupId: group.id, runIds})
+              actions.runGroupMatchesLoaded({
+                groupId: group.id,
+                regex: group.regex,
+                runIds,
+              })
             ),
             // The next reload tries again.
             catchError(() => EMPTY)
@@ -335,25 +342,70 @@ export class RunsEffects {
     );
   }
 
+  /**
+   * Ids of all runs that match `regex`, whatever the column filters hide. Emits
+   * nothing for more runs than should be selected without the user asking.
+   */
   private getGroupMatches(
-    group: SavedRunGroup,
-    catalog: RunCatalog | undefined,
-    runs: Run[]
+    regex: string,
+    isCatalogCurrent: boolean
   ): Observable<string[]> {
-    if (!catalog) {
-      const matcher = new RegExp(group.regex, 'i');
-      return of(runs.filter(({name}) => matcher.test(name)).map(({id}) => id));
-    }
-    const total = Object.values(catalog.totals).reduce((sum, n) => sum + n, 0);
-    // Selecting that many runs unasked would only slow everything down.
-    if (total > MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT) return EMPTY;
-    return total <= catalog.runIds.length
-      ? of(catalog.runIds)
-      : this.fetchAllMatches(catalog);
+    return of(null).pipe(
+      withLatestFrom(
+        this.store.select(getExperimentIdsFromRoute),
+        this.store.select(getRunCatalog),
+        this.store.select(getDashboardRuns),
+        this.store.select(getDashboardHparamFilterMap),
+        this.store.select(getDashboardMetricsFilterMap)
+      ),
+      switchMap(
+        ([, experimentIds, catalog, runs, hparamFilters, metricFilters]) => {
+          if (!this.runsDataSource.fetchRunsPage) {
+            const matcher = new RegExp(regex, 'i');
+            const runIds = runs
+              .filter(({name}) => matcher.test(name))
+              .map(({id}) => id);
+            return of({runIds, total: runIds.length});
+          }
+          if (
+            isCatalogCurrent &&
+            catalog &&
+            catalogCoversAllRuns(catalog) &&
+            !hparamFilters.size &&
+            !metricFilters.size
+          ) {
+            return of({runIds: catalog.runIds, total: catalog.runIds.length});
+          }
+          const limits = Object.fromEntries(
+            (experimentIds ?? []).map((id) => [
+              id,
+              MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT,
+            ])
+          );
+          return this.fetchAllMatches(limits, {
+            query: regex,
+            hparamFilters: new Map(),
+            metricFilters: new Map(),
+          });
+        }
+      ),
+      filter(({total}) => total <= MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT),
+      map(({runIds}) => runIds)
+    );
   }
 
-  /** Ids of all runs that pass the current filters, in table order. */
-  private fetchAllMatches({totals}: RunCatalog): Observable<string[]> {
+  /**
+   * Ids of the runs that pass the current filters, in table order, up to a limit
+   * for each experiment, and how many there are.
+   */
+  private fetchAllMatches(
+    limits: Record<string, number>,
+    filters: {
+      query?: string;
+      hparamFilters?: Map<string, HparamFilter>;
+      metricFilters?: Map<string, MetricFilter>;
+    } = {}
+  ): Observable<{runIds: string[]; total: number}> {
     return of(null).pipe(
       withLatestFrom(
         this.store.select(getExperimentIdsFromRoute),
@@ -387,19 +439,23 @@ export class RunsEffects {
             sessionGroups,
             hparamFilters,
             metricFilters,
+            ...filters,
           });
           return forkJoin(
             requests.map((request, index) =>
               this.runsDataSource.fetchRunsPage!(ids[index], {
                 ...request,
                 offset: 0,
-                limit: totals[ids[index]] ?? 0,
+                limit: limits[ids[index]] ?? 0,
               })
             )
           );
         }
       ),
-      map((pages) => pages.flatMap(({runs}) => runs.map(({id}) => id)))
+      map((pages) => ({
+        runIds: pages.flatMap(({runs}) => runs.map(({id}) => id)),
+        total: pages.reduce((sum, page) => sum + page.total, 0),
+      }))
     );
   }
 
@@ -863,7 +919,8 @@ export class RunsEffects {
   selectAllRuns$;
 
   /**
-   * Keeps the active live group up to date with the runs that match its filter.
+   * Tells the active group which runs match its filter, for it to select them all
+   * or to notice that the user did.
    *
    * @export
    */
