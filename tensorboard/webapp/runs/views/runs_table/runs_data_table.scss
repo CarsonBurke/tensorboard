@@ -102,15 +102,35 @@ tb-data-table-header-cell {
     padding-left: 16px;
     flex-grow: 1;
   }
+
+  &.invalid {
+    $_error-color: mat.m2-get-color-from-palette(tb_theme.$tb-warn, 800);
+
+    color: $_error-color;
+
+    .error-icon {
+      color: $_error-color;
+      flex: none;
+      margin-right: 12px;
+    }
+  }
 }
 
 .selection-status-bar {
   @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
   align-items: center;
   display: flex;
+  box-sizing: border-box;
   gap: 6px;
-  justify-content: space-between;
+  height: 35px;
   padding: 4px 12px 6px 16px;
+
+  .run-count {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    font-size: 12px;
+    margin-right: auto;
+    white-space: nowrap;
+  }
 
   button {
     border-radius: 12px;

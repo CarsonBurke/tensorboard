@@ -599,13 +599,13 @@ describe('runs_table', () => {
         const toggleBtn = fixture.debugElement.query(
           By.css('.selected-only-toggle')
         );
-        expect(toggleBtn.nativeElement.textContent.trim()).toBe('Selected (1)');
+        expect(toggleBtn.nativeElement.textContent.trim()).toBe('1 selected');
         toggleBtn.nativeElement.click();
         fixture.detectChanges();
 
-        expect(runsDataTable.componentInstance.data.map((d: any) => d.id)).toEqual([
-          'id1',
-        ]);
+        expect(
+          runsDataTable.componentInstance.data.map((d: any) => d.id)
+        ).toEqual(['id1']);
 
         const clearBtn = fixture.debugElement.query(
           By.css('.clear-selection-button')

@@ -41,6 +41,7 @@ import {
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {isValidRegex} from '../../../util/matcher';
 import {memoize} from '../../../util/memoize';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
@@ -101,6 +102,9 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   visibleData: TableData[] = [];
   topSpacerHeightInPx = 0;
   bottomSpacerHeightInPx = 0;
+  isRegexFilterValid = true;
+  runCountLabel = '';
+  selectAllLabel = '';
 
   private renderedData: TableData[] | null = null;
   private renderedStart = -1;
@@ -196,6 +200,35 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     ) {
       this.updateVisibleData();
     }
+    if (changes['regexFilter']) {
+      this.isRegexFilterValid = isValidRegex(this.regexFilter ?? '');
+    }
+    if (
+      changes['data'] ||
+      changes['catalog'] ||
+      changes['regexFilter'] ||
+      changes['showSelectedOnly']
+    ) {
+      this.updateRunCountLabels();
+    }
+  }
+
+  /**
+   * States how many runs the list holds, which is also how many the header
+   * checkbox acts on. In paged mode that is far more than the rows loaded.
+   */
+  private updateRunCountLabels() {
+    const count = this.catalog
+      ? Object.values(this.catalog.totals).reduce((sum, n) => sum + n, 0)
+      : this.data?.length ?? 0;
+    const runs = `${count.toLocaleString()} ${count === 1 ? 'run' : 'runs'}`;
+    const matching = this.regexFilter ? 'matching ' : '';
+    this.runCountLabel = this.regexFilter
+      ? `${count.toLocaleString()} ${count === 1 ? 'match' : 'matches'}`
+      : runs;
+    this.selectAllLabel = `Toggle all ${count.toLocaleString()} ${matching}${
+      count === 1 ? 'run' : 'runs'
+    }`;
   }
 
   ngOnDestroy() {
@@ -389,7 +422,9 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     this.onAllSelectionToggle.emit(this.data?.map((row) => row.id));
   }
 
-  onFilterKeyUp(event: KeyboardEvent) {
+  // `input` rather than a key event: pasting, dropping, cutting from the context
+  // menu and input methods all change the text without a key press.
+  onFilterInput(event: Event) {
     const input = event.target! as HTMLInputElement;
     this.onRegexFilterChange.emit(input.value);
   }

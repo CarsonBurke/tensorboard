@@ -52,7 +52,7 @@ import {
   RunTableExperimentItem,
 } from '../../../runs/views/runs_table/types';
 import {hasOwn} from '../../../util/lang';
-import {matchRunToRegex} from '../../../util/matcher';
+import {isValidRegex, matchRunToRegex} from '../../../util/matcher';
 import {isSingleRunPlugin, PluginType} from '../../data_source';
 import {
   getNonEmptyCardIdsWithMetadata,
@@ -131,15 +131,6 @@ const getScalarTagsForRunSelection = createSelector(
     return tags;
   }
 );
-
-function isValidRegex(regexString: string): boolean {
-  try {
-    new RegExp(regexString);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 const getSortedNonEmptyCardIdsWithMetadata = createSelector(
   getNonEmptyCardIdsWithMetadata,
