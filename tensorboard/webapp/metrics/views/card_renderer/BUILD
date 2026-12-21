@@ -351,6 +351,7 @@ tf_ng_module(
         "//tensorboard/webapp/runs/store:types",
         "//tensorboard/webapp/types",
         "//tensorboard/webapp/types:ui",
+        "//tensorboard/webapp/util:run_names",
         "//tensorboard/webapp/util:value_formatter",
         "//tensorboard/webapp/widgets:resize_detector",
         "//tensorboard/webapp/widgets/card_fob",

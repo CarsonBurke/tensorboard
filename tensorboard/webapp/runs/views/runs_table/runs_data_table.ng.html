@@ -58,6 +58,7 @@ limitations under the License.
     [columnFilters]="columnFilters"
     [loading]="loading"
     [shouldAddBorders]="true"
+    [addColumnSize]="AddColumnSize.SMALL"
     (sortDataBy)="sortDataBy.emit($event)"
     (orderColumns)="orderColumns.emit($event)"
     (addColumn)="addColumn.emit($event)"
@@ -111,14 +112,30 @@ limitations under the License.
           <ng-container *ngFor="let header of extendHeaders(headers)">
             <tb-data-table-content-cell
               [header]="header"
-              [datum]="$any(dataRow[header.name])"
+              [datum]="header.name === 'run' ? $any(undefined) : $any(dataRow[header.name])"
               [ngClass]="['table-column-' + header.name]"
             >
               <ng-container [ngSwitch]="header.name">
+                <span
+                  *ngSwitchCase="'run'"
+                  class="run-name"
+                  [title]="dataRow['run']"
+                >
+                  <ng-container
+                    *ngIf="$any(dataRow['run']) | runNameParts as name"
+                    ><span class="text"
+                      ><span class="head">{{ name.head }}</span
+                      ><span class="tail">{{ name.tail }}</span></span
+                    ><span *ngIf="name.time" class="time"
+                      >{{ name.time }}</span
+                    ></ng-container
+                  >
+                </span>
                 <span *ngSwitchCase="'color'" class="color-container">
                   <button
                     class="run-color-swatch"
-                    [style.background]="dataRow['color']"
+                    [class.unselected]="!dataRow['selected']"
+                    [style.color]="dataRow['color']"
                     [colorPicker]="$any(dataRow['color'])"
                     [cpDialogDisplay]="'popup'"
                     [cpPositionOffset]="'-20'"

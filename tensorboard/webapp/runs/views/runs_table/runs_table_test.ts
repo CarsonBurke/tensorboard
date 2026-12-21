@@ -51,6 +51,7 @@ import {FilterInputModule} from '../../../widgets/filter_input/filter_input_modu
 import {RangeInputModule} from '../../../widgets/range_input/range_input_module';
 import {DomainType} from '../../data_source/runs_data_source_types';
 import {buildRun} from '../../store/testing';
+import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
@@ -103,6 +104,7 @@ describe('runs_table', () => {
         ExperimentAliasModule,
       ],
       declarations: [
+        RunNamePartsPipe,
         RunsDataTable,
         RunsGroupMenuButtonComponent,
         RunsGroupMenuButtonContainer,
@@ -603,9 +605,9 @@ describe('runs_table', () => {
         toggleBtn.nativeElement.click();
         fixture.detectChanges();
 
-        expect(runsDataTable.componentInstance.data.map((d: any) => d.id)).toEqual([
-          'id1',
-        ]);
+        expect(
+          runsDataTable.componentInstance.data.map((d: any) => d.id)
+        ).toEqual(['id1']);
 
         const clearBtn = fixture.debugElement.query(
           By.css('.clear-selection-button')

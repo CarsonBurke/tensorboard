@@ -39,12 +39,13 @@ import {
   IntervalFilter,
   ReorderColumnEvent,
   AddColumnEvent,
+  AddColumnSize,
 } from '../../../widgets/data_table/types';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {memoize} from '../../../util/memoize';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
-const ROW_HEIGHT_IN_PX = 48;
+const ROW_HEIGHT_IN_PX = 32;
 const OVERSCAN_ROWS = 10;
 const INITIAL_RENDERED_ROWS = 50;
 // Browser layout engines cannot represent arbitrarily tall scroll elements.
@@ -94,6 +95,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     @Optional() private readonly ngZone?: NgZone
   ) {}
 
+  AddColumnSize = AddColumnSize;
   ColumnHeaderType = ColumnHeaderType;
   SortingOrder = SortingOrder;
   runStartTimeSortKey = RUN_START_TIME_SORT_KEY;
@@ -130,6 +132,8 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   extendHeaders = memoize(this.internalExtendHeaders);
 
   private internalExtendHeaders(headers: ColumnHeader[]) {
+    // The color comes right after the checkbox that turns it on, where it stays
+    // visible however long the names and however many the columns.
     return ([] as Array<ColumnHeader>).concat(
       [
         {
@@ -138,16 +142,14 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
           type: ColumnHeaderType.CUSTOM,
           enabled: true,
         },
-      ],
-      headers,
-      [
         {
           name: 'color',
           displayName: '',
           type: ColumnHeaderType.COLOR,
           enabled: true,
         },
-      ]
+      ],
+      headers
     );
   }
 

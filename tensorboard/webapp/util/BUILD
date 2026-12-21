@@ -12,6 +12,13 @@ tf_ts_library(
 )
 
 tf_ts_library(
+    name = "run_names",
+    srcs = [
+        "run_names.ts",
+    ],
+)
+
+tf_ts_library(
     name = "string",
     srcs = [
         "string.ts",
@@ -106,6 +113,7 @@ tf_ts_library(
         "matcher_test.ts",
         "memoize_test.ts",
         "ngrx_test.ts",
+        "run_names_test.ts",
         "string_test.ts",
         "ui_selectors_test.ts",
         "value_formatter_test.ts",
@@ -117,6 +125,7 @@ tf_ts_library(
         ":matcher",
         ":memoize",
         ":ngrx",
+        ":run_names",
         ":string",
         ":ui_selectors",
         ":value_formatter",

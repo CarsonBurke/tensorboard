@@ -41,6 +41,7 @@ import {
 } from '../../../widgets/data_table/types';
 import {FilterInputModule} from '../../../widgets/filter_input/filter_input_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
@@ -159,7 +160,7 @@ describe('runs_data_table', () => {
         MatCheckboxModule,
         MatMenuModule,
       ],
-      declarations: [TestableComponent, RunsDataTable],
+      declarations: [TestableComponent, RunsDataTable, RunNamePartsPipe],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
   });
@@ -190,10 +191,10 @@ describe('runs_data_table', () => {
 
     expect(headers.length).toBe(5);
     expect(headers[0].componentInstance.header.name).toEqual('selected');
-    expect(headers[1].componentInstance.header.name).toEqual('run');
-    expect(headers[2].componentInstance.header.name).toEqual('disabled_header');
-    expect(headers[3].componentInstance.header.name).toEqual('other_header');
-    expect(headers[4].componentInstance.header.name).toEqual('color');
+    expect(headers[1].componentInstance.header.name).toEqual('color');
+    expect(headers[2].componentInstance.header.name).toEqual('run');
+    expect(headers[3].componentInstance.header.name).toEqual('disabled_header');
+    expect(headers[4].componentInstance.header.name).toEqual('other_header');
   });
 
   it('projects content for each header, selected, and color column', () => {
@@ -207,10 +208,10 @@ describe('runs_data_table', () => {
 
     expect(cells.length).toBe(5);
     expect(cells[0].componentInstance.header.name).toEqual('selected');
-    expect(cells[1].componentInstance.header.name).toEqual('run');
-    expect(cells[2].componentInstance.header.name).toEqual('disabled_header');
-    expect(cells[3].componentInstance.header.name).toEqual('other_header');
-    expect(cells[4].componentInstance.header.name).toEqual('color');
+    expect(cells[1].componentInstance.header.name).toEqual('color');
+    expect(cells[2].componentInstance.header.name).toEqual('run');
+    expect(cells[3].componentInstance.header.name).toEqual('disabled_header');
+    expect(cells[4].componentInstance.header.name).toEqual('other_header');
   });
 
   it('renders the sort control in the run header', () => {
@@ -482,6 +483,38 @@ describe('runs_data_table', () => {
     expect(updatedRow.textContent).toContain('Renamed');
   });
 
+  it('shows the end of a long name and the time it stands for', () => {
+    const run = 'HalfCheetah-v4__ppo_clip_anneal_ctrl__1__1700000000';
+    const fixture = createComponent({
+      data: [{id: 'runid', run}],
+    });
+    const name = fixture.debugElement.query(By.css('.run-name'));
+    const text = (css: string) =>
+      name.query(By.css(css)).nativeElement.textContent;
+
+    expect(name.nativeElement.title).toBe(run);
+    expect(text('.head') + text('.tail')).toBe(
+      'HalfCheetah-v4__ppo_clip_anneal_ctrl__1'
+    );
+    expect(text('.tail')).toBe('neal_ctrl__1');
+    expect(text('.time')).toContain('2023');
+  });
+
+  it('fills the color swatch of selected runs only', () => {
+    const fixture = createComponent({
+      data: [
+        {id: 'run1', run: 'run1', color: 'orange', selected: true},
+        {id: 'run2', run: 'run2', color: 'blue', selected: false},
+      ],
+    });
+
+    expect(
+      fixture.debugElement
+        .queryAll(By.css('.run-color-swatch'))
+        .map((swatch) => swatch.nativeElement.matches('.unselected'))
+    ).toEqual([false, true]);
+  });
+
   it('only renders the visible window of a large run list', () => {
     const data = Array.from({length: 100}, (_, index) => ({
       id: `run${index}`,
@@ -489,8 +522,8 @@ describe('runs_data_table', () => {
     }));
     const fixture = createComponent({
       data,
-      scrollTop: 80 * 48,
-      viewportHeight: 10 * 48,
+      scrollTop: 80 * 32,
+      viewportHeight: 10 * 32,
     });
 
     expect(
@@ -610,7 +643,7 @@ describe('runs_data_table', () => {
     const fixture = createComponent({
       data: manyRuns,
       scrollTop: 0,
-      viewportHeight: 10 * 48,
+      viewportHeight: 10 * 32,
     });
     const hostEl = fixture.debugElement.query(By.directive(RunsDataTable))
       .nativeElement as HTMLElement;
@@ -631,7 +664,7 @@ describe('runs_data_table', () => {
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
 
     // Scrolling the hovered row out of the virtual viewport clears the highlight.
-    fixture.componentInstance.scrollTop = 60 * 48;
+    fixture.componentInstance.scrollTop = 60 * 32;
     fixture.detectChanges();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
 
@@ -657,7 +690,9 @@ describe('runs_data_table', () => {
     fixture.detectChanges();
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     hostEl.dispatchEvent(new MouseEvent('mouseleave'));
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
@@ -665,7 +700,9 @@ describe('runs_data_table', () => {
     // Hover again and destroy -> highlight clears.
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     fixture.destroy();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
