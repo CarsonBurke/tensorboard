@@ -17,20 +17,31 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  EventEmitter,
+  Input,
+  Output,
   Inject,
   NgZone,
   OnDestroy,
   OnInit,
 } from '@angular/core';
-import {Store} from '@ngrx/store';
+import {createSelector, Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
 import {map, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
 import {manualReload} from '../../../core/actions';
+import {
+  getCurrentRouteRunSelection,
+  getPlugins,
+  getRunSelectorRegexFilter,
+} from '../../../selectors';
 import {DataLoadState} from '../../../types/data';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   allCardViewBoxesReset,
+  metricsChangeCardColumns,
+  metricsChangeScalarSmoothing,
+  metricsChangeXAxisType,
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
   metricsShowAllPlugins,
@@ -38,12 +49,64 @@ import {
 } from '../../actions';
 import {
   getMetricsFilteredPluginTypes,
+  getMetricsCardColumns,
+  getMetricsCardMinWidth,
+  getMetricsScalarSmoothing,
+  getMetricsXAxisType,
+  getMetricsCatalogEnabled,
+  getMetricsCatalogTotalGroups,
   getMetricsTagFilter,
   getMetricsTagMetadataLoadState,
   isMetricsSettingsPaneOpen,
   isMetricsSlideoutMenuOpen,
 } from '../../store';
-import {PluginType} from '../../types';
+import {PluginType, XAxisType} from '../../types';
+import {getSortedRenderableCardIdsWithMetadata} from './common_selectors';
+
+// A catalog page is only a window into the logdir. Use the plugin listing
+// instead of inferring availability from cards in the current viewport.
+const getAvailablePlugins = createSelector(
+  getPlugins,
+  (plugins) =>
+    new Set(
+      Object.values(PluginType).filter(
+        (plugin) => plugins[plugin]?.enabled !== false
+      )
+    )
+);
+
+const getEmptyMessage = createSelector(
+  getMetricsTagMetadataLoadState,
+  getCurrentRouteRunSelection,
+  getRunSelectorRegexFilter,
+  getMetricsFilteredPluginTypes,
+  getMetricsCatalogEnabled,
+  getMetricsCatalogTotalGroups,
+  getSortedRenderableCardIdsWithMetadata,
+  (load, selection, regex, plugins, catalog, groups, cards) => {
+    if (
+      load.state === DataLoadState.FAILED &&
+      load.lastLoadedTimeInMs === null
+    ) {
+      return 'Could not load metrics. Refresh to try again.';
+    }
+    if (load.state !== DataLoadState.LOADED) return '';
+    if (selection && !Array.from(selection.values()).some(Boolean)) {
+      return regex
+        ? 'No selected runs match the run filter. Edit the filter or select a matching run.'
+        : 'Select a run to see its metrics.';
+    }
+    const hasGroups = catalog
+      ? groups > 0
+      : plugins.size
+      ? cards.some((card) => plugins.has(card.plugin))
+      : cards.length > 0;
+    if (hasGroups) return '';
+    return plugins.size
+      ? 'No metrics match the selected visualization types. Choose All to clear the filter.'
+      : 'No metrics found. Check the log directory or refresh after logging data.';
+  }
+);
 
 const BLOCKING_OVERLAY_SELECTOR =
   '.cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
@@ -74,9 +137,7 @@ function isEditableElement(target: EventTarget | null): boolean {
   }
   const tagName = target.tagName;
   return (
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable
+    tagName === 'TEXTAREA' || tagName === 'SELECT' || target.isContentEditable
   );
 }
 
@@ -85,6 +146,17 @@ function isEditableElement(target: EventTarget | null): boolean {
   selector: 'metrics-main-view',
   template: `
     <metrics-main-view-component
+      [focusCharts]="focusCharts"
+      (focusChartsChange)="focusChartsChange.emit($event)"
+      [cardColumns]="cardColumns$ | async"
+      [cardMinWidth]="cardMinWidth$ | async"
+      [scalarSmoothing]="scalarSmoothing$ | async"
+      [xAxisType]="xAxisType$ | async"
+      [availablePlugins]="availablePlugins$ | async"
+      [emptyMessage]="emptyMessage$ | async"
+      (cardColumnsChanged)="onCardColumnsChanged($event)"
+      (scalarSmoothingChanged)="onScalarSmoothingChanged($event)"
+      (xAxisTypeChanged)="onXAxisTypeChanged($event)"
       [showFilteredView]="showFilteredView$ | async"
       [isSidepaneOpen]="isSidepaneOpen$ | async"
       [initialTagsLoading]="initialTagsLoading$ | async"
@@ -102,6 +174,15 @@ function isEditableElement(target: EventTarget | null): boolean {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainViewContainer implements OnInit, OnDestroy {
+  @Input() focusCharts = false;
+  @Output() focusChartsChange = new EventEmitter<boolean>();
+
+  readonly cardColumns$;
+  readonly cardMinWidth$;
+  readonly scalarSmoothing$;
+  readonly xAxisType$;
+  readonly availablePlugins$;
+  readonly emptyMessage$;
   private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(
@@ -111,6 +192,12 @@ export class MainViewContainer implements OnInit, OnDestroy {
     private readonly hostRef: ElementRef<HTMLElement>,
     @Inject(DOCUMENT) private readonly document: Document
   ) {
+    this.cardColumns$ = this.store.select(getMetricsCardColumns);
+    this.cardMinWidth$ = this.store.select(getMetricsCardMinWidth);
+    this.scalarSmoothing$ = this.store.select(getMetricsScalarSmoothing);
+    this.xAxisType$ = this.store.select(getMetricsXAxisType);
+    this.availablePlugins$ = this.store.select(getAvailablePlugins);
+    this.emptyMessage$ = this.store.select(getEmptyMessage);
     this.isSidepaneOpen$ = this.store.select(isMetricsSettingsPaneOpen);
     this.initialTagsLoading$ = this.store
       .select(getMetricsTagMetadataLoadState)
@@ -218,7 +305,8 @@ export class MainViewContainer implements OnInit, OnDestroy {
       }
       case 'f': {
         if (event.shiftKey) break;
-        const dashboardRoot = host.closest('metrics-dashboard') ?? this.document;
+        const dashboardRoot =
+          host.closest('metrics-dashboard') ?? this.document;
         const runInput = dashboardRoot.querySelector<HTMLInputElement>(
           'runs-data-table .run-filter input'
         );
@@ -227,6 +315,12 @@ export class MainViewContainer implements OnInit, OnDestroy {
           runInput.focus();
           runInput.select();
         }
+        break;
+      }
+      case 'g': {
+        if (event.shiftKey) break;
+        event.preventDefault();
+        this.ngZone.run(() => this.focusChartsChange.emit(!this.focusCharts));
         break;
       }
       case 'r': {
@@ -278,6 +372,18 @@ export class MainViewContainer implements OnInit, OnDestroy {
       default:
         break;
     }
+  }
+
+  onCardColumnsChanged(cardColumns: number | null) {
+    this.store.dispatch(metricsChangeCardColumns({cardColumns}));
+  }
+
+  onXAxisTypeChanged(xAxisType: XAxisType) {
+    this.store.dispatch(metricsChangeXAxisType({xAxisType}));
+  }
+
+  onScalarSmoothingChanged(smoothing: number) {
+    this.store.dispatch(metricsChangeScalarSmoothing({smoothing}));
   }
 
   onSettingsButtonClicked() {

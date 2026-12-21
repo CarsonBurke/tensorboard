@@ -22,6 +22,14 @@ limitations under the License.
   position: relative;
 }
 
+:host(.focus-charts) {
+  .sidebar,
+  .resizer,
+  .expand-collapsed-sidebar {
+    display: none;
+  }
+}
+
 .sidebar {
   max-width: 80vw;
   position: relative;
@@ -67,7 +75,8 @@ limitations under the License.
     width: 100%;
   }
 
-  &:hover {
+  &:hover,
+  &:focus-visible {
     border-color: #ccc;
     outline: 3px solid #ccc;
     z-index: 1;
@@ -90,7 +99,8 @@ limitations under the License.
   display: flex;
   align-items: center;
 
-  &:hover {
+  &:hover,
+  &:focus-within {
     opacity: 0.8;
   }
 

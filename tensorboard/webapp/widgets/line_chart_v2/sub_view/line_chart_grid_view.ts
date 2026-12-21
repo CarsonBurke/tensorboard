@@ -58,12 +58,13 @@ import {
       }
 
       line {
-        stroke: #ccc;
+        stroke: currentColor;
+        stroke-opacity: 0.15;
         stroke-width: 1px;
       }
 
       .zero {
-        stroke: #aaa;
+        stroke-opacity: 0.32;
         stroke-width: 1.5px;
       }
     `,

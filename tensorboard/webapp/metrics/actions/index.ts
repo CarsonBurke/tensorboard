@@ -113,6 +113,11 @@ export const metricsChangeXAxisType = createAction(
   props<{xAxisType: XAxisType}>()
 );
 
+export const metricsChangeCardColumns = createAction(
+  '[Metrics] Change maximum card columns',
+  props<{cardColumns: number | null}>()
+);
+
 export const metricsChangeCardWidth = createAction(
   '[Metrics] Metrics Setting Change Card Width',
   props<{cardMinWidth: number}>()

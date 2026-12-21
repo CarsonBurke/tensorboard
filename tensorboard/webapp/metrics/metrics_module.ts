@@ -29,6 +29,7 @@ import {
 import {MetricsEffects} from './effects';
 import {MetricsLocalStorageEffects} from './local_storage/metrics_local_storage_effects';
 import {
+  getMetricsCardColumns,
   getMetricsCardMinWidth,
   getMetricsIgnoreOutliers,
   getMetricsIsTooltipRowsLimitEnabled,
@@ -108,9 +109,16 @@ export function getMetricsTimeSeriesSettingsPaneOpen() {
 }
 
 export function getMetricsTimeSeriesCardMinWidth() {
-  return createSelector(getMetricsCardMinWidth, (cardMinWidth) => {
-    return {timeSeriesCardMinWidth: cardMinWidth};
-  });
+  return createSelector(
+    getMetricsCardMinWidth,
+    getMetricsCardColumns,
+    (cardMinWidth, cardColumns) => {
+      return {
+        timeSeriesCardMinWidth: cardMinWidth,
+        timeSeriesCardColumns: cardColumns,
+      };
+    }
+  );
 }
 export function getMetricsTimeSeriesStepSelectorEnabled() {
   return createSelector(getMetricsStepSelectorEnabled, (isEnabled) => {

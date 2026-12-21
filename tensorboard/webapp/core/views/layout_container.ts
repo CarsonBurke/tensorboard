@@ -36,6 +36,8 @@ import {
     <button
       *ngIf="(width$ | async) === 0"
       class="expand-collapsed-sidebar"
+      aria-label="Show runs"
+      title="Show runs"
       (click)="expandSidebar()"
     >
       <mat-icon svgIcon="expand_more_24px"></mat-icon>
@@ -55,6 +57,11 @@ import {
         <button
           mat-button
           class="full-screen-btn"
+          [attr.aria-label]="
+            (runsTableFullScreen$ | async)
+              ? 'Exit full-screen runs'
+              : 'Show runs full screen'
+          "
           [ngClass]="(runsTableFullScreen$ | async) ? 'collapse' : 'expand'"
           (click)="toggleFullScreen()"
         >
@@ -70,8 +77,16 @@ import {
       </div>
     </nav>
     <div
-      *ngIf="((width$ | async) ?? 0) > 0"
+      *ngIf="((width$ | async) ?? 0) > 0 && !(runsTableFullScreen$ | async)"
       class="resizer"
+      role="separator"
+      tabindex="0"
+      aria-orientation="vertical"
+      aria-label="Resize runs"
+      title="Drag to resize runs. Double-click to collapse."
+      [attr.aria-valuenow]="width$ | async"
+      (keydown)="resizeFromKeyboard($event)"
+      (dblclick)="collapseSidebar()"
       (mousedown)="resizeGrabbed()"
     ></div>
     <ng-content select="[main]"></ng-content>
@@ -138,6 +153,30 @@ export class LayoutContainer implements OnDestroy {
 
   resizeGrabbed() {
     this.resizing = true;
+  }
+
+  collapseSidebar() {
+    this.store.dispatch(sideBarWidthChanged({widthInPercent: 0}));
+  }
+
+  resizeFromKeyboard(event: KeyboardEvent) {
+    if (event.key === 'Home' || event.key === 'Enter') {
+      event.preventDefault();
+      this.collapseSidebar();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const width = Number(
+        (event.currentTarget as HTMLElement).getAttribute('aria-valuenow')
+      );
+      this.store.dispatch(
+        sideBarWidthChanged({
+          widthInPercent: Math.min(
+            80,
+            width + (event.key === 'ArrowLeft' ? -2 : 2)
+          ),
+        })
+      );
+    }
   }
 
   expandSidebar() {

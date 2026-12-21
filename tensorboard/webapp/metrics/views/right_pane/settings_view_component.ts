@@ -36,12 +36,6 @@ import {
 const SLIDER_AUDIT_TIME_MS = 250;
 
 /**
- * Minimum card width ranges from 335 to 735 px.
- */
-const MAX_CARD_WIDTH_SLIDER_VALUE = 735;
-const MIN_CARD_WIDTH_SLIDER_VALUE = 335;
-
-/**
  * When smoothing === 1, all lines become flat on the x-axis, which is not
  * useful at all. Use a maximum smoothing value < 1.
  */
@@ -130,16 +124,6 @@ export class SettingsViewComponent {
   @Input() xAxisType!: XAxisType;
   @Output() xAxisTypeChanged = new EventEmitter<XAxisType>();
 
-  readonly MAX_CARD_WIDTH_SLIDER_VALUE = MAX_CARD_WIDTH_SLIDER_VALUE;
-  readonly MIN_CARD_WIDTH_SLIDER_VALUE = MIN_CARD_WIDTH_SLIDER_VALUE;
-  readonly cardWidthSliderChanged$ = new EventEmitter<number>();
-  @Input() cardMinWidth!: number;
-  @Output()
-  cardWidthChanged = this.cardWidthSliderChanged$.pipe(
-    auditTime(SLIDER_AUDIT_TIME_MS)
-  );
-  @Output() cardWidthReset = new EventEmitter<void>();
-
   readonly HistogramModeDropdownOptions: DropdownOption[] = [
     {value: HistogramMode.OFFSET, displayText: 'Offset'},
     {value: HistogramMode.OVERLAY, displayText: 'Overlay'},
@@ -224,7 +208,6 @@ export class SettingsViewComponent {
 
 export const TEST_ONLY = {
   SLIDER_AUDIT_TIME_MS,
-  MIN_CARD_WIDTH_SLIDER_VALUE,
   MAX_SMOOTHING_VALUE,
   TOOLTIP_ROWS_LIMIT_MIN,
 };

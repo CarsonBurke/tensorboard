@@ -22,7 +22,6 @@ import * as selectors from '../../../selectors';
 import {TimeSelectionToggleAffordance} from '../../../widgets/card_fob/card_fob_types';
 import {
   linkedTimeToggled,
-  metricsChangeCardWidth,
   metricsChangeHistogramMode,
   metricsChangeImageBrightness,
   metricsChangeImageContrast,
@@ -30,7 +29,6 @@ import {
   metricsChangeTooltipSort,
   metricsChangeXAxisType,
   metricsEnableSavingPinsToggled,
-  metricsResetCardWidth,
   metricsResetImageBrightness,
   metricsResetImageContrast,
   metricsScalarPartitionNonMonotonicXToggled,
@@ -64,9 +62,6 @@ import {
       (tooltipRowsLimitChanged)="onTooltipRowsLimitChanged($event)"
       [xAxisType]="xAxisType$ | async"
       (xAxisTypeChanged)="onXAxisTypeChanged($event)"
-      [cardMinWidth]="cardMinWidth$ | async"
-      (cardWidthChanged)="onCardWidthChanged($event)"
-      (cardWidthReset)="onCardWidthReset()"
       [histogramMode]="histogramMode$ | async"
       (histogramModeChanged)="onHistogramModeChanged($event)"
       [scalarSmoothing]="scalarSmoothing$ | async"
@@ -151,7 +146,6 @@ export class SettingsViewContainer {
       selectors.getMetricsTooltipRowsLimit
     );
     this.xAxisType$ = this.store.select(selectors.getMetricsXAxisType);
-    this.cardMinWidth$ = this.store.select(selectors.getMetricsCardMinWidth);
     this.histogramMode$ = this.store.select(selectors.getMetricsHistogramMode);
     this.scalarSmoothing$ = this.store.select(
       selectors.getMetricsScalarSmoothing
@@ -191,7 +185,6 @@ export class SettingsViewContainer {
   readonly isTooltipRowsLimitEnabled$;
   readonly tooltipRowsLimit$;
   readonly xAxisType$;
-  readonly cardMinWidth$;
   readonly histogramMode$;
   readonly scalarSmoothing$;
   readonly scalarPartitionX$;
@@ -220,14 +213,6 @@ export class SettingsViewContainer {
 
   onXAxisTypeChanged(xAxisType: XAxisType) {
     this.store.dispatch(metricsChangeXAxisType({xAxisType}));
-  }
-
-  onCardWidthChanged(cardMinWidth: number) {
-    this.store.dispatch(metricsChangeCardWidth({cardMinWidth}));
-  }
-
-  onCardWidthReset() {
-    this.store.dispatch(metricsResetCardWidth());
   }
 
   onHistogramModeChanged(histogramMode: HistogramMode) {

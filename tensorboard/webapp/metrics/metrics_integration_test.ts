@@ -23,7 +23,7 @@ import {MetricsDashboardContainer} from './views/metrics_container';
 
 describe('metrics integration test', () => {
   const ByCss = {
-    SCALARS_SMOOTHING_INPUT: By.css('.scalars-smoothing input'),
+    SCALARS_SMOOTHING_INPUT: By.css('[aria-label="Scalar smoothing"]'),
     TOOLTIP_SORT_DROPDOWN: By.css('.tooltip-sort tb-dropdown'),
   };
 
@@ -52,6 +52,12 @@ describe('metrics integration test', () => {
 
       const input = fixture.debugElement.query(ByCss.SCALARS_SMOOTHING_INPUT);
       expect(input.nativeElement.value).toBe('0.6');
+
+      expect(fixture.debugElement.query(By.css('.settings-resizer'))).toBeNull();
+      fixture.debugElement
+        .query(By.css('.settings-button'))
+        .nativeElement.click();
+      fixture.detectChanges();
 
       const tooltipSortDropdown = fixture.debugElement.query(
         ByCss.TOOLTIP_SORT_DROPDOWN

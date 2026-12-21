@@ -451,6 +451,11 @@ export const getMetricsSettingOverrides = createSelector(
   }
 );
 
+export const getMetricsCardColumns = createSelector(
+  selectSettings,
+  (settings): number | null => settings.cardColumns ?? null
+);
+
 export const getMetricsCardMinWidth = createSelector(
   selectSettings,
   (settings): number | null => settings.cardMinWidth

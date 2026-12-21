@@ -20,7 +20,6 @@ import {
   Input,
   OnChanges,
   OnDestroy,
-  OnInit,
   Optional,
   Output,
   SimpleChanges,
@@ -53,7 +52,7 @@ export interface CardGridSizing {
   styleUrls: ['./card_grid_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CardGridComponent implements OnInit, OnChanges, OnDestroy {
+export class CardGridComponent implements OnChanges, OnDestroy {
   readonly PluginType = PluginType;
   gridTemplateColumn = '';
 
@@ -80,24 +79,14 @@ export class CardGridComponent implements OnInit, OnChanges, OnDestroy {
     @Optional() private readonly cdkScrollable: CdkScrollable | null
   ) {}
 
-  ngOnInit() {
-    if (this.isCardWidthValid(this.cardMinWidth)) {
-      this.gridTemplateColumn = `repeat(auto-fill, minmax(${this.cardMinWidth}px, 1fr))`;
-    }
-  }
-
   ngOnChanges(changes: SimpleChanges) {
     if (changes['pendingCards']) {
       this.placeholders = Array<null>(this.pendingCards ?? 0).fill(null);
     }
     if (changes['cardMinWidth']) {
-      const newCardWidth = changes['cardMinWidth'].currentValue;
-      if (this.isCardWidthValid(newCardWidth)) {
-        this.cardMinWidth = newCardWidth;
-        this.gridTemplateColumn = `repeat(auto-fill, minmax(${this.cardMinWidth}px, 1fr))`;
-      } else {
-        this.gridTemplateColumn = '';
-      }
+      this.gridTemplateColumn = this.isCardWidthValid(this.cardMinWidth)
+        ? `repeat(auto-fill, minmax(min(100%, ${this.cardMinWidth}px), 1fr))`
+        : '';
     }
   }
 

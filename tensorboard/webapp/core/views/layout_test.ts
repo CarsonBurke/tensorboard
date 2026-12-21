@@ -157,6 +157,19 @@ describe('layout test', () => {
   });
 
   describe('interactions', () => {
+    it('allows keyboard resizing and collapse', () => {
+      const fixture = TestBed.createComponent(TestableComponent);
+      fixture.detectChanges();
+      const separator = fixture.debugElement.query(byCss.RESIZER).nativeElement;
+      separator.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'ArrowRight'})
+      );
+      separator.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home'}));
+      expect(dispatchedActions).toEqual([
+        sideBarWidthChanged({widthInPercent: 12}),
+        sideBarWidthChanged({widthInPercent: 0}),
+      ]);
+    });
     function triggerMouseMove(
       fixture: ComponentFixture<TestableComponent>,
       clientX: number,

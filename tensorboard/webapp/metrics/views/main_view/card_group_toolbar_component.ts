@@ -28,16 +28,12 @@ import {
       class="group-toolbar"
       i18n-aria-label="A button that allows user to expand a tag group."
       aria-label="Expand group"
+      [attr.aria-expanded]="isGroupExpanded"
+      [attr.aria-description]="groupName"
       (click)="groupExpansionToggled.emit()"
     >
       <span class="group-title-wrapper">
-        <span
-          class="group-title"
-          aria-role="heading"
-          aria-level="3"
-          title="{{ groupName }}"
-          >{{ groupName }}</span
-        >
+        <span class="group-title" title="{{ groupName }}">{{ groupName }}</span>
         <span *ngIf="numberOfCards > 1" class="group-card-count"
           >{{ numberOfCards | number }} cards</span
         >

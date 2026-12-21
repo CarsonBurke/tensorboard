@@ -46,10 +46,7 @@ $metrics-min-card-height: 320px;
     top: 0;
     z-index: 1;
 
-    box-shadow: 0px 2px 4px 0px rgba(#000, 15%);
-    @include tb_theme.tb-dark-theme {
-      box-shadow: 0px 2px 4px 0px rgba(#fff, 15%);
-    }
+    box-shadow: 0 1px 3px rgba(#000, 12%);
   }
 }
 
@@ -67,6 +64,14 @@ $metrics-min-card-height: 320px;
 @mixin metrics-card-controls {
   @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
   white-space: nowrap;
+
+  // Keep the pin discoverable and the control row stable when the pointer
+  // moves over a card. Touch and keyboard users always have access.
+  @media (hover: hover) and (pointer: fine) {
+    :host(:not(:hover):not(:focus-within)) & > button:not(.pin-button) {
+      opacity: 0;
+    }
+  }
 }
 
 @mixin metrics-empty-message {

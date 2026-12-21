@@ -31,6 +31,7 @@ limitations under the License.
       <button
         mat-icon-button
         i18n-aria-label="A button to pin a card."
+        class="pin-button"
         aria-label="Pin card"
         [attr.title]="isPinned ? 'Unpin card' : 'Pin card'"
         (click)="onPinClicked.emit(!isPinned)"

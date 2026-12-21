@@ -26,7 +26,7 @@ import {CardIdWithMetadata} from '../metrics_view_types';
   standalone: false,
   selector: 'metrics-pinned-view-component',
   template: `
-    <div class="group-toolbar">
+    <div class="group-toolbar" *ngIf="cardIdsWithMetadata.length">
       <div class="left-items">
         <mat-icon svgIcon="keep_24px"></mat-icon>
         <span class="group-text">
@@ -60,13 +60,10 @@ import {CardIdWithMetadata} from '../metrics_view_types';
       </div>
     </div>
     <metrics-card-grid
-      *ngIf="cardIdsWithMetadata.length; else emptyPinnedView"
+      *ngIf="cardIdsWithMetadata.length"
       [cardIdsWithMetadata]="cardIdsWithMetadata"
       [cardObserver]="cardObserver"
     ></metrics-card-grid>
-    <ng-template #emptyPinnedView>
-      <div class="empty-message">Pin cards for a quick view and comparison</div>
-    </ng-template>
   `,
   styleUrls: ['pinned_view_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,

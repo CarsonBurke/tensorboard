@@ -18,6 +18,7 @@ limitations under the License.
 @use '../common';
 
 :host {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -28,37 +29,95 @@ limitations under the License.
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 48px;
-  padding: 0 common.$metrics-preferred-gap;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-height: 46px;
+  padding: 4px 12px;
+  box-sizing: border-box;
 
   metrics-tag-filter {
-    flex: 1 1 100px;
+    flex: 1 1 160px;
+    min-width: 120px;
   }
 
   .right-items {
-    @include tb_theme.tb-theme-foreground-prop(border-left, border, 1px solid);
-    margin-left: common.$metrics-preferred-gap;
-    padding-left: common.$metrics-preferred-gap;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
   }
 }
 
-// TODO(tensorboard-team): this component currently uses `mat-button-toggle-group` without
-// projecting `mat-button-toggle` into it. This is an unsupported configuration that breaks
-// with some upcoming Angular Material changes. The following patch aims to preserve the old
-// appearance. Either the buttons should be replaced with `mat-button-toggle` or the
-// `mat-button-toggle-group` should be removed.
-mat-button-toggle-group.filter-view {
+.quick-setting {
+  @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.quick-setting select,
+.quick-setting input {
   @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(color, text);
+  @include tb_theme.tb-theme-background-prop(background-color, background);
+  font: inherit;
+  height: 30px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-setting input {
+  width: 70px;
+}
+
+@container (max-width: 1360px) {
+  .toolbar {
+    column-gap: 5px;
+
+    metrics-tag-filter {
+      flex-basis: 120px;
+    }
+  }
+
+  :host .toolbar .right-items button {
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .toolbar .chart-sync-controls .chart-sync-button {
+    padding: 0 6px;
+  }
+
+  .toolbar .quick-setting {
+    gap: 4px;
+  }
+
+  .settings-label {
+    display: none;
+  }
+
+  :host .settings-button {
+    min-width: 34px;
+    padding: 0;
+    mat-icon {
+      margin: 0;
+    }
+  }
 }
 
 .filter-view {
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  display: flex;
+  overflow: hidden;
   border-radius: 4px;
   flex: none;
-  margin-right: 5px;
 
   button {
-    $_height: 25px;
+    $_height: 28px;
 
     border-radius: 0;
     font-size: 12px;
@@ -66,7 +125,7 @@ mat-button-toggle-group.filter-view {
     height: $_height;
     line-height: $_height;
     min-width: unset;
-    padding: 0 12px;
+    padding: 0 8px;
 
     & + button {
       @include tb_theme.tb-theme-foreground-prop(
@@ -90,11 +149,11 @@ mat-button-toggle-group.filter-view {
   border-radius: 4px;
   display: inline-flex;
   flex: none;
-  margin-left: 4px;
+
   overflow: hidden;
 
   .chart-sync-button {
-    $_height: 25px;
+    $_height: 28px;
 
     border-radius: 0;
     font-size: 12px;
@@ -122,9 +181,26 @@ mat-button-toggle-group.filter-view {
   }
 }
 
+.analysis-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  &:not(:empty) {
+    @include tb_theme.tb-theme-foreground-prop(
+      border-bottom,
+      border,
+      1px solid
+    );
+    padding: 4px 12px;
+  }
+}
+
 .split-content {
   display: flex;
-  overflow-y: auto;
+  position: relative;
+  overflow: hidden;
   flex: 1;
 }
 
@@ -139,10 +215,7 @@ mat-button-toggle-group.filter-view {
   overflow-y: auto;
   will-change: transform, scroll-position;
 
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+  @include tb_theme.tb-dark-theme-background-prop(background-color, background);
 }
 
 .main {
@@ -156,8 +229,8 @@ mat-button-toggle-group.filter-view {
     background-color: #3a3a3a;
   }
   // The main area is a step above the sidebar surface in every variant.
-  @each $variant-id, $variant-background
-    in tb_theme.$tb-dark-background-variants
+  @each $variant-id,
+    $variant-background in tb_theme.$tb-dark-background-variants
   {
     @if ($variant-id != 'default') {
       @include tb_theme.tb-dark-theme-variant($variant-id) {
@@ -166,8 +239,10 @@ mat-button-toggle-group.filter-view {
     }
   }
 
+  scroll-padding-top: 42px;
+
   metrics-filtered-view,
-  metrics-pinned-view {
+  metrics-pinned-view:has(metrics-card-grid) {
     @include tb_theme.tb-theme-foreground-prop(
       border-bottom,
       border,
@@ -181,6 +256,12 @@ mat-button-toggle-group.filter-view {
   }
 }
 
+.empty-message {
+  @include common.metrics-empty-message;
+  margin-top: 28px;
+  font-style: normal;
+}
+
 .loading-container {
   align-items: center;
   display: flex;
@@ -190,7 +271,8 @@ mat-button-toggle-group.filter-view {
 
 .sidebar {
   @include tb_theme.tb-theme-foreground-prop(border-left, border, 1px solid);
-  flex: 0 0 250px;
+  flex: 0 0 var(--settings-width);
+  max-width: calc(100% - 6px);
 
   .header {
     @include tb_theme.tb-theme-foreground-prop(
@@ -243,24 +325,53 @@ mat-button-toggle-group.filter-view {
     tb_theme.$tb-background,
     background
   );
-  // Make the menu the full height minus the size of the toolbar.
-  height: calc(100% - 49px);
   position: absolute;
-  right: 50px;
-  top: 49px;
-  transition: all 0.75s ease;
-  visibility: hidden;
+  z-index: 2;
+  inset: 0 var(--settings-width) 0 auto;
+  display: none;
   width: 200px;
 
   @include tb_theme.tb-theme-foreground-prop(border-left, border, 1px solid);
 
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+  @include tb_theme.tb-dark-theme-background-prop(background-color, background);
 }
 
 .slide-out-menu-expanded {
-  right: 250px;
-  visibility: visible;
+  display: block;
+}
+
+.settings-resizer {
+  cursor: ew-resize;
+  touch-action: none;
+  flex: 0 0 5px;
+
+  &:hover,
+  &:focus-visible {
+    @include tb_theme.tb-theme-foreground-prop(
+      background-color,
+      secondary-text
+    );
+  }
+}
+
+// Leave the charts mounted underneath the drawer on narrow screens.
+@container (max-width: 760px) {
+  .sidebar {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: var(--settings-width);
+    z-index: 2;
+  }
+
+  .settings-resizer {
+    position: absolute;
+    inset: 0 var(--settings-width) 0 auto;
+    width: 5px;
+    z-index: 3;
+  }
+
+  .slide-out-menu {
+    z-index: 4;
+    right: min(var(--settings-width), calc(100% - 200px));
+  }
 }

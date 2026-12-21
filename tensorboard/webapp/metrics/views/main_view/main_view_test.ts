@@ -39,6 +39,7 @@ import {MockStore, provideMockStore} from '@ngrx/store/testing';
 import {of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
 import {manualReload} from '../../../core/actions';
+import {buildPluginMetadata} from '../../../core/testing';
 import {CustomizationModule} from '../../../customization/customization_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import * as selectors from '../../../selectors';
@@ -59,7 +60,7 @@ import {
   buildMetricsState,
   createCardMetadata,
 } from '../../testing';
-import {CardId} from '../../types';
+import {CardId, XAxisType} from '../../types';
 import {CardLazyLoader, CardObserver} from '../card_renderer/card_lazy_loader';
 import {CardIdWithMetadata} from '../metrics_view_types';
 import {CardGridComponent} from './card_grid_component';
@@ -71,6 +72,7 @@ import {
   CatalogCardGroup,
   CatalogGroupView,
   CatalogScrollWindow,
+  catalogGridColumns,
 } from './card_groups_component';
 import {CardGroupsContainer} from './card_groups_container';
 import * as common_selectors from './common_selectors';
@@ -244,6 +246,84 @@ describe('metrics main view', () => {
   });
 
   describe('toolbar', () => {
+    it('hides redundant filters and keeps a way to clear a stale filter', () => {
+      store.overrideSelector(selectors.getPlugins, {
+        scalars: buildPluginMetadata({enabled: true}),
+        images: buildPluginMetadata({enabled: false}),
+        histograms: buildPluginMetadata({enabled: false}),
+      });
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      expect(fixture.debugElement.query(By.css('.filter-view'))).toBeNull();
+      store.overrideSelector(
+        selectors.getMetricsFilteredPluginTypes,
+        new Set([PluginType.IMAGES])
+      );
+      store.refreshState();
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(By.css('[data-value="histogram"]'))
+      ).toBeNull();
+      fixture.debugElement
+        .query(By.css('[data-value="all"]'))
+        .nativeElement.click();
+      expect(dispatchedActions).toEqual([actions.metricsShowAllPlugins()]);
+    });
+
+    it('changes axis, smoothing and layout with settings closed', () => {
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      function change(label: string, value: string) {
+        const field = fixture.nativeElement.querySelector(
+          `[aria-label="${label}"]`
+        );
+        field.value = value;
+        field.dispatchEvent(new Event('change'));
+      }
+      change('Horizontal axis', XAxisType.RELATIVE);
+      change('Scalar smoothing', '1');
+      change('Chart columns', '3');
+      change('Chart columns', 'auto');
+      expect(dispatchedActions).toEqual([
+        actions.metricsChangeXAxisType({xAxisType: XAxisType.RELATIVE}),
+        actions.metricsChangeScalarSmoothing({smoothing: 0.999}),
+        actions.metricsChangeCardColumns({cardColumns: 3}),
+        actions.metricsChangeCardColumns({cardColumns: null}),
+      ]);
+    });
+
+    it('caps catalog columns and wraps before a chart becomes unreadable', () => {
+      expect(catalogGridColumns(1200, null, 4)).toBe(4);
+      expect(catalogGridColumns(1199, null, 4)).toBe(3);
+      expect(catalogGridColumns(3000, null, 2)).toBe(2);
+      expect(catalogGridColumns(3000, null, null)).toBe(8);
+      expect(catalogGridColumns(180, null, 3)).toBe(1);
+    });
+
+    it('distinguishes filtered runs from missing metrics', () => {
+      store.overrideSelector(selectors.getMetricsTagMetadataLoadState, {
+        state: DataLoadState.LOADED,
+        lastLoadedTimeInMs: 1,
+      });
+      store.overrideSelector(selectors.getRunSelectorRegexFilter, 'seed3');
+      store.overrideSelector(
+        selectors.getCurrentRouteRunSelection,
+        new Map([['r', false]])
+      );
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      const status = () =>
+        fixture.nativeElement.querySelector('[role="status"]').textContent;
+      expect(status()).toContain('No selected runs match');
+      store.overrideSelector(
+        selectors.getCurrentRouteRunSelection,
+        new Map([['r', true]])
+      );
+      store.refreshState();
+      fixture.detectChanges();
+      expect(status()).toContain('No metrics found');
+    });
+
     it('displays visible plugin type in the button toggle', () => {
       store.overrideSelector(
         selectors.getMetricsFilteredPluginTypes,
@@ -747,7 +827,9 @@ describe('metrics main view', () => {
         fixture: ComponentFixture<MainViewContainer>,
         newIndex: number
       ) {
-        const input = fixture.debugElement.query(By.css('input'));
+        const input = fixture.debugElement.query(
+          By.css('.pagination-input input')
+        );
         sendKeys(fixture, input, String(newIndex));
         sendKey(fixture, input, {
           type: KeyType.SPECIAL,
@@ -853,7 +935,7 @@ describe('metrics main view', () => {
           fixture.debugElement.query(By.css('.card-grid')).styles[
             'grid-template-columns'
           ]
-        ).toBe('repeat(auto-fill, minmax(500px, 1fr))');
+        ).toBe('repeat(auto-fill, minmax(min(100%, 500px), 1fr))');
       });
 
       it('does not set the max width with invalid width value', () => {
@@ -912,7 +994,7 @@ describe('metrics main view', () => {
           fixture.debugElement.query(By.css('.card-grid')).styles[
             'grid-template-columns'
           ]
-        ).toBe('repeat(auto-fill, minmax(500px, 1fr))');
+        ).toBe('repeat(auto-fill, minmax(min(100%, 500px), 1fr))');
 
         getMetricsCardMinWidthSubject.next(null);
         fixture.detectChanges();
@@ -1839,16 +1921,13 @@ describe('metrics main view', () => {
       return fixture.debugElement.query(By.directive(directive));
     }
 
-    it('shows an empty message only when there are no pinned cards', () => {
+    it('only shows a pinned section when there are pinned cards', () => {
       store.overrideSelector(common_selectors.getRenderablePinnedCards, []);
       const fixture = TestBed.createComponent(MainViewContainer);
       fixture.detectChanges();
 
-      const emptyMessage = 'Pin cards for a quick view and comparison';
       const pinnedViewDebugEl = queryDirective(fixture, PinnedViewContainer);
-      expect(pinnedViewDebugEl.nativeElement.textContent).toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.query(By.css('.group-toolbar'))).toBeNull();
 
       store.overrideSelector(common_selectors.getRenderablePinnedCards, [
         {cardId: 'card1', ...createCardMetadata()},
@@ -1856,9 +1935,7 @@ describe('metrics main view', () => {
       store.refreshState();
       fixture.detectChanges();
 
-      expect(pinnedViewDebugEl.nativeElement.textContent).not.toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.query(By.css('.group-toolbar'))).toBeTruthy();
     });
 
     it('shows pinned card copies', () => {
@@ -1960,6 +2037,9 @@ describe('metrics main view', () => {
         const fixture = TestBed.createComponent(MainViewContainer);
         fixture.detectChanges();
 
+        store.overrideSelector(common_selectors.getRenderablePinnedCards, [
+          {cardId: 'pinned', ...createCardMetadata()},
+        ]);
         store.overrideSelector(selectors.getLastPinnedCardTime, 100);
         store.refreshState();
         fixture.detectChanges();
@@ -2077,6 +2157,39 @@ describe('metrics main view', () => {
   });
 
   describe('sidepane', () => {
+    it('resizes settings with the keyboard within bounds', () => {
+      store.overrideSelector(selectors.isMetricsSettingsPaneOpen, true);
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      const separator =
+        fixture.nativeElement.querySelector('.settings-resizer');
+      function resize(key: string) {
+        separator.dispatchEvent(new KeyboardEvent('keydown', {key}));
+        fixture.detectChanges();
+        return Number(separator.getAttribute('aria-valuenow'));
+      }
+      expect(resize('ArrowLeft')).toBe(284);
+      expect(resize('Home')).toBe(240);
+      expect(resize('ArrowRight')).toBe(240);
+      expect(resize('End')).toBe(480);
+      expect(resize('ArrowLeft')).toBe(480);
+    });
+
+    it('focuses charts without overwriting the saved settings preference', () => {
+      store.overrideSelector(selectors.isMetricsSettingsPaneOpen, true);
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      const focus = jasmine.createSpy('focus');
+      fixture.componentInstance.focusChartsChange.subscribe(focus);
+      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'g'}));
+      expect(focus).toHaveBeenCalledOnceWith(true);
+      fixture.componentRef.setInput('focusCharts', true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.sidebar')).toBeNull();
+      fixture.nativeElement.querySelector('.settings-button').click();
+      expect(focus).toHaveBeenCalledWith(false);
+      expect(dispatchedActions).toEqual([]);
+    });
     it('renders settings pane opened when store says it is opened', () => {
       store.overrideSelector(selectors.isMetricsSettingsPaneOpen, true);
       const fixture = TestBed.createComponent(MainViewContainer);

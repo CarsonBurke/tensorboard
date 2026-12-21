@@ -543,7 +543,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       },
     },
     {
-      isSettingsPaneOpen: true,
+      isSettingsPaneOpen: false,
       isSlideoutMenuOpen: false,
       lastPinnedCardTime: 0,
       tableEditorSelectedTab: DataTableMode.SINGLE,
@@ -727,7 +727,16 @@ const reducer = createReducer(
     ) {
       metricsSettings.tooltipSort = partialSettings.tooltipSort;
     }
-    if (typeof partialSettings.timeSeriesCardMinWidth === 'number') {
+    const columns = partialSettings.timeSeriesCardColumns;
+    if (
+      typeof columns === 'number' &&
+      Number.isInteger(columns) &&
+      columns >= 1 &&
+      columns <= 4
+    ) {
+      metricsSettings.cardColumns = columns;
+      metricsSettings.cardMinWidth = null;
+    } else if (typeof partialSettings.timeSeriesCardMinWidth === 'number') {
       metricsSettings.cardMinWidth = partialSettings.timeSeriesCardMinWidth;
     }
     if (typeof partialSettings.ignoreOutliers === 'boolean') {
@@ -1170,11 +1179,29 @@ const reducer = createReducer(
       },
     };
   }),
+  on(actions.metricsChangeCardColumns, (state, {cardColumns}) => {
+    if (
+      cardColumns !== null &&
+      (!Number.isInteger(cardColumns) || cardColumns < 1 || cardColumns > 4)
+    ) {
+      return state;
+    }
+    // Retain saved pixel widths until the user explicitly chooses a layout.
+    return {
+      ...state,
+      settingOverrides: {
+        ...state.settingOverrides,
+        cardColumns,
+        cardMinWidth: null,
+      },
+    };
+  }),
   on(actions.metricsChangeCardWidth, (state, {cardMinWidth}) => {
     return {
       ...state,
       settingOverrides: {
         ...state.settingOverrides,
+        cardColumns: null,
         cardMinWidth,
       },
     };

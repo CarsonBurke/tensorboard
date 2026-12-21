@@ -48,6 +48,10 @@ limitations under the License.
 
 .group-title-wrapper {
   flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: left;
 }
 

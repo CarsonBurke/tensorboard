@@ -34,6 +34,7 @@ import {
   getMetricsCatalogViewport,
   getMetricsCatalogFilteredOffset,
   getMetricsCardMinWidth,
+  getMetricsCardColumns,
 } from '../../store';
 import {metricsCatalogViewportChanged} from '../../actions';
 import {MetricsCatalogViewport} from '../../data_source';
@@ -115,6 +116,7 @@ export class FilteredViewContainer {
       viewport: this.store.select(getMetricsCatalogViewport),
       filteredOffset: this.store.select(getMetricsCatalogFilteredOffset),
       cardMinWidth: this.store.select(getMetricsCardMinWidth),
+      cardColumns: this.store.select(getMetricsCardColumns),
       scope: this.store.select(getCatalogViewScope),
     }).pipe(map((view) => (view.enabled ? view : null)));
     this.isEmptyMatch$ = this.cardIdsWithMetadata$.pipe(

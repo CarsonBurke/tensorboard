@@ -104,7 +104,6 @@ describe('metrics right_pane', () => {
         selectors.getIsScalarColumnCustomizationEnabled,
         false
       );
-      store.overrideSelector(selectors.getMetricsCardMinWidth, null);
       store.overrideSelector(selectors.getMetricsLinkedTimeEnabled, false);
       store.overrideSelector(selectors.getMetricsStepSelectorEnabled, false);
       store.overrideSelector(selectors.getMetricsRangeSelectionEnabled, false);
@@ -399,69 +398,6 @@ describe('metrics right_pane', () => {
 
     // mat-select does not render `input` or a DOM that can be manipulated.
     // skip the test for now.
-
-    describe('card width setting', () => {
-      const CARD_WIDTH_SLIDER = '.card-width mat-slider';
-
-      it('renders slider and reset button', () => {
-        const fixture = TestBed.createComponent(SettingsViewContainer);
-        fixture.detectChanges();
-
-        const el = fixture.debugElement.query(By.css('.card-width'));
-        expect(el.query(By.css('mat-slider'))).toBeTruthy();
-        expect(el.query(By.css('button'))).toBeTruthy();
-
-        expect(getMatSliderValue(select(fixture, CARD_WIDTH_SLIDER))).toBe(
-          TEST_ONLY.MIN_CARD_WIDTH_SLIDER_VALUE.toString()
-        );
-      });
-
-      it('dispatches metricsChangeCardWidth action when adjusting the slider', fakeAsync(() => {
-        const fixture = TestBed.createComponent(SettingsViewContainer);
-        fixture.detectChanges();
-        const sliderThumb = select(fixture, '.card-width mat-slider input');
-
-        sliderThumb.triggerEventHandler('valueChange', 350);
-        tick(TEST_ONLY.SLIDER_AUDIT_TIME_MS);
-
-        expect(dispatchSpy).toHaveBeenCalledOnceWith(
-          actions.metricsChangeCardWidth({cardMinWidth: 350})
-        );
-      }));
-
-      it('dispatches metricsResetCardWidth action when clicking reset', () => {
-        const fixture = TestBed.createComponent(SettingsViewContainer);
-        fixture.detectChanges();
-
-        const reset_button = select(fixture, '[aria-label="Reset card width"]');
-        reset_button.nativeElement.click();
-
-        expect(dispatchSpy).toHaveBeenCalledOnceWith(
-          actions.metricsResetCardWidth()
-        );
-      });
-
-      it('sets the card width to the value provided', () => {
-        store.overrideSelector(selectors.getMetricsCardMinWidth, 400);
-        const fixture = TestBed.createComponent(SettingsViewContainer);
-        fixture.detectChanges();
-
-        const settingsView = fixture.debugElement.query(
-          By.directive(SettingsViewComponent)
-        ).componentInstance as SettingsViewComponent;
-        expect(settingsView.cardMinWidth).toBe(400);
-      });
-
-      it('does not set invalid value', () => {
-        store.overrideSelector(selectors.getMetricsCardMinWidth, null);
-        let fixture = TestBed.createComponent(SettingsViewContainer);
-        fixture.detectChanges();
-
-        expect(getMatSliderValue(select(fixture, CARD_WIDTH_SLIDER))).toBe(
-          TEST_ONLY.MIN_CARD_WIDTH_SLIDER_VALUE.toString()
-        );
-      });
-    });
 
     describe('linked time checkbox', () => {
       it('enables the feature only when xAxisType=STEP', () => {

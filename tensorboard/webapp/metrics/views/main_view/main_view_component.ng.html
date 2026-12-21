@@ -16,7 +16,12 @@ limitations under the License.
 -->
 <div class="toolbar">
   <metrics-tag-filter></metrics-tag-filter>
-  <mat-button-toggle-group class="filter-view" multiple appearance="standard">
+  <div
+    *ngIf="availablePlugins.size > 1 || filteredPluginTypes.size"
+    class="filter-view"
+    role="group"
+    aria-label="Visualization types"
+  >
     <button
       mat-button
       class="filter-view-button"
@@ -31,6 +36,7 @@ limitations under the License.
       mat-button
       class="filter-view-button"
       role="checkbox"
+      *ngIf="availablePlugins.has(PluginType.SCALARS) || filteredPluginTypes.has(PluginType.SCALARS)"
       data-value="scalars"
       [attr.aria-checked]="filteredPluginTypes.has(PluginType.SCALARS)"
       (click)="onPluginTypeToggled.emit(PluginType.SCALARS)"
@@ -41,6 +47,7 @@ limitations under the License.
       mat-button
       class="filter-view-button"
       role="checkbox"
+      *ngIf="availablePlugins.has(PluginType.IMAGES) || filteredPluginTypes.has(PluginType.IMAGES)"
       data-value="image"
       [attr.aria-checked]="filteredPluginTypes.has(PluginType.IMAGES)"
       (click)="onPluginTypeToggled.emit(PluginType.IMAGES)"
@@ -51,13 +58,61 @@ limitations under the License.
       mat-button
       class="filter-view-button"
       role="checkbox"
+      *ngIf="availablePlugins.has(PluginType.HISTOGRAMS) || filteredPluginTypes.has(PluginType.HISTOGRAMS)"
       data-value="histogram"
       [attr.aria-checked]="filteredPluginTypes.has(PluginType.HISTOGRAMS)"
       (click)="onPluginTypeToggled.emit(PluginType.HISTOGRAMS)"
     >
       Histogram
     </button>
-  </mat-button-toggle-group>
+  </div>
+  <label class="quick-setting">
+    Axis
+    <select
+      aria-label="Horizontal axis"
+      [value]="xAxisType"
+      (change)="xAxisTypeChanged.emit($any($event.target).value)"
+    >
+      <option value="step">Step</option>
+      <option value="relative">Relative</option>
+      <option value="walltime">Wall</option>
+    </select>
+  </label>
+  <label class="quick-setting" *ngIf="availablePlugins.has(PluginType.SCALARS)">
+    Smooth
+    <input
+      #smoothInput
+      aria-label="Scalar smoothing"
+      type="number"
+      min="0"
+      [max]="smoothingMax"
+      step="0.01"
+      [value]="scalarSmoothing"
+      (change)="changeSmoothing(smoothInput)"
+      (keydown.enter)="smoothInput.blur()"
+    />
+  </label>
+  <label
+    class="quick-setting"
+    title="Maximum columns. Narrow views wrap automatically."
+  >
+    Columns
+    <select
+      #columns
+      aria-label="Chart columns"
+      [value]="cardColumns ?? (cardMinWidth ? 'custom' : 'auto')"
+      (change)="cardColumnsChanged.emit(columns.value === 'auto' ? null : +columns.value)"
+    >
+      <option value="auto">Auto</option>
+      <option [hidden]="!cardMinWidth" value="custom" disabled>
+        {{cardMinWidth}} px
+      </option>
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4">4</option>
+    </select>
+  </label>
   <div class="chart-sync-controls">
     <button
       mat-button
@@ -84,23 +139,39 @@ limitations under the License.
   </tb-customization>
   <div class="right-items">
     <button
+      mat-button
+      class="focus-button"
+      [attr.aria-pressed]="focusCharts"
+      title="Hide or restore both sidebars (g)"
+      aria-keyshortcuts="g"
+      (click)="focusChartsChange.emit(!focusCharts)"
+    >
+      {{focusCharts ? 'Restore' : 'Focus'}}
+    </button>
+    <button
       mat-stroked-button
       [ngClass]="{
-        'checked': isSidepaneOpen,
+        'checked': isSidepaneOpen && !focusCharts,
         'settings-button': true
       }"
       i18n-aria-label="Label on a toolbar button to toggle the settings side pane."
       aria-label="Toggle settings side pane"
-      [attr.aria-pressed]="isSidepaneOpen"
-      (click)="onSettingsButtonClicked.emit()"
+      [attr.aria-pressed]="isSidepaneOpen && !focusCharts"
+      (click)="toggleSettings()"
     >
       <mat-icon svgIcon="settings_24px"></mat-icon>
-      Settings
+      <span class="settings-label">Settings</span>
     </button>
   </div>
 </div>
-<div class="split-content">
-  <div cdkScrollable [class.main]="true" [class.filter-view]="showFilteredView">
+<div class="analysis-tools"></div>
+<div class="split-content" [style.--settings-width]="settingsWidth + 'px'">
+  <div
+    cdkScrollable
+    class="main"
+    [class.fixed-columns]="cardColumns !== null"
+    [style.--metrics-columns]="cardColumns"
+  >
     <ng-container *ngIf="cardObserver">
       <metrics-filtered-view
         *ngIf="showFilteredView"
@@ -116,6 +187,13 @@ limitations under the License.
     <div *ngIf="initialTagsLoading" class="loading-container">
       <mat-spinner diameter="36"></mat-spinner>
     </div>
+    <div
+      *ngIf="emptyMessage && !showFilteredView"
+      class="empty-message"
+      role="status"
+    >
+      {{ emptyMessage }}
+    </div>
     <ng-container *ngIf="cardObserver">
       <metrics-card-groups
         *ngIf="!showFilteredView"
@@ -124,13 +202,30 @@ limitations under the License.
     </ng-container>
   </div>
   <div
-    *ngIf="isSidepaneOpen"
+    *ngIf="isSidepaneOpen && !focusCharts"
     class="slide-out-menu"
     [ngClass]="{'slide-out-menu-expanded':slideOutMenuOpen}"
   >
     <metrics-scalar-column-editor></metrics-scalar-column-editor>
   </div>
-  <div class="sidebar" *ngIf="isSidepaneOpen">
+  <div
+    *ngIf="isSidepaneOpen && !focusCharts"
+    class="settings-resizer"
+    tabindex="0"
+    role="separator"
+    aria-label="Resize settings"
+    aria-orientation="vertical"
+    [attr.aria-valuemin]="minSettingsWidth"
+    [attr.aria-valuemax]="maxSettingsWidth"
+    [attr.aria-valuenow]="settingsWidth"
+    (pointerdown)="beginResize($event)"
+    (pointermove)="resizeSettings($event)"
+    (keydown.arrowleft)="setSettingsWidth(settingsWidth + 16); $event.preventDefault()"
+    (keydown.arrowright)="setSettingsWidth(settingsWidth - 16); $event.preventDefault()"
+    (keydown.home)="setSettingsWidth(minSettingsWidth); $event.preventDefault()"
+    (keydown.end)="setSettingsWidth(maxSettingsWidth); $event.preventDefault()"
+  ></div>
+  <div class="sidebar" *ngIf="isSidepaneOpen && !focusCharts">
     <div class="header">
       <h2 class="title">Settings</h2>
       <button

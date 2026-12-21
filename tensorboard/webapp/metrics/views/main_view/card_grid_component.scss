@@ -26,10 +26,24 @@ $_background: map.get(tb_theme.$tb-theme, background);
   display: grid;
   grid-template-columns: repeat(
     auto-fill,
-    minmax(common.$metrics-min-card-width, 1fr)
+    minmax(min(100%, common.$metrics-min-card-width), 1fr)
   );
   gap: common.$metrics-preferred-gap;
   padding: common.$metrics-preferred-gap;
+}
+
+// The width of the grid content omits both outer gutters. Add one gap
+// before dividing and remove it again to account for N - 1 internal gaps.
+:host-context(.fixed-columns) .card-grid {
+  --track: calc((100% + 16px) / var(--metrics-columns) - 16px);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(280px, var(--track))), 1fr)
+  );
+}
+
+.card-space {
+  min-width: 0;
 }
 
 .card-space.full-width {

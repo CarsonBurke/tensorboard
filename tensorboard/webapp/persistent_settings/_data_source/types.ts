@@ -44,6 +44,7 @@ export declare interface BackendSettings {
   sideBarWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
+  timeSeriesCardColumns?: number | null;
   stepSelectorEnabled?: boolean;
   rangeSelectionEnabled?: boolean;
   linkedTimeEnabled?: boolean;
@@ -73,6 +74,7 @@ export interface PersistableSettings {
   sideBarWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
+  timeSeriesCardColumns?: number | null;
   stepSelectorEnabled?: boolean;
   rangeSelectionEnabled?: boolean;
   linkedTimeEnabled?: boolean;

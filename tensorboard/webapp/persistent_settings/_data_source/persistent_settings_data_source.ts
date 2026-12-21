@@ -102,6 +102,10 @@ export class OSSSettingsConverter extends SettingsConverter<
       serializableSettings.timeSeriesSettingsPaneOpened =
         settings.timeSeriesSettingsPaneOpened;
     }
+    if (settings.timeSeriesCardColumns !== undefined) {
+      serializableSettings.timeSeriesCardColumns =
+        settings.timeSeriesCardColumns;
+    }
     if (settings.timeSeriesCardMinWidth !== undefined) {
       serializableSettings.timeSeriesCardMinWidth =
         settings.timeSeriesCardMinWidth;
@@ -221,6 +225,10 @@ export class OSSSettingsConverter extends SettingsConverter<
     ) {
       settings.timeSeriesSettingsPaneOpened =
         backendSettings.timeSeriesSettingsPaneOpened;
+    }
+
+    if (typeof backendSettings.timeSeriesCardColumns === 'number') {
+      settings.timeSeriesCardColumns = backendSettings.timeSeriesCardColumns;
     }
 
     if (

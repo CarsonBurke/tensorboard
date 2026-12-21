@@ -244,6 +244,8 @@ export interface MetricsNamespacedState {
 }
 
 export interface MetricsSettings {
+  /** Maximum chart columns, or null for automatic sizing. */
+  cardColumns?: number | null;
   cardMinWidth: number | null;
   tooltipSort: TooltipSort;
   ignoreOutliers: boolean;

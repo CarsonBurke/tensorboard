@@ -40,6 +40,7 @@ export interface CatalogGroupView {
   pages: Map<string, number>;
   pageSize: number;
   cardMinWidth: number | null;
+  cardColumns?: number | null;
   scope: string;
 }
 
@@ -51,7 +52,19 @@ export interface CatalogCardGroup extends CardGroup {
 export const CATALOG_ROW_HEIGHT = 336;
 // A 42px toolbar whose bottom border overlaps whatever follows it by 1px.
 export const CATALOG_GROUP_HEIGHT = 41;
-export function catalogGridColumns(width: number, cardMinWidth: number | null) {
+export function catalogGridColumns(
+  width: number,
+  cardMinWidth: number | null,
+  cardColumns?: number | null
+) {
+  // A requested layout can shrink cards down to 280px before wrapping.
+  // Keep in sync with the minimum track size in card_grid_component.scss.
+  if (cardColumns) {
+    return Math.min(
+      cardColumns,
+      Math.max(1, Math.floor((width - 16) / (280 + 16)))
+    );
+  }
   const minimum =
     cardMinWidth && cardMinWidth >= 335 && cardMinWidth <= 735
       ? cardMinWidth
@@ -387,7 +400,11 @@ export class CardGroupsComponent {
     const catalog = this.catalog;
     if (!catalog || !this.scrollWindow) return;
     const bounds = this.scrollWindow.bounds();
-    const columns = catalogGridColumns(bounds.width, catalog.cardMinWidth);
+    const columns = catalogGridColumns(
+      bounds.width,
+      catalog.cardMinWidth,
+      catalog.cardColumns
+    );
     const columnsChanged = columns !== this.columns;
     let geometryChanged = columnsChanged;
     if (columnsChanged) {

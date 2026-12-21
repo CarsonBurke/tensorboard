@@ -21,10 +21,11 @@ import {getRunsTableFullScreen} from '../../core/store/core_selectors';
   standalone: false,
   selector: 'metrics-dashboard',
   template: `
-    <tb-dashboard-layout>
+    <tb-dashboard-layout [class.focus-charts]="focusCharts">
       <runs-selector sidebar></runs-selector>
       <metrics-main-view
         main
+        [(focusCharts)]="focusCharts"
         *ngIf="!(runsTableFullScreen$ | async)"
       ></metrics-main-view>
     </tb-dashboard-layout>
@@ -33,6 +34,7 @@ import {getRunsTableFullScreen} from '../../core/store/core_selectors';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MetricsDashboardContainer {
+  focusCharts = false;
   runsTableFullScreen$;
 
   constructor(readonly store: Store<State>) {

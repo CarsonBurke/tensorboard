@@ -52,13 +52,11 @@ nav {
   flex: none;
   width: 340px;
 
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+  @include tb_theme.tb-dark-theme-background-prop(background-color, background);
   @include tb_theme.tb-dark-theme-foreground-prop(border-right-color, border);
 }
 
 metrics-main-view {
+  min-width: 0;
   flex: 1 1;
 }

@@ -29,6 +29,7 @@ import {
   getMetricsTagGroupExpandedMap,
   getMetricsTagGroupPageIndexMap,
   getMetricsCardMinWidth,
+  getMetricsCardColumns,
 } from '../../store';
 import {groupCardIdWithMetdata} from '../../utils';
 import {CardObserver} from '../card_renderer/card_lazy_loader';
@@ -72,6 +73,7 @@ export class CardGroupsContainer {
       pages: this.store.select(getMetricsTagGroupPageIndexMap),
       pageSize: this.store.select(settingsSelectors.getPageSize),
       cardMinWidth: this.store.select(getMetricsCardMinWidth),
+      cardColumns: this.store.select(getMetricsCardColumns),
       scope: this.store.select(getCatalogViewScope),
     }).pipe(
       map((view) => {
@@ -101,6 +103,7 @@ export class CardGroupsContainer {
             pages: view.pages,
             pageSize: view.pageSize,
             cardMinWidth: view.cardMinWidth,
+            cardColumns: view.cardColumns,
             scope: view.scope,
           },
         };

@@ -43,6 +43,7 @@ interface FilteredCatalogView {
   filteredOffset: number;
   viewport: MetricsCatalogViewport;
   cardMinWidth: number | null;
+  cardColumns?: number | null;
   scope: string;
 }
 
@@ -166,7 +167,11 @@ export class FilteredViewComponent {
     if (!this.catalog || !this.scrollWindow) return;
     const catalog = this.catalog;
     const bounds = this.scrollWindow.bounds();
-    const columns = catalogGridColumns(bounds.width, catalog.cardMinWidth);
+    const columns = catalogGridColumns(
+      bounds.width,
+      catalog.cardMinWidth,
+      catalog.cardColumns
+    );
     const geometryChanged = columns !== this.columns;
     if (geometryChanged) {
       this.columns = columns;

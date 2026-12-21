@@ -27,7 +27,7 @@ import {
 } from '@angular/core';
 import {CdkScrollable} from '@angular/cdk/scrolling';
 
-import {PluginType} from '../../types';
+import {PluginType, SCALARS_SMOOTHING_MAX, XAxisType} from '../../types';
 import {
   CardObserver,
   CARD_RETENTION_VIEWPORTS,
@@ -56,6 +56,62 @@ export class MainViewComponent {
       1,
       this.zone,
       CARD_RETENTION_VIEWPORTS
+    );
+  }
+
+  @Input() cardColumns: number | null = null;
+  @Input() cardMinWidth: number | null = null;
+  @Input() scalarSmoothing!: number;
+  @Input() xAxisType!: XAxisType;
+  @Input() availablePlugins!: Set<PluginType>;
+  @Input() emptyMessage = '';
+  @Input() focusCharts = false;
+
+  @Output() focusChartsChange = new EventEmitter<boolean>();
+  @Output() cardColumnsChanged = new EventEmitter<number | null>();
+  @Output() scalarSmoothingChanged = new EventEmitter<number>();
+  @Output() xAxisTypeChanged = new EventEmitter<XAxisType>();
+
+  readonly smoothingMax = SCALARS_SMOOTHING_MAX;
+
+  changeSmoothing(input: HTMLInputElement) {
+    if (!Number.isFinite(input.valueAsNumber)) {
+      input.value = String(this.scalarSmoothing);
+      return;
+    }
+    const value = Math.min(this.smoothingMax, Math.max(0, input.valueAsNumber));
+    input.value = String(value);
+    this.scalarSmoothingChanged.emit(value);
+  }
+
+  toggleSettings() {
+    if (this.focusCharts) {
+      this.focusChartsChange.emit(false);
+      if (this.isSidepaneOpen) return;
+    }
+    this.onSettingsButtonClicked.emit();
+  }
+
+  settingsWidth = 268;
+  readonly minSettingsWidth = 240;
+  readonly maxSettingsWidth = 480;
+
+  beginResize(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const separator = event.currentTarget as HTMLElement;
+    separator.setPointerCapture(event.pointerId);
+  }
+
+  resizeSettings(event: PointerEvent) {
+    const separator = event.currentTarget as HTMLElement;
+    if (!separator.hasPointerCapture(event.pointerId)) return;
+    const right = separator.parentElement!.getBoundingClientRect().right;
+    this.setSettingsWidth(right - event.clientX);
+  }
+
+  setSettingsWidth(width: number) {
+    this.settingsWidth = Math.round(
+      Math.max(this.minSettingsWidth, Math.min(this.maxSettingsWidth, width))
     );
   }
 

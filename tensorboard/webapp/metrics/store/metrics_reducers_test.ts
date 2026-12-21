@@ -1302,6 +1302,47 @@ describe('metrics reducers', () => {
       );
     });
 
+    it('switches from a saved minimum width to a responsive column count', () => {
+      const stored = reducers(
+        buildMetricsState(),
+        persistentSettingsLoaded({
+          partialSettings: {
+            timeSeriesCardMinWidth: 450,
+            timeSeriesCardColumns: 7,
+          },
+        })
+      );
+      expect(stored.settings.cardMinWidth).toBe(450);
+      const manual = reducers(
+        stored,
+        actions.metricsChangeCardColumns({cardColumns: 3})
+      );
+      expect(manual.settingOverrides.cardMinWidth).toBeNull();
+      expect(manual.settingOverrides.cardColumns).toBe(3);
+      expect(
+        reducers(manual, actions.metricsChangeCardColumns({cardColumns: 1.5}))
+      ).toBe(manual);
+      const auto = reducers(
+        manual,
+        actions.metricsChangeCardColumns({cardColumns: null})
+      );
+      expect(auto.settingOverrides.cardColumns).toBeNull();
+    });
+
+    it('restores the saved layout without a conflicting legacy width', () => {
+      const state = reducers(
+        buildMetricsState(),
+        persistentSettingsLoaded({
+          partialSettings: {
+            timeSeriesCardMinWidth: 450,
+            timeSeriesCardColumns: 2,
+          },
+        })
+      );
+      expect(state.settings.cardColumns).toBe(2);
+      expect(state.settings.cardMinWidth).toBeNull();
+    });
+
     it('changes cardMinWidth on metricsChangeCardWidth', () => {
       const prevState = buildMetricsState({
         settings: buildMetricsSettingsState({
