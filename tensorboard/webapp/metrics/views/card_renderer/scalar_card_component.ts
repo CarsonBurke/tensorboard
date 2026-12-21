@@ -78,6 +78,7 @@ import {
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
 import {isDatumVisible, TimeSelectionView} from './utils';
+import {ScalarInspection} from './scalar_inspection';
 import {RunToHparamMap} from '../../../runs/types';
 
 type ScalarTooltipDatum = TooltipDatum<
@@ -109,6 +110,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly DataLoadState = DataLoadState;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
+  readonly XAxisType = XAxisType;
 
   @Input() cardId!: string;
   @Input() chartMetadataMap!: ScalarCardSeriesMetadataMap;
@@ -178,6 +180,12 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
 
   private readonly ngUnsubscribe = new Subject<void>();
   private readonly hoveredCardControls: HoveredCardControls = {
+    inspect: () =>
+      this.inspect(
+        this.chartSync.syncHoverEnabled$.value
+          ? this.chartSync.hoverState$.value?.x
+          : this.tooltipDataCache?.cursorLocationInDataCoord.x
+      ),
     toggleLogScale: () => {
       this.toggleYScaleType();
       this.changeDetector.markForCheck();
@@ -193,6 +201,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
     private dialog: MatDialog,
     private readonly changeDetector: ChangeDetectorRef,
     private readonly chartSync: ChartSyncService,
+    readonly inspection: ScalarInspection,
     private readonly ngZone: NgZone
   ) {}
 
@@ -380,6 +389,21 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
       rows,
     };
     return rows;
+  }
+
+  inspect(x?: number) {
+    if (!this.dataSeries?.length || !this.chartMetadataMap) return;
+    this.inspection.freeze(
+      this.tag,
+      this.xAxisType,
+      this.dataSeries,
+      this.chartMetadataMap,
+      this.smoothingEnabled,
+      x ??
+        (this.xAxisType === XAxisType.STEP
+          ? this.stepOrLinkedTimeSelection?.start.step
+          : undefined)
+    );
   }
 
   openDataDownloadDialog(): void {

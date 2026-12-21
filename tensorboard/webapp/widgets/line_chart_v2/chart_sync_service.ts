@@ -37,6 +37,7 @@ export interface SyncedXExtentEvent {
 }
 
 export interface HoveredCardControls {
+  inspect?: () => void;
   toggleLogScale: () => void;
   resetZoom: () => void;
 }
@@ -75,6 +76,10 @@ export function matchesSeriesRunId(seriesId: string, runId: string): boolean {
     return true;
   }
 
+  return seriesRunId(seriesId) === runId;
+}
+
+export function seriesRunId(seriesId: string): string {
   let candidate = seriesId;
   if (candidate.startsWith('["smoothed",')) {
     try {
@@ -86,12 +91,9 @@ export function matchesSeriesRunId(seriesId: string, runId: string): boolean {
         typeof parsed[1] === 'string'
       ) {
         candidate = parsed[1];
-        if (candidate === runId) {
-          return true;
-        }
       }
     } catch {
-      return false;
+      return seriesId;
     }
   }
 
@@ -104,14 +106,14 @@ export function matchesSeriesRunId(seriesId: string, runId: string): boolean {
         typeof parsed[0] === 'string' &&
         typeof parsed[1] === 'number'
       ) {
-        return parsed[0] === runId;
+        return parsed[0];
       }
     } catch {
-      return false;
+      // An unpartitioned run may have a name beginning with '['.
     }
   }
 
-  return false;
+  return candidate;
 }
 
 /**
@@ -124,6 +126,9 @@ export function matchesSeriesRunId(seriesId: string, runId: string): boolean {
  */
 @Injectable({providedIn: 'root'})
 export class ChartSyncService {
+  // Committed inspection coordinates are separate from pointer movement.
+  readonly frozenStep$ = new BehaviorSubject<number | null>(null);
+  readonly baselineRunId$ = new BehaviorSubject<string | null>(null);
   readonly hoverState$ = new BehaviorSubject<SyncedHoverState | null>(null);
   readonly syncHoverEnabled$ = new BehaviorSubject<boolean>(
     readStoredBoolean(SYNC_HOVER_STORAGE_KEY, true)

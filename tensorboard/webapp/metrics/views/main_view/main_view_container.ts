@@ -27,7 +27,7 @@ import {
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
-import {map, takeUntil, takeWhile} from 'rxjs/operators';
+import {distinctUntilChanged, map, skip, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
 import {manualReload} from '../../../core/actions';
 import {
@@ -36,6 +36,7 @@ import {
   getRunSelectorRegexFilter,
 } from '../../../selectors';
 import {getActiveNamespaceId} from '../../../selectors';
+import {getExperimentIdsFromRoute} from '../../../selectors';
 import {DataLoadState} from '../../../types/data';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
@@ -64,6 +65,7 @@ import {
   isMetricsSlideoutMenuOpen,
 } from '../../store';
 import {PluginType, XAxisType} from '../../types';
+import {ScalarInspection} from '../card_renderer/scalar_inspection';
 import {getSortedRenderableCardIdsWithMetadata} from './common_selectors';
 
 // A catalog page is only a window into the logdir. Use the plugin listing
@@ -197,6 +199,7 @@ export class MainViewContainer implements OnInit, OnDestroy {
 
   constructor(
     private readonly store: Store<State>,
+    private readonly inspection: ScalarInspection,
     private readonly chartSync: ChartSyncService,
     private readonly ngZone: NgZone,
     private readonly hostRef: ElementRef<HTMLElement>,
@@ -276,6 +279,19 @@ export class MainViewContainer implements OnInit, OnDestroy {
             : metricsSharedWindowChanged({x})
         );
       });
+    this.store
+      .select(getExperimentIdsFromRoute)
+      .pipe(
+        map((ids) => JSON.stringify(ids)),
+        distinctUntilChanged(),
+        skip(1),
+        takeUntil(this.ngUnsubscribe)
+      )
+      .subscribe(() => {
+        this.inspection.close();
+        this.chartSync.baselineRunId$.next(null);
+      });
+
     this.ngZone.runOutsideAngular(() => {
       fromEvent<KeyboardEvent>(this.document, 'keydown')
         .pipe(takeUntil(this.ngUnsubscribe))
@@ -284,6 +300,7 @@ export class MainViewContainer implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.inspection.close();
     this.ngUnsubscribe.next();
     this.ngUnsubscribe.complete();
   }
@@ -330,6 +347,21 @@ export class MainViewContainer implements OnInit, OnDestroy {
 
     const host = this.hostRef.nativeElement;
     switch (event.key) {
+      case 'i': {
+        const inspect = this.chartSync.getHoveredCardControls()?.inspect;
+        if (!event.shiftKey && inspect) {
+          event.preventDefault();
+          this.ngZone.run(inspect);
+        }
+        break;
+      }
+      case 'Escape': {
+        if (this.inspection.snapshot$.value) {
+          event.preventDefault();
+          this.ngZone.run(() => this.inspection.close());
+        }
+        break;
+      }
       case '/': {
         const tagInput = host.querySelector<HTMLInputElement>(
           'metrics-tag-filter input'

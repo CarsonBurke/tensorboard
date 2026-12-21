@@ -78,6 +78,13 @@ limitations under the License.
       <mat-menu #menu="matMenu">
         <button
           mat-menu-item
+          (click)="inspect()"
+          aria-label="Inspect scalar values"
+        >
+          Inspect values
+        </button>
+        <button
+          mat-menu-item
           (click)="toggleYScaleType()"
           i18n-aria-label="A button that toggles log scale on y-axis on a line chart"
           aria-label="Toggle Y-axis log scale on line chart"
@@ -138,7 +145,8 @@ limitations under the License.
       let-cursorLocationInDataCoord="cursorLocationInDataCoord"
       let-cursorLocation="cursorLocation"
     >
-      <table class="tooltip">
+      <table class="tooltip" [class.compact]="isTooltipRowsLimitEnabled">
+        <caption>Press <kbd>I</kbd> to freeze and inspect all series</caption>
         <thead>
           <tr>
             <th class="circle-header"></th>
@@ -146,8 +154,12 @@ limitations under the License.
             <th *ngIf="smoothingEnabled">Smoothed</th>
             <th>Value</th>
             <th>Step</th>
-            <th>Time</th>
-            <th>Relative</th>
+            <th
+              *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.WALL_TIME"
+            >Time</th>
+            <th
+              *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.RELATIVE"
+            >Relative</th>
           </tr>
         </thead>
         <tbody>
@@ -176,8 +188,12 @@ limitations under the License.
               <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
               <!-- Print the step with comma for readability. -->
               <td>{{ stepFormatter.formatShort(datum.dataPoint.step) }}</td>
-              <td>{{ datum.dataPoint.wallTime | date: 'short' }}</td>
-              <td>
+              <td
+                *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.WALL_TIME"
+              >{{ datum.dataPoint.wallTime | date: 'short' }}</td>
+              <td
+                *ngIf="!isTooltipRowsLimitEnabled || xAxisType === XAxisType.RELATIVE"
+              >
                 {{
                 relativeXFormatter.formatReadable(datum.dataPoint.relativeTimeInMs)
                 }}
@@ -251,6 +267,17 @@ limitations under the License.
   let-domDim="domDimension"
   let-xScale="xScale"
 >
+  <ng-container *ngIf="inspection.snapshot$ | async as frozen">
+    <div
+      *ngIf="
+        xAxisType === frozen.axis &&
+        frozen.x >= viewExtent.x[0] &&
+        frozen.x <= viewExtent.x[1]
+      "
+      class="frozen-marker"
+      [style.left.px]="xScale.forward(viewExtent.x, [0, domDim.width], frozen.x)"
+    ></div>
+  </ng-container>
   <ng-container *ngIf="stepOrLinkedTimeSelection">
     <div
       [ngClass]="{

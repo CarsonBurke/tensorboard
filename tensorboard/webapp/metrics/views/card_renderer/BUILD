@@ -316,6 +316,7 @@ tf_ng_module(
         "scalar_card_component.ts",
         "scalar_card_container.ts",
         "scalar_card_module.ts",
+        "scalar_inspection.ts",
     ],
     assets = [
         ":scalar_card_styles",

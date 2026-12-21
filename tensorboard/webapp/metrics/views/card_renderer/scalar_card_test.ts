@@ -131,6 +131,7 @@ import {TooltipSort, XAxisType} from '../../types';
 import * as commonSelectors from '../main_view/common_selectors';
 import {ScalarCardComponent} from './scalar_card_component';
 import {ScalarCardContainer} from './scalar_card_container';
+import {ScalarInspection} from './scalar_inspection';
 import {ScalarCardDataTable} from './scalar_card_data_table';
 import {ScalarCardFobController} from './scalar_card_fob_controller';
 import {
@@ -2093,6 +2094,18 @@ describe('scalar card', () => {
         );
       });
 
+      it('keeps only run, value and step in a limited step tooltip without smoothing', fakeAsync(() => {
+        store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+        const fixture = createComponent('card1');
+        setTooltipData(fixture, buildTooltipData(TOTAL_TOOLTIP_ITEMS_FOR_TEST));
+        fixture.detectChanges();
+        expect(
+          fixture.debugElement
+            .queryAll(Selector.TOOLTIP_HEADER_COLUMN)
+            .map((cell) => cell.nativeElement.textContent.trim())
+        ).toEqual(['', 'Run', 'Value', 'Step']);
+      }));
+
       it('test: Shows all rows when the setting Limit Tooltip is unchecked', fakeAsync(() => {
         store.overrideSelector(
           selectors.getMetricsIsTooltipRowsLimitEnabled,
@@ -2187,6 +2200,55 @@ describe('scalar card', () => {
   });
 
   describe('non-monotonic increase in x-axis', () => {
+    it('inspects event-order samples across resets and uses the latest duplicate', () => {
+      const inspection = TestBed.inject(ScalarInspection);
+      const metadata: ScalarCardSeriesMetadata = {
+        id: 'a',
+        type: SeriesType.ORIGINAL,
+        alias: null,
+        displayName: 'A',
+        color: '#fff',
+        visible: true,
+      };
+      const series = [
+        [40, 100, 0, 100, 20, 30],
+        [10, 80],
+      ].map((steps, i) => ({
+        id: i === 0 ? 'a' : 'b',
+        points: steps.map((x, n) => ({
+          x,
+          y: n,
+          value: n,
+          step: x,
+          wallTime: n,
+          relativeTimeInMs: n,
+        })),
+      }));
+      function freeze(cursor?: number) {
+        inspection.freeze(
+          'loss',
+          XAxisType.STEP,
+          series,
+          {
+            a: metadata,
+            b: {...metadata, id: 'b'},
+          },
+          false,
+          cursor
+        );
+        return inspection.snapshot$.value!;
+      }
+      expect(freeze().x).toBe(100);
+      const snapshot = freeze(100);
+      expect(snapshot.x).toBe(100);
+      expect(snapshot.rows[0].sample.value).toBe(3);
+      expect(snapshot.rows[0].coverage).toBe('exact');
+      expect(snapshot.rows[1].coverage).toBe('ended');
+      expect(freeze(80).rows[0].coverage).toBe('nearest');
+      expect(freeze(10).rows[0].coverage).toBe('nearest');
+      expect(freeze(0).rows[1].coverage).toBe('starts');
+    });
+
     it('partitions to pseudo runs when steps increase non-monotonically', fakeAsync(() => {
       store.overrideSelector(
         selectors.getMetricsScalarPartitionNonMonotonicX,

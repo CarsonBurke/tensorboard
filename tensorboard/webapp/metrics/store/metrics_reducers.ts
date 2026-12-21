@@ -379,7 +379,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       tagGroupPageIndex: new Map<string, number>(),
       linkedTimeSelection: null,
       linkedTimeEnabled: false,
-      stepSelectorEnabled: true,
+      stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
       singleSelectionHeaders: [
         {

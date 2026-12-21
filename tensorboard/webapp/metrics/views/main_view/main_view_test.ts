@@ -61,6 +61,12 @@ import {
   createCardMetadata,
 } from '../../testing';
 import {CardId, XAxisType} from '../../types';
+import {ScalarInspection} from '../card_renderer/scalar_inspection';
+import {
+  ScalarCardSeriesMetadataMap,
+  SeriesType,
+} from '../card_renderer/scalar_card_types';
+import {ScalarInspectorComponent} from './scalar_inspector_component';
 import {CardLazyLoader, CardObserver} from '../card_renderer/card_lazy_loader';
 import {CardIdWithMetadata} from '../metrics_view_types';
 import {CardGridComponent} from './card_grid_component';
@@ -2579,7 +2585,12 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
         ScrollingModule,
         ViewportControlsComponent,
       ],
-      declarations: [MainViewComponent, MainViewContainer],
+
+      declarations: [
+        MainViewComponent,
+        MainViewContainer,
+        ScalarInspectorComponent,
+      ],
       providers: [
         provideMockStore({
           initialState: buildMockState(
@@ -2651,6 +2662,79 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(chartSync.currentXExtent).toEqual([15, 35]);
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Backspace'}));
     expect(chartSync.currentXExtent).toEqual([10, 30]);
+  });
+
+  it('freezes all visible series, discloses missing coverage and compares exact observations only', () => {
+    const fixture = TestBed.createComponent(MainViewContainer);
+    fixture.detectChanges();
+    const inspection = TestBed.inject(ScalarInspection);
+    const metadata: ScalarCardSeriesMetadataMap = {};
+    const series = [[0, 8], [0, 8], [4], [7, 10], [9], [8], [8]].map(
+      (steps, index) => {
+        const id = 'run' + index;
+        metadata[id] = {
+          type: SeriesType.ORIGINAL,
+          id,
+          alias: null,
+          color: '#111',
+          displayName: id,
+          visible: index !== 5,
+          aux: index === 6,
+        };
+        return {
+          id,
+          points: steps.map((x) => ({
+            x,
+            step: x,
+            wallTime: x,
+            relativeTimeInMs: x,
+            value: x + index,
+            y: 0,
+          })),
+        };
+      }
+    );
+    chartSync.setHoveredCardControls({
+      toggleLogScale: () => {},
+      resetZoom: () => {},
+      inspect: () =>
+        inspection.freeze(
+          'eval/loss',
+          XAxisType.STEP,
+          series,
+          metadata,
+          true,
+          8.1
+        ),
+    });
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'i'}));
+    fixture.detectChanges();
+    expect(chartSync.frozenStep$.value).toBe(8);
+    expect(inspection.snapshot$.value!.rows.map((row) => row.coverage)).toEqual(
+      ['exact', 'exact', 'ended', 'nearest', 'starts']
+    );
+    const rows = fixture.debugElement.queryAll(
+      By.css('metrics-scalar-inspector tbody tr')
+    );
+    expect(rows.length).toBe(5);
+    rows[0].query(By.css('button')).nativeElement.click();
+    fixture.detectChanges();
+    expect(chartSync.baselineRunId$.value).toBe('run0');
+    expect(
+      rows.map((row) =>
+        row.queryAll(By.css('td'))[2].nativeElement.textContent.trim()
+      )
+    ).toEqual(['—', '+1', '—', '—', '—']);
+    expect(rows[2].query(By.css('td')).nativeElement.textContent.trim()).toBe(
+      '—'
+    );
+    chartSync.setHover(2, Symbol());
+    expect(chartSync.frozenStep$.value).toBe(8);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    fixture.detectChanges();
+    expect(chartSync.frozenStep$.value).toBeNull();
+    expect(inspection.snapshot$.value).toBeNull();
+    expect(chartSync.baselineRunId$.value).toBe('run0');
   });
 
   it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {
