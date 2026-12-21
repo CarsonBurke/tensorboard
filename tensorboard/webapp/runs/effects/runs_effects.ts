@@ -155,9 +155,7 @@ export class RunsEffects {
           this.actions$.pipe(
             ofType(
               actions.runLocalStorageHydrated,
-              actions.runSelectionToggled,
-              actions.singleRunSelected,
-              actions.runPageSelectionToggled,
+              ...actions.selectionChanges,
               metricsTagMetadataLoaded
             ),
             filter(() => !!this.runsDataSource.fetchRunsPage),
@@ -300,9 +298,7 @@ export class RunsEffects {
               takeUntil(
                 this.actions$.pipe(
                   ofType(
-                    actions.runSelectionToggled,
-                    actions.singleRunSelected,
-                    actions.runPageSelectionToggled,
+                    ...actions.selectionChanges,
                     actions.runSelectorRegexFilterChanged,
                     navigated,
                     stateRehydratedFromUrl,

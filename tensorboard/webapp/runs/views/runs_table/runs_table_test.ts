@@ -31,6 +31,8 @@ import {State} from '../../../app_state';
 import {actions as hparamsActions} from '../../../hparams';
 import {
   getActiveRoute,
+  getCanUndoRunSelection,
+  getRunSelectionMapFilteredToCurrentRoute,
   getCurrentRouteRunSelection,
   getExperiment,
   getExperimentIdToExperimentAliasMap,
@@ -561,6 +563,27 @@ describe('runs_table', () => {
     });
 
     describe('selection status bar', () => {
+      it('shows hidden selections and keeps undo accessible after clear', () => {
+        store.overrideSelector(
+          getRunSelectionMapFilteredToCurrentRoute,
+          new Map([['hidden', true]])
+        );
+        store.overrideSelector(getCanUndoRunSelection, true);
+        const fixture = createComponent(['exp1']);
+        expect(fixture.nativeElement.textContent).toContain(
+          '1 selected outside the name filter'
+        );
+        expect(
+          fixture.nativeElement.querySelector('.clear-selection-button')
+        ).toBeNull();
+        fixture.nativeElement
+          .querySelector('[title="Undo last run selection"]')
+          .click();
+        expect(dispatchSpy).toHaveBeenCalledWith(
+          runsActions.runSelectionUndone()
+        );
+      });
+
       it('filters to selected runs and clears all selected runs', () => {
         store.overrideSelector(
           getCurrentRouteRunSelection,
@@ -603,9 +626,9 @@ describe('runs_table', () => {
         toggleBtn.nativeElement.click();
         fixture.detectChanges();
 
-        expect(runsDataTable.componentInstance.data.map((d: any) => d.id)).toEqual([
-          'id1',
-        ]);
+        expect(
+          runsDataTable.componentInstance.data.map((d: any) => d.id)
+        ).toEqual(['id1']);
 
         const clearBtn = fixture.debugElement.query(
           By.css('.clear-selection-button')

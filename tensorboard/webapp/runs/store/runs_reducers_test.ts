@@ -659,6 +659,74 @@ describe('runs_reducers', () => {
     });
   });
 
+  describe('selection undo', () => {
+    const initial = buildRunsState(
+      {},
+      {
+        selectionState: new Map([
+          ['b', true],
+          ['a', true],
+          ['c', false],
+        ]),
+      }
+    );
+
+    it('undoes both clicks of a solo gesture without changing stacking order', () => {
+      const first = runsReducers.reducers(
+        initial,
+        actions.runSelectionToggled({runId: 'a'})
+      );
+      const solo = runsReducers.reducers(
+        first,
+        actions.singleRunSelected({runId: 'a'})
+      );
+      const restored = runsReducers.reducers(
+        solo,
+        actions.runSelectionUndone()
+      );
+      expect([...restored.ui.selectionState]).toEqual([
+        ...initial.ui.selectionState,
+      ]);
+      expect(restored.ui.selectionUndo).toBeNull();
+    });
+
+    it('undoes filtered clear and preserves selections outside the filter', () => {
+      const cleared = runsReducers.reducers(
+        initial,
+        actions.runPageSelectionToggled({runIds: ['a']})
+      );
+      expect(cleared.ui.selectionState.get('b')).toBeTrue();
+      const restored = runsReducers.reducers(
+        cleared,
+        actions.runSelectionUndone()
+      );
+      expect([...restored.ui.selectionState]).toEqual([
+        ...initial.ui.selectionState,
+      ]);
+    });
+
+    it('replaces in the requested order and undoes off-page selections', () => {
+      const replaced = runsReducers.reducers(
+        initial,
+        actions.runSelectionReplaced({runIds: ['c', 'd', 'a']})
+      );
+      expect([...replaced.ui.selectionState]).toEqual([
+        ['c', true],
+        ['d', true],
+        ['a', true],
+        ['b', false],
+      ]);
+      const restored = runsReducers.reducers(
+        replaced,
+        actions.runSelectionUndone()
+      );
+      expect([...restored.ui.selectionState]).toEqual([
+        ...initial.ui.selectionState,
+        ['d', false],
+      ]);
+    });
+  });
+
   describe('singleRunSelected', () => {
     it('selects run when it is only run', () => {
       const state = buildRunsState(

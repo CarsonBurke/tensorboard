@@ -201,9 +201,7 @@ export class RunsLocalStorageEffects {
       () => {
         return this.actions$.pipe(
           ofType(
-            runsActions.runSelectionToggled,
-            runsActions.singleRunSelected,
-            runsActions.runPageSelectionToggled,
+            ...runsActions.selectionChanges,
             runsActions.runColorChanged,
             runsActions.runGroupByChanged,
             runsActions.runsTableSortingInfoChanged

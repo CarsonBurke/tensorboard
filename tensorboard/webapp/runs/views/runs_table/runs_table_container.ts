@@ -48,6 +48,8 @@ import {
 import {
   getActiveRoute,
   getCurrentRouteRunSelection,
+  getRunSelectionMapFilteredToCurrentRoute,
+  getCanUndoRunSelection,
   getExperiment,
   getExperimentIdToExperimentAliasMap,
   getGroupedRunsTableHeaders,
@@ -70,6 +72,7 @@ import {
   runColorChanged,
   runPageSelectionToggled,
   runSelectionToggled,
+  runSelectionUndone,
   runSelectorRegexFilterChanged,
   runsTableSortingInfoChanged,
   selectAllRuns,
@@ -90,6 +93,16 @@ const getRunsLoading = createSelector<
   LoadState,
   boolean
 >(getRunsLoadState, (loadState) => loadState.state === DataLoadState.LOADING);
+
+function countSelected(selection: Map<string, boolean> | null): number {
+  let count = 0;
+  if (selection) {
+    for (const selected of selection.values()) {
+      if (selected) count++;
+    }
+  }
+  return count;
+}
 
 /**
  * Renders list of experiments.
@@ -113,6 +126,9 @@ const getRunsLoading = createSelector<
       [scrollTop]="scrollTop"
       [viewportHeight]="viewportHeight"
       [catalog]="(showSelectedOnly$ | async) ? null : (catalog$ | async)"
+      [totalSelected]="(totalSelected$ | async) ?? 0"
+      [canUndo]="(canUndo$ | async) ?? false"
+      (onUndoSelection)="undoSelection()"
       [selectedCount]="(selectedCount$ | async) ?? 0"
       [showSelectedOnly]="(showSelectedOnly$ | async) ?? false"
       (windowChanged)="onWindowChanged($event)"
@@ -155,6 +171,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   loading$: Observable<boolean> | null = null;
   catalog$ = this.store.select(getRunCatalog);
   sortingInfo$;
+  readonly canUndo$ = this.store.select(getCanUndoRunSelection);
+  readonly totalSelected$ = this.store
+    .select(getRunSelectionMapFilteredToCurrentRoute)
+    .pipe(map(countSelected), distinctUntilChanged());
   selectedCount$: Observable<number>;
   readonly showSelectedOnly$ = new BehaviorSubject<boolean>(false);
 
@@ -183,17 +203,9 @@ export class RunsTableContainer implements OnInit, OnDestroy {
 
   constructor(private readonly store: Store<State>) {
     this.sortingInfo$ = this.store.select(getRunsTableSortingInfo);
-    this.selectedCount$ = this.store.select(getCurrentRouteRunSelection).pipe(
-      map((selectionMap) => {
-        if (!selectionMap) return 0;
-        let count = 0;
-        for (const selected of selectionMap.values()) {
-          if (selected) count++;
-        }
-        return count;
-      }),
-      distinctUntilChanged()
-    );
+    this.selectedCount$ = this.store
+      .select(getCurrentRouteRunSelection)
+      .pipe(map(countSelected), distinctUntilChanged());
     this.columns = [RunsTableColumn.RUN_NAME];
     this.regexFilter$ = this.store.select(getRunSelectorRegexFilter);
     this.runsColumns$ = this.store.select(getGroupedRunsTableHeaders);
@@ -205,9 +217,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       hparamsSelectors.getNumDashboardHparamsToLoad
     );
     this.columnFilters$ = this.store.select(getCurrentColumnFilters);
-    const mapRunItemsToTableData = (
-      items: RunTableItem[]
-    ): TableData[] =>
+    const mapRunItemsToTableData = (items: RunTableItem[]): TableData[] =>
       items.map((runTableItem) => {
         const tableData: TableData = {
           ...Object.fromEntries(runTableItem.hparams.entries()),
@@ -425,6 +435,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   onToggleShowSelectedOnly() {
     this.scrollReset.emit();
     this.showSelectedOnly$.next(!this.showSelectedOnly$.getValue());
+  }
+
+  undoSelection() {
+    this.store.dispatch(runSelectionUndone());
   }
 
   onClearSelection() {

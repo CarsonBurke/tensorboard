@@ -108,7 +108,15 @@ tb-data-table-header-cell {
   @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
   align-items: center;
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+
+  .outside-filter {
+    flex-basis: 100%;
+    font-size: 12px;
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+  }
+
   justify-content: space-between;
   padding: 4px 12px 6px 16px;
 

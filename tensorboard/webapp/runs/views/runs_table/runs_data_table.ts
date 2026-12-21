@@ -71,6 +71,9 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() columnFilters!: Map<string, DiscreteFilter | IntervalFilter>;
   @Input() scrollTop = 0;
   @Input() viewportHeight = 0;
+  @Input() totalSelected = 0;
+  @Input() canUndo = false;
+  @Output() onUndoSelection = new EventEmitter<void>();
   @Input() selectedCount = 0;
   @Input() showSelectedOnly = false;
   @Input() catalog: {

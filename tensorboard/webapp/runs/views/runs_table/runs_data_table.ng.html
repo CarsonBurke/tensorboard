@@ -25,7 +25,7 @@ limitations under the License.
 </div>
 <div
   class="selection-status-bar"
-  *ngIf="selectedCount > 0 || showSelectedOnly"
+  *ngIf="selectedCount > 0 || totalSelected > 0 || showSelectedOnly || canUndo"
 >
   <button
     mat-button
@@ -41,11 +41,22 @@ limitations under the License.
     *ngIf="selectedCount > 0"
     mat-button
     class="clear-selection-button"
-    title="Deselect all runs"
+    [title]="regexFilter ? 'Deselect runs matching the name filter' : 'Deselect all runs'"
     (click)="onClearSelection.emit()"
   >
-    Clear
+    Clear {{ selectedCount }}
   </button>
+  <button
+    *ngIf="canUndo"
+    mat-button
+    title="Undo last run selection"
+    (click)="onUndoSelection.emit()"
+  >
+    Undo
+  </button>
+  <span *ngIf="totalSelected > selectedCount" class="outside-filter">
+    {{ totalSelected - selectedCount }} selected outside the name filter
+  </span>
 </div>
 <filterbar></filterbar>
 <div class="table-container">

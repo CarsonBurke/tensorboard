@@ -462,9 +462,7 @@ export class MetricsEffects implements OnInitEffects {
 
     this.selectedRunsChanged$ = this.actions$.pipe(
       ofType(
-        runsActions.runSelectionToggled,
-        runsActions.singleRunSelected,
-        runsActions.runPageSelectionToggled,
+        ...runsActions.selectionChanges,
         runsActions.runLocalStorageHydrated,
         runsActions.fetchRunsSucceeded
       ),
@@ -480,9 +478,7 @@ export class MetricsEffects implements OnInitEffects {
 
     this.purgeUnusedTimeSeries$ = this.actions$.pipe(
       ofType(
-        runsActions.runSelectionToggled,
-        runsActions.singleRunSelected,
-        runsActions.runPageSelectionToggled,
+        ...runsActions.selectionChanges,
         runsActions.runLocalStorageHydrated,
         runsActions.fetchRunsSucceeded,
         actions.fetchTimeSeriesLoaded,

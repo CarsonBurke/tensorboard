@@ -367,6 +367,7 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
   >(
     {
       selectionState: new Map<string, boolean>(),
+      selectionUndo: null,
       selectionRestored: false,
       pendingSelectionDefault: false,
       runsTableHeaders: [
@@ -505,6 +506,27 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
       selectionState: nextSelectionState,
     };
   }),
+  on(runsActions.runSelectionUndone, (state) => {
+    if (!state.selectionUndo) return state;
+    // Keep entries for newly loaded runs so they cannot be auto-selected.
+    const selectionState = new Map(state.selectionUndo.selection);
+    for (const id of state.selectionState.keys()) {
+      if (!selectionState.has(id)) selectionState.set(id, false);
+    }
+    return {...state, selectionState, selectionUndo: null};
+  }),
+  on(runsActions.runSelectionReplaced, (state, {runIds}) => {
+    const selectionState = new Map<string, boolean>();
+    for (const id of runIds) selectionState.set(id, true);
+    for (const id of state.selectionState.keys()) {
+      if (!selectionState.has(id)) selectionState.set(id, false);
+    }
+    return {
+      ...state,
+      selectionState,
+      selectionUndo: {selection: state.selectionState},
+    };
+  }),
   on(runsActions.runSelectionToggled, (state, {runId}) => {
     const nextSelectionState = new Map(state.selectionState);
     const selected = !Boolean(nextSelectionState.get(runId));
@@ -513,6 +535,7 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
 
     return {
       ...state,
+      selectionUndo: {selection: state.selectionState, toggledId: runId},
       selectionState: nextSelectionState,
     };
   }),
@@ -525,14 +548,20 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
     }
     nextSelectionState.set(runId, true);
 
+    // The first click of a double-click already toggled this row.
     return {
       ...state,
+      selectionUndo:
+        state.selectionUndo?.toggledId === runId
+          ? state.selectionUndo
+          : {selection: state.selectionState},
       selectionState: nextSelectionState,
     };
   }),
   on(runsActions.runPageSelectionToggled, (state, {runIds}) => {
     const nextSelectionState = new Map(state.selectionState);
 
+    if (!runIds.length) return state;
     const nextValue = !runIds.every((runId) => {
       return Boolean(nextSelectionState.get(runId));
     });
@@ -546,6 +575,7 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
     return {
       ...state,
       selectionState: nextSelectionState,
+      selectionUndo: {selection: state.selectionState},
     };
   }),
   on(

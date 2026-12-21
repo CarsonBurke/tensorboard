@@ -69,6 +69,23 @@ export const runPageSelectionToggled = createAction(
   props<{runIds: string[]}>()
 );
 
+export const runSelectionReplaced = createAction(
+  '[Runs] Run Selection Replaced',
+  props<{runIds: string[]; workspaceMode?: 'live' | 'fixed'}>()
+);
+
+export const runSelectionUndone = createAction('[Runs] Run Selection Undone');
+
+// Selection changes must trigger the same persistence, catalog retention,
+// cancellation, and time-series loading effects, regardless of their source.
+export const selectionChanges = [
+  runSelectionToggled,
+  singleRunSelected,
+  runPageSelectionToggled,
+  runSelectionReplaced,
+  runSelectionUndone,
+] as const;
+
 /**
  * Requests toggling the selection of every run in the table scope.
  *

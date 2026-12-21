@@ -79,6 +79,8 @@ export interface RunsUiNamespacedState {
    * order, oldest first. Reselecting a run moves it after every selected run.
    */
   selectionState: Map<RunId, boolean>;
+  /** One undo level, sharing the immutable previous map until the next edit. */
+  selectionUndo?: {selection: Map<RunId, boolean>; toggledId?: RunId} | null;
   /**
    * Whether the persisted selection for this namespace has been reported by
    * the local storage layer. Windowed run responses arrive before hydration,
