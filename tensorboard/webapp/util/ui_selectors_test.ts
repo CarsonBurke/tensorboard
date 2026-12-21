@@ -564,6 +564,29 @@ describe('ui_selectors test', () => {
       });
     });
 
+    it('prefers the palette index allocated to a color id', () => {
+      const state = buildState(
+        new Map([
+          ['234/run1', 0],
+          ['234/run2', 2],
+        ]),
+        new Map(),
+        buildColorPalette({
+          colors: [
+            {name: 'color1', lightHex: '#000', darkHex: '#aaa'},
+            {name: 'color2', lightHex: '#111', darkHex: '#bbb'},
+          ],
+        }),
+        false
+      );
+      state.runs!.data.colorIdToPaletteIndex = new Map([[2, 1]]);
+
+      expect(getRunColorMap(state)).toEqual({
+        '234/run1': '#000',
+        '234/run2': '#111',
+      });
+    });
+
     it('returns darkHex when dark mode is enabled', () => {
       const state = buildState(
         new Map([

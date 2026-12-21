@@ -14,7 +14,7 @@ limitations under the License.
 ==============================================================================*/
 import {GroupByKey} from '../types';
 import {buildRun} from './testing';
-import {createGroupBy, groupRuns} from './utils';
+import {allocatePaletteIndices, createGroupBy, groupRuns} from './utils';
 
 describe('run store utils test', () => {
   describe('#groupRuns', () => {
@@ -475,6 +475,129 @@ describe('run store utils test', () => {
         key: GroupByKey.REGEX_BY_EXP,
         regexString: 'world',
       });
+    });
+  });
+
+  describe('#allocatePaletteIndices', () => {
+    const colorIds = new Map([
+      ['a', 0],
+      ['b', 3],
+      ['c', 6],
+      ['d', 1],
+      ['ungrouped', -1],
+    ]);
+
+    function select(...runIds: string[]) {
+      return new Map(runIds.map((runId) => [runId, true]));
+    }
+
+    it('gives selected runs distinct colors while the palette allows', () => {
+      // Color ids 0, 3 and 6 would all wrap around to the first of 3 colors.
+      expect(
+        allocatePaletteIndices(new Map(), colorIds, select('a', 'b', 'c'), 3)
+      ).toEqual(
+        new Map([
+          [0, 0],
+          [3, 1],
+          [6, 2],
+        ])
+      );
+    });
+
+    it('separates colliding runs once the palette suffices again', () => {
+      // With 2 colors, ids 0 and 6 share one until 3 is deselected.
+      const all = allocatePaletteIndices(
+        new Map(),
+        colorIds,
+        select('a', 'b', 'c'),
+        2
+      );
+      expect(all).toEqual(
+        new Map([
+          [0, 0],
+          [3, 1],
+          [6, 0],
+        ])
+      );
+      expect(
+        allocatePaletteIndices(all, colorIds, select('a', 'c'), 2)
+      ).toEqual(
+        new Map([
+          [0, 0],
+          [6, 1],
+        ])
+      );
+    });
+
+    it('does not repaint runs when others are selected or deselected', () => {
+      const all = allocatePaletteIndices(
+        new Map(),
+        colorIds,
+        select('a', 'b', 'c'),
+        3
+      );
+      const without = allocatePaletteIndices(
+        all,
+        colorIds,
+        new Map([
+          ['a', false],
+          ['b', true],
+          ['c', true],
+        ]),
+        3
+      );
+      expect(without).toEqual(
+        new Map([
+          [3, 1],
+          [6, 2],
+        ])
+      );
+
+      const added = allocatePaletteIndices(
+        without,
+        colorIds,
+        select('b', 'c', 'd'),
+        3
+      );
+      expect(added.get(3)).toBe(1);
+      expect(added.get(6)).toBe(2);
+      // The color of the deselected run is free again.
+      expect(added.get(1)).toBe(0);
+    });
+
+    it('reuses colors evenly once the palette runs out', () => {
+      const indices = [
+        ...allocatePaletteIndices(
+          new Map(),
+          colorIds,
+          select('a', 'b', 'c', 'd'),
+          2
+        ).values(),
+      ];
+      expect(indices.filter((index) => index === 0).length).toBe(2);
+      expect(indices.filter((index) => index === 1).length).toBe(2);
+    });
+
+    it('ignores deselected, unknown and ungrouped runs', () => {
+      expect(
+        allocatePaletteIndices(
+          new Map(),
+          colorIds,
+          new Map([
+            ['a', false],
+            ['unknown', true],
+            ['ungrouped', true],
+          ]),
+          3
+        )
+      ).toEqual(new Map());
+    });
+
+    it('returns the same map when nothing changes', () => {
+      const current = new Map([[0, 2]]);
+      expect(allocatePaletteIndices(current, colorIds, select('a'), 3)).toBe(
+        current
+      );
     });
   });
 });

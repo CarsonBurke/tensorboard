@@ -42,6 +42,7 @@ import {getDarkModeEnabled} from '../feature_flag/store/feature_flag_selectors';
 import {getCardRunLoadStates} from '../metrics/store/metrics_selectors';
 import {CardId} from '../metrics/types';
 import {
+  getColorIdToPaletteIndex,
   getDefaultRunColorIdMap,
   getRunColorOverride,
   getRunIdToExperimentId,
@@ -227,17 +228,20 @@ export const getRunColorMap = createSelector<
   State,
   ColorPalette,
   Map<string, number>,
+  Map<number, number>,
   Map<string, string>,
   boolean,
   {[runId: string]: string}
 >(
   selectors.getColorPalette,
   getDefaultRunColorIdMap,
+  getColorIdToPaletteIndex,
   getRunColorOverride,
   getDarkModeEnabled,
   (
     colorPalette,
     defaultRunColorId,
+    colorIdToPaletteIndex,
     colorOverride,
     useDarkMode
   ): Record<string, string> => {
@@ -249,7 +253,9 @@ export const getRunColorMap = createSelector<
       if (colorOverride.has(runId)) {
         colorHexValue = colorOverride.get(runId)!;
       } else if (colorId >= 0) {
-        const color = colorPalette.colors[colorId % colorPalette.colors.length];
+        const paletteIndex = colorIdToPaletteIndex.get(colorId) ?? colorId;
+        const color =
+          colorPalette.colors[paletteIndex % colorPalette.colors.length];
         colorHexValue = useDarkMode ? color.darkHex : color.lightHex;
       }
       colorObject[runId] = colorHexValue;

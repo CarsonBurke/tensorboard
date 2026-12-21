@@ -52,7 +52,8 @@ export const DEFAULT_PALETTE: ColorPalette = {
     {
       name: 'Purple',
       lightHex: '#9334e6', // Purple 600
-      darkHex: '#9334e6', // Purple 600
+      // Lighter than Purple 600, which nearly vanishes on the dark background.
+      darkHex: '#9d4bef',
     },
     {
       name: 'Light Green',
@@ -63,6 +64,29 @@ export const DEFAULT_PALETTE: ColorPalette = {
       name: 'Orange',
       lightHex: '#e8710a', // Orange 600
       darkHex: '#e8710a', // Orange 600
+    },
+    // The remaining colors were chosen per theme so that none is closer to any
+    // other color, in OKLab with and without simulated red-green color
+    // blindness, than the closest pair above.
+    {
+      name: 'Indigo',
+      lightHex: '#7d77b3',
+      darkHex: '#6887ff',
+    },
+    {
+      name: 'Teal',
+      lightHex: '#157f76',
+      darkHex: '#2bf0a0',
+    },
+    {
+      name: 'Berry',
+      lightHex: '#a20a01',
+      darkHex: '#edc2fb',
+    },
+    {
+      name: 'Olive',
+      lightHex: '#8b682b',
+      darkHex: '#a6ccad',
     },
   ],
   inactive: {

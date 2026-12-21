@@ -49,6 +49,13 @@ export interface RunsDataNamespacedState {
   // be used as an index, starting from 0. -1 is a reversed to denote no matches
   // or colorless entries.
   groupKeyToColorId: Map<string, number>;
+  /**
+   * Palette index per color id, for the color ids that selected runs use. Color
+   * ids outnumber palette entries, so on their own two selected runs can draw
+   * in one color while other colors go unused. Color ids without an entry fall
+   * back to wrapping around the palette.
+   */
+  colorIdToPaletteIndex: Map<number, number>;
   // Hex color string user has picked for a run.
   runColorOverrideForGroupBy: Map<RunId, string>;
   initialGroupBy: GroupBy;

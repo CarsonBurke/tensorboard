@@ -58,6 +58,7 @@ export function buildRunsState(
       runColorOverrideForGroupBy: new Map(),
       defaultRunColorIdForGroupBy: new Map(),
       groupKeyToColorId: new Map(),
+      colorIdToPaletteIndex: new Map(),
       initialGroupBy: {key: GroupByKey.RUN},
       userSetGroupByKey: null,
       colorGroupRegexString: '',
