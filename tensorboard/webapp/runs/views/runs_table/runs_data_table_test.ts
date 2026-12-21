@@ -55,6 +55,8 @@ import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
       [sortingInfo]="sortingInfo"
       [scrollTop]="scrollTop"
       [viewportHeight]="viewportHeight"
+      [regexFilter]="regexFilter"
+      [catalog]="catalog"
       (sortDataBy)="sortDataBy($event)"
       (orderColumns)="orderColumns($event)"
       (onSelectionToggle)="onSelectionToggle($event)"
@@ -74,6 +76,8 @@ class TestableComponent {
   @Input() sortingInfo!: SortingInfo;
   @Input() scrollTop = 0;
   @Input() viewportHeight = 0;
+  @Input() regexFilter = '';
+  @Input() catalog: RunsDataTable['catalog'] = null;
 
   @Input() onSelectionToggle!: (runId: string) => void;
   @Input() onRangeSelectionToggle: (runIds: string[]) => void = () => {};
@@ -451,6 +455,65 @@ describe('runs_data_table', () => {
     expect(onSelectionDblClickSpy).toHaveBeenCalledWith('runid');
   });
 
+  it('applies filter text that arrives without a key press', () => {
+    const fixture = createComponent({});
+    const input = fixture.debugElement.query(
+      By.css('tb-filter-input input')
+    ).nativeElement;
+
+    input.value = 'pasted';
+    input.dispatchEvent(
+      new InputEvent('input', {bubbles: true, inputType: 'insertFromPaste'})
+    );
+
+    expect(onRegexFilterChangeSpy).toHaveBeenCalledOnceWith('pasted');
+  });
+
+  it('flags an invalid filter until it becomes valid', () => {
+    const fixture = createComponent({});
+    const icon = () => fixture.debugElement.query(By.css('.error-icon'));
+    expect(icon()).toBeNull();
+
+    fixture.componentInstance.regexFilter = 'lr(';
+    fixture.detectChanges();
+    expect(icon()).toBeTruthy();
+
+    fixture.componentInstance.regexFilter = 'lr(1|3)';
+    fixture.detectChanges();
+    expect(icon()).toBeNull();
+  });
+
+  it('counts every run in scope rather than the loaded rows', () => {
+    const fixture = createComponent({
+      data: [{id: 'a', run: 'a'}],
+    });
+    const count = () =>
+      fixture.debugElement
+        .query(By.css('.run-count'))
+        .nativeElement.textContent.trim();
+    expect(count()).toBe('1 run');
+
+    fixture.componentInstance.catalog = {
+      runIds: ['a'],
+      totals: {exp1: 5000, exp2: 635},
+      offset: 0,
+    };
+    fixture.detectChanges();
+    expect(count()).toBe('5,635 runs');
+
+    fixture.componentInstance.regexFilter = 'ppo';
+    fixture.componentInstance.catalog = {
+      runIds: ['a'],
+      totals: {exp1: 16},
+      offset: 0,
+    };
+    fixture.detectChanges();
+    expect(count()).toBe('16 matches');
+    expect(
+      fixture.debugElement.query(By.css('mat-checkbox')).nativeElement.title
+    ).toBe('Toggle all 16 matching runs');
+  });
+
   it('fire onRegexFilterChange when input is entered into the tb-filter-input', () => {
     const fixture = createComponent({});
     const filterInput = fixture.debugElement.query(By.css('tb-filter-input'));
@@ -657,7 +720,9 @@ describe('runs_data_table', () => {
     fixture.detectChanges();
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     hostEl.dispatchEvent(new MouseEvent('mouseleave'));
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
@@ -665,7 +730,9 @@ describe('runs_data_table', () => {
     // Hover again and destroy -> highlight clears.
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     fixture.destroy();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();

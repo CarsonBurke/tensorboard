@@ -40,6 +40,11 @@ function compileRegex(regexString: string): RegExp | null {
   return cachedRegex;
 }
 
+/** Whether matching against `regexString` is meaningful yet. */
+export function isValidRegex(regexString: string): boolean {
+  return compileRegex(regexString) !== null;
+}
+
 /**
  * Matches an entry based on regex and business logic.
  *

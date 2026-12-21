@@ -15,19 +15,26 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
-<div class="filter-row">
+<div class="filter-row" [class.invalid]="!isRegexFilterValid">
   <tb-filter-input
     class="run-filter"
     value="{{ regexFilter }}"
-    (keyup)="onFilterKeyUp($event)"
+    (input)="onFilterInput($event)"
     placeholder="Filter runs (regex)"
   ></tb-filter-input>
+  <mat-icon
+    *ngIf="!isRegexFilterValid"
+    svgIcon="error_24px"
+    class="error-icon"
+    title="Invalid regex filter. The result may be stale."
+  ></mat-icon>
 </div>
-<div
-  class="selection-status-bar"
-  *ngIf="selectedCount > 0 || showSelectedOnly"
->
+<!-- Always rendered: a row that only appeared with the first selection pushed
+the table down, moving the next checkbox out from under the pointer. -->
+<div class="selection-status-bar">
+  <span class="run-count" role="status">{{ runCountLabel }}</span>
   <button
+    *ngIf="selectedCount > 0 || showSelectedOnly"
     mat-button
     class="selected-only-toggle"
     [class.active]="showSelectedOnly"
@@ -35,7 +42,7 @@ limitations under the License.
     title="Show only selected runs"
     (click)="onToggleShowSelectedOnly.emit()"
   >
-    Selected ({{ selectedCount }})
+    {{ selectedCount | number }} selected
   </button>
   <button
     *ngIf="selectedCount > 0"
@@ -75,6 +82,8 @@ limitations under the License.
           <ng-container [ngSwitch]="header.name">
             <div *ngSwitchCase="'selected'">
               <mat-checkbox
+                [title]="selectAllLabel"
+                [aria-label]="selectAllLabel"
                 [checked]="allRowsSelected()"
                 [indeterminate]="!allRowsSelected() && someRowsSelected()"
                 (click)="handleSelectAll()"
