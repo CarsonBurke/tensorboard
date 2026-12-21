@@ -21,6 +21,7 @@ import {
 import {RouteKind} from '../../app_routing/types';
 import {deepFreeze} from '../../testing/lang';
 import {DataLoadState} from '../../types/data';
+import {DEFAULT_PALETTE} from '../../util/colors';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 import * as actions from '../actions';
 import {GroupByKey, URLDeserializedState} from '../types';
@@ -919,6 +920,45 @@ describe('runs_reducers', () => {
           ['bar', '#fff'],
         ])
       );
+    });
+  });
+
+  describe('selected run colors', () => {
+    it('allocates distinct colors as runs are selected', () => {
+      const paletteSize = DEFAULT_PALETTE.colors.length;
+      const state = buildRunsState({
+        defaultRunColorIdForGroupBy: new Map([
+          ['foo', 0],
+          ['bar', paletteSize],
+        ]),
+      });
+      const fooSelected = runsReducers.reducers(
+        state,
+        actions.runSelectionToggled({runId: 'foo'})
+      );
+      const bothSelected = runsReducers.reducers(
+        fooSelected,
+        actions.runSelectionToggled({runId: 'bar'})
+      );
+
+      expect(bothSelected.data.colorIdToPaletteIndex).toEqual(
+        new Map([
+          [0, 0],
+          [paletteSize, 1],
+        ])
+      );
+    });
+
+    it('keeps the state identity when an action affects no color', () => {
+      const state = runsReducers.reducers(
+        buildRunsState({
+          defaultRunColorIdForGroupBy: new Map([['foo', 0]]),
+        }),
+        actions.runSelectionToggled({runId: 'foo'})
+      );
+      const nextState = runsReducers.reducers(state, {type: 'unrelated'});
+
+      expect(nextState).toBe(state);
     });
   });
 

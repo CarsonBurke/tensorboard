@@ -133,3 +133,55 @@ export function createGroupBy(
       return {key: groupByKey};
   }
 }
+
+/**
+ * Spreads the color ids of selected runs across the palette.
+ *
+ * Ids already in use keep their index, so selecting or deselecting a run does
+ * not repaint the others. A new id takes its default index when no other index
+ * is used less, and otherwise the next least used one. Colors therefore repeat
+ * only once every palette entry is taken, and then as evenly as possible.
+ *
+ * The exception is a selection that shrinks until the palette can tell its ids
+ * apart again: of the ids that still share an index, all but one move.
+ *
+ * Returns `current` itself when nothing changes.
+ */
+export function allocatePaletteIndices(
+  current: Map<number, number>,
+  runIdToColorId: Map<string, number>,
+  selection: Map<string, boolean>,
+  paletteSize: number
+): Map<number, number> {
+  const activeColorIds = new Set<number>();
+  for (const [runId, selected] of selection) {
+    const colorId = selected ? runIdToColorId.get(runId) : undefined;
+    // Negative ids mark runs outside every color group.
+    if (colorId !== undefined && colorId >= 0) activeColorIds.add(colorId);
+  }
+
+  const next = new Map<number, number>();
+  const usage: number[] = new Array(paletteSize).fill(0);
+  const canBeDistinct = activeColorIds.size <= paletteSize;
+  for (const [colorId, paletteIndex] of current) {
+    if (!activeColorIds.has(colorId)) continue;
+    if (canBeDistinct && usage[paletteIndex] > 0) continue;
+    next.set(colorId, paletteIndex);
+    usage[paletteIndex]++;
+  }
+  if (next.size === current.size && next.size === activeColorIds.size) {
+    return current;
+  }
+
+  for (const colorId of activeColorIds) {
+    if (next.has(colorId)) continue;
+    const leastUsage = Math.min(...usage);
+    let paletteIndex = colorId % paletteSize;
+    while (usage[paletteIndex] !== leastUsage) {
+      paletteIndex = (paletteIndex + 1) % paletteSize;
+    }
+    next.set(colorId, paletteIndex);
+    usage[paletteIndex]++;
+  }
+  return next;
+}

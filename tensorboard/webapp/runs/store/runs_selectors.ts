@@ -357,6 +357,16 @@ export const getDefaultRunColorIdMap = createSelector(
 );
 
 /**
+ * Returns the palette index of each color id that selected runs use.
+ */
+export const getColorIdToPaletteIndex = createSelector(
+  getDataState,
+  (state: RunsDataState): Map<number, number> => {
+    return state.colorIdToPaletteIndex;
+  }
+);
+
+/**
  * Returns Observable that emits color grouping regex string.
  */
 export const getColorGroupRegexString = createSelector(

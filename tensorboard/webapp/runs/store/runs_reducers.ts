@@ -39,7 +39,8 @@ import {
   RunsUiNonNamespacedState,
   RunsUiState,
 } from './runs_types';
-import {createGroupBy, groupRuns} from './utils';
+import {DEFAULT_PALETTE} from '../../util/colors';
+import {allocatePaletteIndices, createGroupBy, groupRuns} from './utils';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 
 /** Assign a stable palette index without keeping a visited-group catalog. */
@@ -62,6 +63,7 @@ const {
     runColorOverrideForGroupBy: new Map(),
     defaultRunColorIdForGroupBy: new Map(),
     groupKeyToColorId: new Map(),
+    colorIdToPaletteIndex: new Map(),
     initialGroupBy: {key: GroupByKey.RUN},
     userSetGroupByKey: null,
     colorGroupRegexString: '',
@@ -324,6 +326,9 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
         userSetGroupByKey: groupBy.key,
         defaultRunColorIdForGroupBy,
         groupKeyToColorId,
+        // The new groups reuse the ids of the old ones. Start over so that they
+        // get the colors the grouping dialog previewed.
+        colorIdToPaletteIndex: new Map(),
         // Resets the color override when the groupBy changes.
         runColorOverrideForGroupBy: new Map(),
       };
@@ -625,12 +630,35 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
 
 const uiReducers = composeReducers(uiReducer, uiNamespaceContextedReducers);
 
+const combinedReducers = combineReducers<RunsState>({
+  data: dataReducers,
+  ui: uiReducers,
+});
+
 /**
  * Reducers for the experiments.
  */
-export function reducers(state: RunsState | undefined, action: Action) {
-  return combineReducers({
-    data: dataReducers,
-    ui: uiReducers,
-  })(state, action);
+export function reducers(
+  state: RunsState | undefined,
+  action: Action
+): RunsState {
+  const nextState = combinedReducers(state, action);
+  const {data, ui} = nextState;
+  if (
+    state?.data.defaultRunColorIdForGroupBy ===
+      data.defaultRunColorIdForGroupBy &&
+    state?.data.colorIdToPaletteIndex === data.colorIdToPaletteIndex &&
+    state?.ui.selectionState === ui.selectionState
+  ) {
+    return nextState;
+  }
+  const colorIdToPaletteIndex = allocatePaletteIndices(
+    data.colorIdToPaletteIndex,
+    data.defaultRunColorIdForGroupBy,
+    ui.selectionState,
+    DEFAULT_PALETTE.colors.length
+  );
+  return colorIdToPaletteIndex === data.colorIdToPaletteIndex
+    ? nextState
+    : {...nextState, data: {...data, colorIdToPaletteIndex}};
 }
