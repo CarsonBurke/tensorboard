@@ -99,18 +99,19 @@ function activate(state: RunsState, groupId: string | null): RunsState {
 /** Records what the user selected by hand in the active group. */
 function rememberSelection(state: RunsState): RunsState {
   const group = findGroup(state, state.ui.activeRunGroupId);
+  if (!group) return state;
   const {catalog, regexFilter} = state.data;
-  // Until its list arrives, the page still shows the runs of the last filter.
-  // They are not the group's to pick, so the click is undone.
-  if (catalog && catalog.query !== regexFilter) return state;
+  let runIds = getSelectedRunIds(state);
+  if (runIds.length && catalog && catalog.query !== regexFilter) {
+    // Until its list arrives, the page still shows the runs of the last filter.
+    // Those that are not in the group cannot be added to it.
+    const known = new Set(group.runIds);
+    const isMatch = createIdMatcher(group.regex);
+    runIds = runIds.filter((id) => known.has(id) || isMatch(id));
+    if (!runIds.length) return state;
+  }
   // Whether that is every match is known once the matches are.
-  return group
-    ? withGroup(state, {
-        ...group,
-        runIds: getSelectedRunIds(state),
-        isLive: false,
-      })
-    : state;
+  return withGroup(state, {...group, runIds, isLive: false});
 }
 
 const reducer = createReducer<RunsState>(

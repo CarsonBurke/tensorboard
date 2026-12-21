@@ -97,7 +97,7 @@ describe('run groups', () => {
     expect(state.ui.savedRunGroups[0].runIds).toEqual(['ppo_1', 'eid/ppo_9']);
   });
 
-  it('ignores clicks on the rows of the last filter', () => {
+  it('adds no run of the last filter that does not match', () => {
     const state = buildState(['ppo_1'], 'ppo', [buildGroup()], '1');
     const toggle = actions.runSelectionToggled({runId: 'sac_1'});
     state.data.catalog = {
@@ -107,6 +107,16 @@ describe('run groups', () => {
       offset: 0,
     };
     expect(getSelected(reduce(state, toggle))).toEqual(['ppo_1']);
+    expect(
+      getSelected(reduce(state, actions.singleRunSelected({runId: 'sac_1'})))
+    ).toEqual(['ppo_1']);
+
+    // Runs that do match can be picked already.
+    const add = actions.runSelectionToggled({runId: 'ppo_2'});
+    const remove = actions.runSelectionToggled({runId: 'ppo_1'});
+    expect(getSelected(reduce(state, add))).toEqual(['ppo_1', 'ppo_2']);
+    expect(getSelected(reduce(state, add, remove))).toEqual(['ppo_2']);
+    expect(getSelected(reduce(state, remove))).toEqual([]);
 
     state.data.catalog = {...state.data.catalog, query: 'ppo'};
     expect(getSelected(reduce(state, toggle))).toEqual(['ppo_1', 'sac_1']);
