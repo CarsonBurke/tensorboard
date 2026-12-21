@@ -46,6 +46,7 @@ import {
   getRunCatalog,
   getRunCatalogWindow,
   getRunMap,
+  getRunMetricTag,
   getRunSelectorRegexFilter,
   getSavedRunGroups,
   getRunsTableSortingInfo,
@@ -54,6 +55,7 @@ import {provideMockTbStore} from '../../testing/utils';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {Run, RunPageRequest} from '../data_source/runs_data_source_types';
+import {RUN_METRIC_COLUMN} from '../types';
 import {
   provideTestingRunsDataSource,
   TestingRunsDataSource,
@@ -1348,6 +1350,92 @@ describe('runs_effects', () => {
           totals: {a: 2, b: 1},
           offset: 1,
         },
+      })
+    );
+    subscription.unsubscribe();
+  });
+
+  it('ranks runs of several experiments by a metric, those without last', () => {
+    const values: Record<string, Record<string, number | undefined>> = {
+      a: {high: 3, none: undefined},
+      b: {highest: 4, low: 1},
+    };
+    const fetchRunsPage = jasmine.createSpy().and.callFake((id: string) =>
+      of({
+        runs: Object.entries(values[id]).map(([name, metric]) => ({
+          ...createRun({id: `${id}/${name}`, name}),
+          ...(metric === undefined ? {} : {metric}),
+        })),
+        total: 2,
+      })
+    );
+    Object.assign(runsDataSource, {fetchRunsPage});
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    const subscription = effects.loadRunsOnNavigationOrReload$.subscribe();
+    store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+    store.overrideSelector(getExperimentIdsFromRoute, ['a', 'b']);
+    store.overrideSelector(getDashboardExperimentNames, {});
+    store.overrideSelector(getRunCatalogWindow, {offset: 0, limit: 4});
+    store.overrideSelector(getRunMetricTag, 'acc');
+    const orders: string[][] = [];
+    for (const order of [SortingOrder.DESCENDING, SortingOrder.ASCENDING]) {
+      store.overrideSelector(getRunsTableSortingInfo, {
+        name: RUN_METRIC_COLUMN,
+        order,
+      });
+      store.refreshState();
+      action.next(actions.runsRankedByMetric({tag: 'acc', order}));
+      const last = actualActions
+        .filter(({type}) => type === actions.fetchRunsSucceeded.type)
+        .pop() as ReturnType<typeof actions.fetchRunsSucceeded>;
+      orders.push(last.catalog!.runIds);
+    }
+
+    expect(fetchRunsPage).toHaveBeenCalledWith(
+      'a',
+      jasmine.objectContaining({
+        sortBy: 'metric',
+        metricTag: 'acc',
+        descending: true,
+      })
+    );
+    expect(orders).toEqual([
+      ['b/highest', 'a/high', 'b/low', 'a/none'],
+      ['b/low', 'a/high', 'b/highest', 'a/none'],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('selects all runs in the order of the metric they are ranked by', () => {
+    const fetchRunsPage = jasmine
+      .createSpy()
+      .and.returnValue(of({runs: [], total: 0}));
+    Object.assign(runsDataSource, {fetchRunsPage});
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    const subscription = effects.selectAllRuns$.subscribe();
+    store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+    store.overrideSelector(getExperimentIdsFromRoute, ['a']);
+    store.overrideSelector(getRunCatalog, {
+      query: '',
+      runIds: [],
+      totals: {a: 3},
+      offset: 0,
+    });
+    store.overrideSelector(getRunMetricTag, 'acc');
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: RUN_METRIC_COLUMN,
+      order: SortingOrder.DESCENDING,
+    });
+    store.refreshState();
+    action.next(actions.selectAllRuns());
+
+    expect(fetchRunsPage).toHaveBeenCalledOnceWith(
+      'a',
+      jasmine.objectContaining({
+        sortBy: 'metric',
+        metricTag: 'acc',
+        descending: true,
+        limit: 3,
       })
     );
     subscription.unsubscribe();

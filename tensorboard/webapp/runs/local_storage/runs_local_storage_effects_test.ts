@@ -30,7 +30,12 @@ import {
 } from '../../selectors';
 import {SortingOrder} from '../../widgets/data_table/types';
 import * as runsActions from '../actions';
-import {GroupByKey, Run} from '../types';
+import {
+  createRunMetricHeader,
+  GroupByKey,
+  Run,
+  RUN_METRIC_COLUMN,
+} from '../types';
 import {provideMockTbStore} from '../../testing/utils';
 import {
   RunLocalStorageDataSource,
@@ -675,6 +680,49 @@ describe('RunsLocalStorageEffects', () => {
         colorOverrides: new Map([['run1', '#123456']]),
         sortingInfo: {name: '\0runStartTime', order: SortingOrder.DESCENDING},
       }
+    );
+  });
+
+  it('restores the metric column before the sorting by it', () => {
+    const sortingInfo = {
+      name: RUN_METRIC_COLUMN,
+      order: SortingOrder.DESCENDING,
+    };
+    spyOn(dataSource, 'getState').and.returnValue({
+      selection: new Map([['run1', true]]),
+      colorOverrides: new Map([['run1', '#123456']]),
+      sortingInfo,
+      metricTag: 'eval/acc',
+    });
+    const setStateSpy = spyOn(dataSource, 'setState').and.stub();
+    store.overrideSelector(getDashboardRuns, [
+      {
+        ...createRun('run1', 1),
+        hparams: null,
+        metrics: null,
+        experimentId: 'exp1',
+      },
+    ]);
+    store.refreshState();
+
+    effects.hydrateExistingRunsFromLocalStorage$.subscribe();
+    actions.next(
+      coreActions.environmentLoaded({
+        environment: {
+          data_location: '/tmp/tensorboard/runs',
+          window_title: '',
+        },
+      })
+    );
+
+    expect(dispatchedActions.slice(-2)).toEqual([
+      runsActions.runsTableHeaderAdded({
+        header: createRunMetricHeader('eval/acc'),
+      }),
+      runsActions.runsTableSortingInfoChanged({sortingInfo}),
+    ]);
+    expect(setStateSpy.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({sortingInfo, metricTag: 'eval/acc'})
     );
   });
 });

@@ -14,7 +14,7 @@ limitations under the License.
 ==============================================================================*/
 import {createFeatureSelector, createSelector} from '@ngrx/store';
 import {DataLoadState, LoadState} from '../../types/data';
-import {GroupBy, RunToHparamMap} from '../types';
+import {GroupBy, RunToHparamMap, RUN_METRIC_COLUMN} from '../types';
 import {
   ExperimentId,
   Run,
@@ -394,6 +394,13 @@ export const getRunsTableSortingInfo = createSelector(
   (state: RunsUiState): SortingInfo => {
     return state.sortingInfo;
   }
+);
+
+/** Scalar tag whose latest values the runs table shows, if any. */
+export const getRunMetricTag = createSelector(
+  getRunsTableHeaders,
+  (headers): string | undefined =>
+    headers.find(({name}) => name === RUN_METRIC_COLUMN)?.tags?.[0]
 );
 
 /**

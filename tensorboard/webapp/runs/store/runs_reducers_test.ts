@@ -24,7 +24,12 @@ import {DataLoadState} from '../../types/data';
 import {DEFAULT_PALETTE} from '../../util/colors';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 import * as actions from '../actions';
-import {GroupByKey, URLDeserializedState} from '../types';
+import {
+  createRunMetricHeader,
+  GroupByKey,
+  RUN_METRIC_COLUMN,
+  URLDeserializedState,
+} from '../types';
 import * as runsReducers from './runs_reducers';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT, Run, RunsState} from './runs_types';
 import {buildRun, buildRunsState} from './testing';
@@ -2092,6 +2097,49 @@ describe('runs_reducers', () => {
           enabled: true,
         },
       ]);
+    });
+  });
+
+  describe('runsRankedByMetric', () => {
+    const rank = (tag: string) =>
+      actions.runsRankedByMetric({tag, order: SortingOrder.DESCENDING});
+
+    it('shows one column for the metric and sorts by it', () => {
+      let state = buildRunsState(
+        {
+          runMetadata: {
+            a: {...buildRun({id: 'a', name: 'a'}), metric: 1},
+          },
+        },
+        {catalogWindow: {offset: 100, limit: 50}}
+      );
+      const columns = state.ui.runsTableHeaders.length;
+      state = runsReducers.reducers(state, rank('eval/acc'));
+      state = runsReducers.reducers(state, rank('eval/reward'));
+
+      expect(state.ui.runsTableHeaders.length).toBe(columns + 1);
+      expect(state.ui.runsTableHeaders[columns]).toEqual(
+        createRunMetricHeader('eval/reward')
+      );
+      expect(state.ui.sortingInfo).toEqual({
+        name: RUN_METRIC_COLUMN,
+        order: SortingOrder.DESCENDING,
+      });
+      expect(state.ui.catalogWindow).toEqual({offset: 0, limit: 50});
+      // The value was that of another metric.
+      expect(state.data.runMetadata['a'].metric).toBeUndefined();
+    });
+
+    it('sorts by name again when the column is removed', () => {
+      let state = runsReducers.reducers(buildRunsState(), rank('acc'));
+      state = runsReducers.reducers(
+        state,
+        actions.runsTableHeaderRemoved({header: createRunMetricHeader('acc')})
+      );
+      expect(state.ui.sortingInfo).toEqual({
+        name: 'run',
+        order: SortingOrder.ASCENDING,
+      });
     });
   });
 

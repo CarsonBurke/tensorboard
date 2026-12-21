@@ -12,6 +12,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
+import {ColumnHeader, ColumnHeaderType} from '../widgets/data_table/types';
 import {Run, HparamValue} from './data_source/runs_data_source_types';
 
 export {Run, DiscreteHparamValue} from './data_source/runs_data_source_types';
@@ -33,6 +34,26 @@ export interface RunCatalog {
   runIds: string[];
   totals: Record<string, number>;
   offset: number;
+}
+
+/** Name and sort key of the runs table column with the values of a scalar. */
+export const RUN_METRIC_COLUMN = '\0runMetric';
+
+export function createRunMetricHeader(tag: string): ColumnHeader {
+  return {
+    type: ColumnHeaderType.VALUE,
+    name: RUN_METRIC_COLUMN,
+    // The rest of the tag is what its card is grouped by. The zero-width spaces
+    // let a long name break between its words.
+    displayName: (tag.slice(tag.lastIndexOf('/') + 1) || tag).replace(
+      /[_.-]/g,
+      '$&\u200b'
+    ),
+    tags: [tag],
+    enabled: true,
+    removable: true,
+    sortable: true,
+  };
 }
 
 /** Whether a catalog window lists every run the backend knows about. */

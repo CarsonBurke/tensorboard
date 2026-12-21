@@ -25,7 +25,11 @@ import {
   SavedRunGroup,
   UngroupedRunView,
 } from '../types';
-import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
+import {
+  ColumnHeader,
+  SortingInfo,
+  SortingOrder,
+} from '../../widgets/data_table/types';
 
 /**
  * The action can fire when no requests are actually made (i.e., an empty
@@ -147,6 +151,12 @@ export const runsTableHeaderOrderChanged = createAction(
 export const runsTableSortingInfoChanged = createAction(
   '[Runs] Runs Table Sorting Info Changed',
   props<{sortingInfo: SortingInfo}>()
+);
+
+/** Shows the latest value of a scalar tag for every run, and sorts by it. */
+export const runsRankedByMetric = createAction(
+  '[Runs] Runs Ranked By Metric',
+  props<{tag: string; order: SortingOrder}>()
 );
 
 export const runCatalogWindowChanged = createAction(

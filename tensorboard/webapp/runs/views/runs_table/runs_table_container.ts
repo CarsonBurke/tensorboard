@@ -72,6 +72,7 @@ import {
   runPageSelectionToggled,
   runSelectionToggled,
   runSelectorRegexFilterChanged,
+  runsTableHeaderRemoved,
   runsTableSortingInfoChanged,
   selectAllRuns,
   singleRunSelected,
@@ -79,6 +80,7 @@ import {
 } from '../../actions';
 import {getRunCatalog, getRunCatalogWindow} from '../../store/runs_selectors';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../../store/runs_types';
+import {RUN_METRIC_COLUMN} from '../../types';
 import {
   addRunStartTimeSortingMetadata,
   sortTableDataItems,
@@ -216,6 +218,9 @@ export class RunsTableContainer implements OnInit, OnDestroy {
           experimentAlias: runTableItem.experimentAlias,
           selected: runTableItem.selected,
           color: runTableItem.runColor,
+          ...(runTableItem.run.metric === undefined
+            ? {}
+            : {[RUN_METRIC_COLUMN]: runTableItem.run.metric}),
         };
         return addRunStartTimeSortingMetadata(
           tableData,
@@ -495,6 +500,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   removeColumn(header: ColumnHeader) {
+    if (header.name === RUN_METRIC_COLUMN) {
+      this.store.dispatch(runsTableHeaderRemoved({header}));
+      return;
+    }
     this.store.dispatch(
       hparamsActions.dashboardHparamColumnRemoved({column: header})
     );

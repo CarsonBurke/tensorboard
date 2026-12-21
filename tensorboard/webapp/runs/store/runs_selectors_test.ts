@@ -26,8 +26,12 @@ import {
 import {buildMockState} from '../../testing/utils';
 import {State} from '../../app_state';
 import {DataLoadState} from '../../types/data';
-import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
-import {GroupByKey} from '../types';
+import {
+  ColumnHeader,
+  ColumnHeaderType,
+  SortingOrder,
+} from '../../widgets/data_table/types';
+import {createRunMetricHeader, GroupByKey} from '../types';
 import * as selectors from './runs_selectors';
 import {buildRun, buildRunsState, buildStateFromRunsState} from './testing';
 
@@ -1196,6 +1200,19 @@ describe('runs_selectors', () => {
         name: 'run',
         order: SortingOrder.ASCENDING,
       });
+    });
+  });
+
+  describe('#getRunMetricTag', () => {
+    it('returns the tag of the metric column', () => {
+      const withHeaders = (runsTableHeaders: ColumnHeader[]) =>
+        buildMockState({runs: buildRunsState({}, {runsTableHeaders})});
+      expect(selectors.getRunMetricTag(withHeaders([]))).toBeUndefined();
+      expect(
+        selectors.getRunMetricTag(
+          withHeaders([createRunMetricHeader('eval/acc')])
+        )
+      ).toBe('eval/acc');
     });
   });
 });

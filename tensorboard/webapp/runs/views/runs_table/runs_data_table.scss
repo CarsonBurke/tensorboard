@@ -167,6 +167,35 @@ tb-data-table-header-cell {
   height: $_row-height;
 }
 
+// A tag is often longer than its values, which would leave no room for names. It
+// takes two lines, and its buttons are above each other.
+.tag-column ::ng-deep {
+  .cell {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+  }
+
+  tb-data-table-header {
+    grid-row: 1 / 3;
+  }
+
+  .header-container {
+    max-width: 64px;
+    width: max-content;
+
+    > span {
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      display: -webkit-box;
+      line-height: $_name-line-height;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+  }
+}
+
 mat-checkbox {
   // Fit the row, so that a click never lands on the checkbox of its neighbor.
   --mat-checkbox-touch-target-display: none;

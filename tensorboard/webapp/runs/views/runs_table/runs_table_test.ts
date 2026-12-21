@@ -57,6 +57,7 @@ import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
 import {RunsTableContainer} from './runs_table_container';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
+import {createRunMetricHeader} from '../../types';
 import {RunTableItem, RunsTableColumn} from './types';
 import {
   ColumnHeaderType,
@@ -258,6 +259,18 @@ describe('runs_table', () => {
     store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
     store.refreshState();
     expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the metric column without touching the hparam columns', () => {
+    const fixture = createComponent([]);
+    fixture.detectChanges();
+    const header = createRunMetricHeader('eval/acc');
+
+    fixture.componentInstance.removeColumn(header);
+
+    expect(dispatchSpy).toHaveBeenCalledOnceWith(
+      runsActions.runsTableHeaderRemoved({header})
+    );
   });
 
   describe('select all', () => {

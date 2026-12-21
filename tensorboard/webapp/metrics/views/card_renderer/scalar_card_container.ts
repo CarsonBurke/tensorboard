@@ -33,6 +33,7 @@ import {
   shareReplay,
   startWith,
   switchMap,
+  take,
   takeUntil,
 } from 'rxjs/operators';
 import {State} from '../../../app_state';
@@ -59,6 +60,7 @@ import {
   getMetricsLinkedTimeSelection,
   getMetricsCardRangeSelectionEnabled,
   getRun,
+  getRunCatalog,
   getRunColorMap,
   getSelectedRunOrderMap,
   getCurrentRouteRunSelection,
@@ -108,6 +110,7 @@ import {
   HeaderToggleInfo,
   XAxisType,
 } from '../../types';
+import {runsRankedByMetric} from '../../../runs/actions';
 import {RunToHparamMap} from '../../../runs/types';
 import {
   getFilteredRenderableRunsIds,
@@ -129,6 +132,7 @@ import {
   ColumnHeader,
   DataTableMode,
   SortingInfo,
+  SortingOrder,
   FilterAddedEvent,
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
@@ -138,6 +142,9 @@ import {
   TimeSelectionView,
   ViewBoxCoalescer,
 } from './utils';
+
+/** Tags whose best runs, which rank first, have the lowest values. */
+const LOWER_IS_BETTER = /loss|error/i;
 
 type ScalarCardMetadata = CardMetadata & {
   plugin: PluginType.SCALARS;
@@ -202,6 +209,8 @@ function areSeriesEqual(
       [selectableColumns]="selectableColumns$ | async"
       [numColumnsLoaded]="numColumnsLoaded$ | async"
       [numColumnsToLoad]="numColumnsToLoad$ | async"
+      [canRankRuns]="(canRankRuns$ | async) ?? false"
+      (onRunsRanked)="onRunsRanked()"
       (onFullSizeToggle)="onFullSizeToggle()"
       (onPinClicked)="pinStateChanged.emit($event)"
       (onTimeSelectionChanged)="onTimeSelectionChanged($event)"
@@ -245,6 +254,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
     this.tooltipSort$ = this.store.select(getMetricsTooltipSort);
     this.linkedTimeEnabled$ = this.store.select(getMetricsLinkedTimeEnabled);
     this.xAxisType$ = this.store.select(getMetricsXAxisType);
+    // Only a server that pages runs can order all of them by a metric.
+    this.canRankRuns$ = this.store.select(getRunCatalog).pipe(map(Boolean));
     this.forceSvg$ = this.store.select(getForceSvgFeatureFlag);
     this.columnCustomizationEnabled$ = this.store.select(
       getIsScalarColumnCustomizationEnabled
@@ -327,6 +338,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
 
   readonly showFullWidth$;
 
+  readonly canRankRuns$;
+
   private readonly ngUnsubscribe = new Subject<void>();
   private readonly viewBoxCoalescer;
 
@@ -335,6 +348,24 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   ): cardMetadata is ScalarCardMetadata {
     const {plugin} = cardMetadata;
     return plugin === PluginType.SCALARS;
+  }
+
+  onRunsRanked() {
+    this.store
+      .select(getCardMetadata, this.cardId)
+      .pipe(take(1))
+      .subscribe((metadata) => {
+        if (!metadata) return;
+        const {tag} = metadata;
+        this.store.dispatch(
+          runsRankedByMetric({
+            tag,
+            order: LOWER_IS_BETTER.test(tag)
+              ? SortingOrder.ASCENDING
+              : SortingOrder.DESCENDING,
+          })
+        );
+      });
   }
 
   onFullSizeToggle() {

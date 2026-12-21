@@ -34,6 +34,7 @@ declare interface StoredRunNamespaceV1 {
   colorOverrides: Record<string, string>;
   newestRunId?: string;
   sortingInfo?: SortingInfo;
+  metricTag?: string;
 }
 
 export interface RunLocalStorageState {
@@ -41,6 +42,7 @@ export interface RunLocalStorageState {
   colorOverrides: Map<string, string>;
   newestRunId?: string;
   sortingInfo?: SortingInfo;
+  metricTag?: string;
 }
 
 function isValidSortingInfo(value: unknown): value is SortingInfo {
@@ -139,6 +141,12 @@ function sanitizeNamespace(
   if (isValidSortingInfo(storedNamespace.sortingInfo)) {
     state.sortingInfo = storedNamespace.sortingInfo;
   }
+  if (
+    storedNamespace.metricTag &&
+    typeof storedNamespace.metricTag === 'string'
+  ) {
+    state.metricTag = storedNamespace.metricTag;
+  }
   return state;
 }
 
@@ -166,6 +174,7 @@ function namespacesAreEquivalent(
       colorOverrides: storedNamespace.colorOverrides,
       newestRunId: storedNamespace.newestRunId,
       sortingInfo: storedNamespace.sortingInfo,
+      metricTag: storedNamespace.metricTag,
     }) ===
     JSON.stringify({
       runIds: nextNamespace.runIds,
@@ -174,6 +183,7 @@ function namespacesAreEquivalent(
       colorOverrides: nextNamespace.colorOverrides,
       newestRunId: nextNamespace.newestRunId,
       sortingInfo: nextNamespace.sortingInfo,
+      metricTag: nextNamespace.metricTag,
     })
   );
 }
@@ -223,6 +233,9 @@ export class RunLocalStorageDataSource {
     }
     if (state.sortingInfo) {
       nextNamespace.sortingInfo = state.sortingInfo;
+    }
+    if (state.metricTag) {
+      nextNamespace.metricTag = state.metricTag;
     }
 
     const storedState = safeParse(this.getItem());

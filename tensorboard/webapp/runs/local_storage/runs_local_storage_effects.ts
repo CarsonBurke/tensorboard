@@ -23,12 +23,13 @@ import {
   getEnvironment,
   getExperimentIdsFromRoute,
   getRunColorOverride,
+  getRunMetricTag,
   getRunsTableSortingInfo,
   getUngroupedRunSelectionMap,
 } from '../../selectors';
 import {NEWEST_RUN_COLOR} from '../../util/colors';
 import * as runsActions from '../actions';
-import {catalogCoversAllRuns, Run} from '../types';
+import {catalogCoversAllRuns, createRunMetricHeader, Run} from '../types';
 import {
   RunLocalStorageDataSource,
   RunLocalStorageState,
@@ -212,7 +213,9 @@ export class RunsLocalStorageEffects {
             runsActions.runSelectorRegexFilterChanged,
             runsActions.runColorChanged,
             runsActions.runGroupByChanged,
-            runsActions.runsTableSortingInfoChanged
+            runsActions.runsTableSortingInfoChanged,
+            runsActions.runsTableHeaderRemoved,
+            runsActions.runsRankedByMetric
           ),
           withLatestFrom(
             this.store.select(getEnvironment),
@@ -220,7 +223,8 @@ export class RunsLocalStorageEffects {
             this.store.select(getDashboardRuns),
             this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride),
-            this.store.select(getRunsTableSortingInfo)
+            this.store.select(getRunsTableSortingInfo),
+            this.store.select(getRunMetricTag)
           ),
           tap(
             ([
@@ -231,6 +235,7 @@ export class RunsLocalStorageEffects {
               currentSelection,
               currentColorOverrides,
               sortingInfo,
+              metricTag,
             ]) => {
               const namespace = getNamespace(
                 environment.data_location,
@@ -256,6 +261,9 @@ export class RunsLocalStorageEffects {
                 colorOverrides,
                 sortingInfo,
               };
+              if (metricTag) {
+                nextState.metricTag = metricTag;
+              }
               if (autoNewestRunId) {
                 nextState.newestRunId = autoNewestRunId;
               }
@@ -369,6 +377,13 @@ export class RunsLocalStorageEffects {
     );
     const restoreSorting = this.hydratedNamespace !== namespace;
     this.hydratedNamespace = namespace;
+    if (storedState.metricTag && restoreSorting) {
+      this.store.dispatch(
+        runsActions.runsTableHeaderAdded({
+          header: createRunMetricHeader(storedState.metricTag),
+        })
+      );
+    }
     if (storedState.sortingInfo && restoreSorting) {
       this.store.dispatch(
         runsActions.runsTableSortingInfoChanged({
@@ -390,6 +405,9 @@ export class RunsLocalStorageEffects {
     }
     if (storedState.sortingInfo) {
       nextState.sortingInfo = storedState.sortingInfo;
+    }
+    if (storedState.metricTag) {
+      nextState.metricTag = storedState.metricTag;
     }
     this.dataSource.setState(namespace, currentRuns, nextState);
   }

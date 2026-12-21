@@ -44,6 +44,7 @@ import {ExperimentAlias} from '../../../experiments/types';
 import * as hparamsActions from '../../../hparams/_redux/hparams_actions';
 import * as hparamsSelectors from '../../../hparams/_redux/hparams_selectors';
 import {HparamFilter} from '../../../hparams/_redux/types';
+import {runsRankedByMetric} from '../../../runs/actions';
 import * as runsSelectors from '../../../runs/store/runs_selectors';
 import {Run} from '../../../runs/store/runs_types';
 import {buildRun} from '../../../runs/store/testing';
@@ -1043,6 +1044,46 @@ describe('scalar card', () => {
       expect(lineChartEl.componentInstance.yScaleType).toBe(ScaleType.LINEAR);
 
       // Clicking on overflow menu and mat button enqueue asyncs. Flush them.
+      flush();
+    }));
+
+    it('ranks runs, best first, when the server can order all of them', fakeAsync(() => {
+      store.overrideSelector(selectors.getRunCatalog, {
+        query: '',
+        runIds: ['run1'],
+        totals: {exp: 1},
+        offset: 0,
+      });
+      for (const [tag, order] of [
+        ['eval/acc', SortingOrder.DESCENDING],
+        ['train/Loss', SortingOrder.ASCENDING],
+      ] as const) {
+        dispatchedActions = [];
+        provideMockCardRunToSeriesData(
+          selectSpy,
+          PluginType.SCALARS,
+          'card1',
+          {tag} as any,
+          {run1: [{wallTime: 100, value: 1, step: 333}]}
+        );
+        const fixture = createComponent('card1');
+        openOverflowMenu(fixture);
+        overlayContainer
+          .getContainerElement()
+          .querySelector<HTMLButtonElement>('.rank-runs')!
+          .click();
+        flush();
+        expect(dispatchedActions).toContain(runsRankedByMetric({tag, order}));
+        fixture.destroy();
+      }
+    }));
+
+    it('does not offer to rank runs that the server does not page', fakeAsync(() => {
+      store.overrideSelector(selectors.getRunCatalog, undefined);
+      openOverflowMenu(createComponent('card1'));
+      expect(
+        overlayContainer.getContainerElement().querySelector('.rank-runs')
+      ).toBeNull();
       flush();
     }));
 

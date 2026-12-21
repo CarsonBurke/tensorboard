@@ -334,6 +334,18 @@ describe('RunLocalStorageDataSource', () => {
     });
   });
 
+  it('persists and restores the metric that ranks the runs', () => {
+    dataSource.setState('namespace', [createRun('run1')], {
+      selection: new Map([['run1', true]]),
+      colorOverrides: new Map(),
+      metricTag: 'eval/acc',
+    });
+
+    const state = dataSource.getState('namespace', [createRun('run1')]);
+
+    expect(state.metricTag).toBe('eval/acc');
+  });
+
   it('ignores malformed stored sorting selection', () => {
     window.localStorage.setItem(
       TEST_ONLY.RUN_LOCAL_STORAGE_KEY,
