@@ -17,6 +17,7 @@ limitations under the License.
 $_circle-size: 14px;
 // Keep in sync with ROW_HEIGHT_IN_PX.
 $_row-height: 32px;
+$_name-line-height: 14px;
 $_header-icon-size: 12px;
 $_header-icon-padding: 4px;
 
@@ -48,32 +49,31 @@ $_header-icon-padding: 4px;
 }
 
 .run-name {
+  align-content: safe center;
   // The name takes the room the other columns leave rather than asking for its
   // full length, which used to push them out of view.
   contain: inline-size;
   display: flex;
-  // The time shows if it fits after the whole name. Otherwise it wraps out of
-  // the only visible line and leaves the room to the name.
+  // A name that does not fit on one line breaks between head and tail. The time
+  // follows if there is room for it; a third line is cut off.
   flex-wrap: wrap;
-  height: 16px;
-  line-height: 16px;
+  height: 2 * $_name-line-height;
+  line-height: $_name-line-height;
   min-width: 140px;
   overflow: hidden;
   white-space: pre;
   width: 100%;
 
-  .text {
-    display: flex;
+  .head,
+  .tail {
     max-width: 100%;
-  }
-
-  .head {
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
+  // Names tell runs apart at the end, so lose the start of this line instead.
   .tail {
-    flex: none;
+    direction: rtl;
   }
 
   .time {

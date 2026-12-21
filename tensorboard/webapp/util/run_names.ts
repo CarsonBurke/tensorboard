@@ -26,6 +26,9 @@ const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const DELIMITER = /[\/_,]/;
 
+/** Names up to this length are shown whole. */
+const MAX_WHOLE_LENGTH = 40;
+
 /** Leaving out fewer characters than this does not pay for the ellipsis. */
 const MIN_OMITTED_LENGTH = 8;
 
@@ -74,6 +77,21 @@ function omittedPrefixLength(names: string[]): number {
   return length >= MIN_OMITTED_LENGTH ? length : 0;
 }
 
+/**
+ * Shortest prefix to leave out that ends before a word and has at least
+ * `minLength` characters, or `sharedLength` if there is none.
+ */
+function shortestPrefixLength(
+  name: string,
+  minLength: number,
+  sharedLength: number
+): number {
+  for (let i = minLength; i < sharedLength; i++) {
+    if (DELIMITER.test(name[i - 1]) && /[a-z]/i.test(name[i])) return i;
+  }
+  return sharedLength;
+}
+
 function omittedSuffixLength(names: string[]): number {
   const reversed = names.map((name) => [...name].reverse().join(''));
   const suffix = names[0].slice(names[0].length - commonPrefixLength(reversed));
@@ -86,8 +104,9 @@ function omittedSuffixLength(names: string[]): number {
 }
 
 /**
- * Maps each of the names shown together to a short one that still tells it
- * apart from the others, marking what they all share with an ellipsis.
+ * Maps each of the names shown together to one without its Unix time, unless
+ * that is all that tells it apart. When some are still long, all lose as much
+ * of what they share as it takes, marked with an ellipsis.
  */
 export function getDistinguishingNames(
   names: Iterable<string>
@@ -103,12 +122,18 @@ export function getDistinguishingNames(
   // A name with two times can lose one and end up like another name.
   if (new Set(shortNames).size < fullNames.length) shortNames = fullNames;
 
-  if (new Set(shortNames).size < 2) {
+  const excess =
+    Math.max(0, ...shortNames.map(({length}) => length)) - MAX_WHOLE_LENGTH;
+  if (shortNames.length < 2 || excess <= 0) {
     return new Map(fullNames.map((name, i) => [name, shortNames[i]]));
   }
-  const prefix = omittedPrefixLength(shortNames);
+  const prefix = shortestPrefixLength(
+    shortNames[0],
+    Math.max(excess, MIN_OMITTED_LENGTH),
+    omittedPrefixLength(shortNames)
+  );
   const rest = shortNames.map((name) => name.slice(prefix));
-  const suffix = omittedSuffixLength(rest);
+  const suffix = prefix < excess ? omittedSuffixLength(rest) : 0;
   return new Map(
     fullNames.map((name, i) => [
       name,

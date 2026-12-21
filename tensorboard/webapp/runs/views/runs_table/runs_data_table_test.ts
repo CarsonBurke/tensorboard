@@ -483,7 +483,7 @@ describe('runs_data_table', () => {
     expect(updatedRow.textContent).toContain('Renamed');
   });
 
-  it('shows the end of a long name and the time it stands for', () => {
+  it('breaks a long name between words and shows the time it ends with', () => {
     const run = 'HalfCheetah-v4__ppo_clip_anneal_ctrl__1__1700000000';
     const fixture = createComponent({
       data: [{id: 'runid', run}],
@@ -496,7 +496,7 @@ describe('runs_data_table', () => {
     expect(text('.head') + text('.tail')).toBe(
       'HalfCheetah-v4__ppo_clip_anneal_ctrl__1'
     );
-    expect(text('.tail')).toBe('neal_ctrl__1');
+    expect(text('.tail')).toBe('clip_anneal_ctrl__1');
     expect(text('.time')).toContain('2023');
   });
 

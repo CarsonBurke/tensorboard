@@ -123,9 +123,9 @@ limitations under the License.
                 >
                   <ng-container
                     *ngIf="$any(dataRow['run']) | runNameParts as name"
-                    ><span class="text"
-                      ><span class="head">{{ name.head }}</span
-                      ><span class="tail">{{ name.tail }}</span></span
+                    ><span class="head">{{ name.head }}</span
+                    ><span class="tail"
+                      ><bdi dir="ltr">{{ name.tail }}</bdi></span
                     ><span *ngIf="name.time" class="time"
                       >{{ name.time }}</span
                     ></ng-container

@@ -15,8 +15,18 @@ limitations under the License.
 import {Pipe, PipeTransform} from '@angular/core';
 import {splitTimestamp} from '../../../util/run_names';
 
-/** Enough for the seed or variant that names usually end with. */
-const TAIL_LENGTH = 12;
+const DELIMITER = /[\/_,-]/;
+
+/** Where to break a name that takes two lines: at the word nearest the middle. */
+function breakPosition(name: string): number {
+  const middle = Math.ceil(name.length / 2);
+  for (let offset = 0; offset < middle / 2; offset++) {
+    for (const i of [middle - offset, middle + offset]) {
+      if (DELIMITER.test(name[i - 1]) && !DELIMITER.test(name[i])) return i;
+    }
+  }
+  return middle;
+}
 
 const recentFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -32,9 +42,9 @@ const oldFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 export interface RunNameParts {
-  /** Gives way, with an ellipsis, when there is not enough room. */
+  /** The first line of a name that does not fit on one. */
   head: string;
-  /** Always visible. */
+  /** Its second line. */
   tail: string;
   /** The Unix time the name ended with, readable, or empty. */
   time: string;
@@ -44,10 +54,7 @@ export interface RunNameParts {
 export class RunNamePartsPipe implements PipeTransform {
   transform(fullName: string | undefined): RunNameParts {
     const {name, timeInMs} = splitTimestamp(fullName ?? '');
-    const tailStart = Math.max(
-      Math.floor(name.length / 2),
-      name.length - TAIL_LENGTH
-    );
+    const tailStart = breakPosition(name);
     let time = '';
     if (timeInMs !== null) {
       const date = new Date(timeInMs);
