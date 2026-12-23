@@ -43,9 +43,11 @@ button {
 }
 
 .group {
-  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
-  overflow: hidden;
   position: relative;
+
+  &:not(.active) {
+    @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  }
 
   &:hover {
     @include tb_theme.tb-theme-background-prop(background-color, hover);
@@ -56,7 +58,7 @@ button {
       background-color,
       selected-button
     );
-    border-color: currentColor;
+    border: 1px solid;
     font-weight: 500;
   }
 
@@ -67,6 +69,16 @@ button {
     height: 100%;
     min-width: 0;
     padding: 0 2px 0 10px;
+  }
+
+  .activate,
+  .menu {
+    border-radius: 12px;
+
+    &:focus-visible {
+      outline: 2px solid;
+      outline-offset: -2px;
+    }
   }
 
   .name {
