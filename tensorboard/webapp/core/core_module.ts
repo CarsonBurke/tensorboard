@@ -23,7 +23,11 @@ import {
 import {TBServerDataSourceModule} from '../webapp_data_source/tb_server_data_source_module';
 import {CoreEffects} from './effects';
 import {State} from './state';
-import {getSideBarWidthInPercent, reducers} from './store';
+import {
+  getSideBarRestoredWidthInPercent,
+  getSideBarWidthInPercent,
+  reducers,
+} from './store';
 import {
   CORE_STORE_CONFIG_TOKEN,
   getConfig,
@@ -39,6 +43,15 @@ export function getSideBarWidthSetting() {
   );
 }
 
+export function getSideBarRestoredWidthSetting() {
+  return createSelector<State, number, PersistableSettings>(
+    getSideBarRestoredWidthInPercent,
+    (sideBarRestoredWidthInPercent) => {
+      return {sideBarRestoredWidthInPercent};
+    }
+  );
+}
+
 @NgModule({
   imports: [
     EffectsModule.forFeature([CoreEffects]),
@@ -48,6 +61,10 @@ export function getSideBarWidthSetting() {
       State,
       PersistableSettings
     >(getSideBarWidthSetting),
+    PersistentSettingsConfigModule.defineGlobalSetting<
+      State,
+      PersistableSettings
+    >(getSideBarRestoredWidthSetting),
   ],
   providers: [
     {

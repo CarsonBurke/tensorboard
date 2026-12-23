@@ -125,4 +125,28 @@ describe('filter input widget', () => {
     const options2 = getAutocompleteOptions(overlayContainer);
     expect(options2.length).toBe(0);
   }));
+
+  it('closes autocomplete and leaves the input on Escape', () => {
+    const fixture = TestBed.createComponent(TestableInputWithCompletions);
+    fixture.componentInstance.completions = ['a', 'b', 'c'];
+    fixture.detectChanges();
+    const input = fixture.debugElement.query(By.css('input')).nativeElement;
+    input.focus();
+    fixture.detectChanges();
+    expect(getAutocompleteOptions(overlayContainer).length).toBe(3);
+
+    // Material looks at the code, and prevents the default.
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        keyCode: 27,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+    fixture.detectChanges();
+
+    expect(document.activeElement).not.toBe(input);
+    expect(getAutocompleteOptions(overlayContainer).length).toBe(0);
+  });
 });

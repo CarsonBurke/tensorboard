@@ -42,7 +42,7 @@ import {Observable, of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
 import {ExperimentAlias} from '../../../experiments/types';
 import * as hparamsActions from '../../../hparams/_redux/hparams_actions';
-import {sideBarWidthChanged} from '../../../core/actions';
+import {sideBarToggled} from '../../../core/actions';
 import * as hparamsSelectors from '../../../hparams/_redux/hparams_selectors';
 import {HparamFilter} from '../../../hparams/_redux/types';
 import {runsRankedByMetric} from '../../../runs/actions';
@@ -1104,10 +1104,8 @@ describe('scalar card', () => {
           .click();
         flush();
         expect(
-          dispatchedActions.filter(
-            ({type}) => type === sideBarWidthChanged.type
-          )
-        ).toEqual(width ? [] : [sideBarWidthChanged({widthInPercent: 20})]);
+          dispatchedActions.filter(({type}) => type === sideBarToggled.type)
+        ).toEqual(width ? [] : [sideBarToggled()]);
         fixture.destroy();
       }
     }));

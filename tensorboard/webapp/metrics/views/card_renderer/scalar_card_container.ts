@@ -38,7 +38,7 @@ import {
   withLatestFrom,
 } from 'rxjs/operators';
 import {State} from '../../../app_state';
-import {sideBarWidthChanged} from '../../../core/actions';
+import {sideBarToggled} from '../../../core/actions';
 import {ExperimentAlias} from '../../../experiments/types';
 import {
   actions as hparamsActions,
@@ -365,7 +365,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
         const {tag} = metadata;
         if (sideBarWidth === 0) {
           // The ranked runs would be out of sight.
-          this.store.dispatch(sideBarWidthChanged({widthInPercent: 20}));
+          this.store.dispatch(sideBarToggled());
         }
         this.store.dispatch(
           runsRankedByMetric({

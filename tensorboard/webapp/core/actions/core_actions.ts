@@ -94,6 +94,14 @@ export const sideBarWidthChanged = createAction(
   props<{widthInPercent: number}>()
 );
 
+// The user grabbed the edge of the side bar. Its width is worth keeping, since
+// the drag may end up hiding it.
+export const sideBarResizeStarted = createAction(
+  '[Core] Side Bar Resize Started'
+);
+
+export const sideBarToggled = createAction('[Core] Side Bar Toggled');
+
 export const runsTableFullScreenToggled = createAction(
   '[Core] Runs Table Full Screen Toggled'
 );

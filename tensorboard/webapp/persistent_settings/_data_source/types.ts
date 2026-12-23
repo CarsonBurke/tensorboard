@@ -45,6 +45,7 @@ export declare interface BackendSettings {
   darkTheme?: DarkThemeStorageId;
   notificationLastReadTimeInMs?: number;
   sideBarWidthInPercent?: number;
+  sideBarRestoredWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
   stepSelectorEnabled?: boolean;
@@ -74,6 +75,7 @@ export interface PersistableSettings {
   darkThemeId?: DarkThemeStorageId;
   notificationLastReadTimeInMs?: number;
   sideBarWidthInPercent?: number;
+  sideBarRestoredWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
   stepSelectorEnabled?: boolean;

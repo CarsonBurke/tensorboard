@@ -22,6 +22,12 @@ import * as actions from '../actions';
 import {CoreState, initialState} from './core_types';
 import {URLDeserializedState, usesPolymerRuns} from '../types';
 
+function rememberSideBarWidth(state: CoreState): CoreState {
+  return state.sideBarWidthInPercent > 0
+    ? {...state, sideBarRestoredWidthInPercent: state.sideBarWidthInPercent}
+    : state;
+}
+
 const reducer = createReducer(
   initialState,
   on(
@@ -172,6 +178,21 @@ const reducer = createReducer(
       sideBarWidthInPercent: Math.min(Math.max(0, widthInPercent), 100),
     };
   }),
+  on(actions.sideBarResizeStarted, (state) => rememberSideBarWidth(state)),
+  on(actions.sideBarToggled, (state) => {
+    if (state.sideBarWidthInPercent === 0 && !state.runsTableFullScreen) {
+      return {
+        ...state,
+        sideBarWidthInPercent: state.sideBarRestoredWidthInPercent,
+      };
+    }
+    // A full screen runs table lives in the side bar, so it is hidden too.
+    return {
+      ...rememberSideBarWidth(state),
+      sideBarWidthInPercent: 0,
+      runsTableFullScreen: false,
+    };
+  }),
   on(persistentSettingsLoaded, (state, {partialSettings}) => {
     const nextState = {...state};
 
@@ -182,6 +203,15 @@ const reducer = createReducer(
       sideBarWidthInPercent <= 100
     ) {
       nextState.sideBarWidthInPercent = sideBarWidthInPercent;
+    }
+
+    const restoredWidth = partialSettings.sideBarRestoredWidthInPercent;
+    if (
+      typeof restoredWidth === 'number' &&
+      restoredWidth > 0 &&
+      restoredWidth <= 100
+    ) {
+      nextState.sideBarRestoredWidthInPercent = restoredWidth;
     }
 
     return nextState;

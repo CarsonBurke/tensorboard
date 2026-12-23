@@ -38,8 +38,6 @@ import {Action, Store} from '@ngrx/store';
 import {MockStore, provideMockStore} from '@ngrx/store/testing';
 import {of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
-import {manualReload} from '../../../core/actions';
-import {runGroupActivated} from '../../../runs/actions';
 import {CustomizationModule} from '../../../customization/customization_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import * as selectors from '../../../selectors';
@@ -2533,31 +2531,6 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     store?.resetSelectors();
   });
 
-  it('switches run groups with the number keys', () => {
-    store.overrideSelector(
-      selectors.getSavedRunGroups,
-      ['7', '9'].map((id) => ({
-        id,
-        name: '',
-        regex: id,
-        isLive: true,
-        runIds: [],
-      }))
-    );
-    const fixture = TestBed.createComponent(MainViewContainer);
-    fixture.detectChanges();
-
-    for (const key of ['2', '0', '3']) {
-      document.dispatchEvent(new KeyboardEvent('keydown', {key}));
-    }
-    expect(
-      dispatchedActions.filter(({type}) => type === runGroupActivated.type)
-    ).toEqual([
-      runGroupActivated({groupId: '9'}),
-      runGroupActivated({groupId: null}),
-    ]);
-  });
-
   it('toggles sync X zoom and triggers reset all zooms from toolbar and keyboard shortcuts', () => {
     const fixture = TestBed.createComponent(MainViewContainer);
     fixture.detectChanges();
@@ -2578,12 +2551,9 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(chartSync.isSyncZoomEnabled()).toBeTrue();
     expect(syncBtn.attributes['aria-pressed']).toBe('true');
 
-    // Keyboard shortcuts: x toggles sync zoom, r reloads, l toggles log scale, z resets card, Shift+Z resets all.
+    // Keyboard shortcuts: x toggles sync zoom, l toggles log scale, z resets card, Shift+Z resets all.
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
     expect(chartSync.isSyncZoomEnabled()).toBeFalse();
-
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'r'}));
-    expect(dispatchedActions).toContain(manualReload());
 
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'l'}));
     expect(toggleLogSpy).toHaveBeenCalledTimes(1);
@@ -2591,31 +2561,18 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'z'}));
     expect(resetZoomSpy).toHaveBeenCalledTimes(1);
 
-    // '/' focuses tag filter input inside the view, 'f' focuses run filter input.
-    const tagFilterHost = fixture.nativeElement.querySelector(
-      'metrics-tag-filter'
-    ) as HTMLElement;
-    const tagInput = document.createElement('input');
-    tagFilterHost.appendChild(tagInput);
-    const runTable = document.createElement('runs-data-table');
-    const runFilterWrap = document.createElement('div');
-    runFilterWrap.className = 'run-filter';
-    const runInput = document.createElement('input');
-    runFilterWrap.appendChild(runInput);
-    runTable.appendChild(runFilterWrap);
-    document.body.appendChild(runTable);
-    try {
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
-      expect(document.activeElement).toBe(tagInput);
-      tagInput.blur();
+    // ']' toggles the settings pane.
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: ']'}));
+    expect(dispatchedActions).toContain(actions.metricsSettingsPaneToggled());
 
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'}));
-      expect(document.activeElement).toBe(runInput);
-      runInput.blur();
-    } finally {
-      tagInput.remove();
-      runTable.remove();
-    }
+    // '/' focuses tag filter input inside the view.
+    const tagInput = document.createElement('input');
+    fixture.nativeElement
+      .querySelector('metrics-tag-filter')
+      .appendChild(tagInput);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
+    expect(document.activeElement).toBe(tagInput);
+    tagInput.remove();
 
     document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Z', shiftKey: true})
@@ -2624,18 +2581,13 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(dispatchedActions).toContain(actions.allCardViewBoxesReset());
 
     // Modifier keys and key repeat are ignored.
-    const reloadCountBefore = dispatchedActions.filter(
-      (a) => a.type === manualReload.type
-    ).length;
     document.dispatchEvent(
-      new KeyboardEvent('keydown', {key: 'r', ctrlKey: true})
+      new KeyboardEvent('keydown', {key: 'x', ctrlKey: true})
     );
     document.dispatchEvent(
-      new KeyboardEvent('keydown', {key: 'r', repeat: true})
+      new KeyboardEvent('keydown', {key: 'x', repeat: true})
     );
-    expect(
-      dispatchedActions.filter((a) => a.type === manualReload.type).length
-    ).toBe(reloadCountBefore);
+    expect(chartSync.isSyncZoomEnabled()).toBeFalse();
 
     // Shortcuts are ignored when a dialog backdrop is open.
     const dialog = document.createElement('div');

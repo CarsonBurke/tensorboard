@@ -19,7 +19,7 @@ mat-toolbar {
   align-items: center;
   color: #fff;
   display: flex;
-  height: 64px;
+  height: 48px;
   overflow: hidden;
   width: 100%;
 
@@ -44,8 +44,8 @@ mat-toolbar {
 }
 
 .brand,
-.readme,
 app-header-reload,
+app-header-shortcuts-button,
 settings-button {
   flex: 0 0 auto;
 }

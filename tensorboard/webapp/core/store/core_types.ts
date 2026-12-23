@@ -38,6 +38,9 @@ export interface CoreState {
   polymerInteropRunSelection: Set<RunId>;
   // Number between 0 and 100.
   sideBarWidthInPercent: number;
+  // The width that a hidden side bar gets back when it is shown again.
+  // Number above 0, up to 100.
+  sideBarRestoredWidthInPercent: number;
   // Whether the runs table should occupy the full screen.
   runsTableFullScreen: boolean;
   unknownQueryParams: Record<string, string>;
@@ -102,6 +105,7 @@ export const initialState: CoreState = {
   polymerInteropRuns: [],
   polymerInteropRunSelection: new Set(),
   sideBarWidthInPercent: 20,
+  sideBarRestoredWidthInPercent: 20,
   runsTableFullScreen: false,
   // Query parameters not recognized by TensorBoard will be stored here.
   // This is necessary so that they can be readded to the query params
