@@ -18,7 +18,6 @@ import {CustomizationModule} from '../../../customization/customization_module';
 import {NgModule} from '@angular/core';
 import {MatAutocompleteModule} from '@angular/material/autocomplete';
 import {MatButtonModule} from '@angular/material/button';
-import {MatButtonToggleModule} from '@angular/material/button-toggle';
 import {MatIconModule} from '@angular/material/icon';
 import {MatInputModule} from '@angular/material/input';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
@@ -70,7 +69,6 @@ import {PinnedViewContainer} from './pinned_view_container';
     FilterInputModule,
     MatAutocompleteModule,
     MatButtonModule,
-    MatButtonToggleModule,
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,

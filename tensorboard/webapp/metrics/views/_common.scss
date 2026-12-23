@@ -23,6 +23,35 @@ $metrics-button-background-color-on-gray: #fff;
 $metrics-min-card-width: 335px;
 $metrics-min-card-height: 320px;
 
+$metrics-toolbar-button-radius: 4px;
+
+// The one look for text buttons in the dashboard's toolbars. Apply it to a
+// `mat-button`, whose toggled state comes from its ARIA attributes.
+@mixin metrics-toolbar-button {
+  $_height: 28px;
+  $_icon-size: 16px;
+
+  --tb-icon-size: #{$_icon-size};
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(color, text);
+  border-radius: $metrics-toolbar-button-radius;
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  height: $_height;
+  line-height: $_height;
+  min-width: unset;
+  padding: 0 12px;
+
+  &[aria-checked='true'],
+  &[aria-pressed='true'] {
+    @include tb_theme.tb-theme-background-prop(
+      background-color,
+      selected-button
+    );
+  }
+}
+
 @mixin metrics-sub-view {
   .group-toolbar {
     @include tb_theme.tb-theme-background-prop(background-color, background);
