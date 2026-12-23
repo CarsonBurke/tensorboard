@@ -127,7 +127,7 @@ const getRunsLoading = createSelector<
       (onClearSelection)="onClearSelection()"
       (onRunColorChange)="onRunColorChange($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
-      (onSelectionDblClick)="onRunSelectionDblClick($event)"
+      (onOnlyRunSelected)="onOnlyRunSelected($event)"
       (addColumn)="addColumn($event)"
       (removeColumn)="removeColumn($event)"
       (addFilter)="addHparamFilter($event)"
@@ -447,7 +447,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       });
   }
 
-  onRunSelectionDblClick(runId: string) {
+  onOnlyRunSelected(runId: string) {
     this.store.dispatch(
       singleRunSelected({
         runId,

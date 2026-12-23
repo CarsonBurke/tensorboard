@@ -125,6 +125,15 @@ the table down, moving the next checkbox out from under the pointer. -->
               [ngClass]="['table-column-' + header.name]"
             >
               <ng-container [ngSwitch]="header.name">
+                <button
+                  *ngSwitchCase="'run'"
+                  class="only-button"
+                  title="Select only this run"
+                  [attr.aria-label]="'Select only ' + dataRow['run']"
+                  (click)="selectOnly(dataRow.id)"
+                >
+                  Only
+                </button>
                 <span
                   *ngSwitchCase="'run'"
                   class="run-name"
