@@ -64,7 +64,7 @@ import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
       (onRangeSelectionToggle)="onRangeSelectionToggle($event)"
       (onAllSelectionToggle)="onAllSelectionToggle($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
-      (onSelectionDblClick)="onSelectionDblClick($event)"
+      (onOnlyRunSelected)="onOnlyRunSelected($event)"
     ></runs-data-table>
   `,
 })
@@ -84,7 +84,7 @@ class TestableComponent {
   @Input() onRangeSelectionToggle: (runIds: string[]) => void = () => {};
   @Input() onAllSelectionToggle!: (runIds: string[]) => void;
   @Input() onRegexFilterChange!: (regex: string) => void;
-  @Input() onSelectionDblClick!: (runId: string) => void;
+  @Input() onOnlyRunSelected!: (runId: string) => void;
 
   sortDataBy(_sortingInfo: SortingInfo) {}
   orderColumns(_event: unknown) {}
@@ -94,7 +94,7 @@ describe('runs_data_table', () => {
   let sortDataBySpy: jasmine.Spy;
   let onSelectionToggleSpy: jasmine.Spy;
   let onAllSelectionToggleSpy: jasmine.Spy;
-  let onSelectionDblClickSpy: jasmine.Spy;
+  let onOnlyRunSelectedSpy: jasmine.Spy;
   let onRegexFilterChangeSpy: jasmine.Spy;
   function createComponent(input: {
     data?: TableData[];
@@ -142,8 +142,8 @@ describe('runs_data_table', () => {
     onAllSelectionToggleSpy = jasmine.createSpy();
     fixture.componentInstance.onAllSelectionToggle = onAllSelectionToggleSpy;
 
-    onSelectionDblClickSpy = jasmine.createSpy();
-    fixture.componentInstance.onSelectionDblClick = onSelectionDblClickSpy;
+    onOnlyRunSelectedSpy = jasmine.createSpy();
+    fixture.componentInstance.onOnlyRunSelected = onOnlyRunSelectedSpy;
 
     onRegexFilterChangeSpy = jasmine.createSpy();
     fixture.componentInstance.onRegexFilterChange = onRegexFilterChangeSpy;
@@ -436,24 +436,39 @@ describe('runs_data_table', () => {
     expect(checkbox.nativeElement.checked).toBeTrue();
   });
 
-  it('emits onSelectionDblClick event when selected header checkbox is double clicked', () => {
+  it('treats a double click on a checkbox as two clicks', () => {
     const fixture = createComponent({});
+    const checkbox = fixture.debugElement.query(
+      By.css('tb-data-table-content-cell mat-checkbox')
+    ).nativeElement;
 
-    const dataTable = fixture.debugElement.query(
-      By.directive(DataTableComponent)
-    );
-    const cells = dataTable.queryAll(By.directive(ContentCellComponent));
+    checkbox.dispatchEvent(new MouseEvent('click', {detail: 1}));
+    checkbox.dispatchEvent(new MouseEvent('click', {detail: 2}));
 
-    const selectedContentCells = cells.filter((cell) => {
-      return cell.componentInstance.header.name === 'selected';
+    expect(onSelectionToggleSpy.calls.allArgs()).toEqual([
+      ['runid'],
+      ['runid'],
+    ]);
+    expect(onOnlyRunSelectedSpy).not.toHaveBeenCalled();
+  });
+
+  it('selects a single run from the button in its row', () => {
+    const fixture = createComponent({
+      data: [
+        {id: 'a', run: 'run a'},
+        {id: 'b', run: 'run b'},
+      ],
     });
+    const buttons = fixture.debugElement.queryAll(By.css('.only-button'));
 
-    const firstCheckbox = selectedContentCells[0].query(By.css('mat-checkbox'));
-    firstCheckbox.nativeElement.dispatchEvent(
-      new MouseEvent('click', {detail: 2})
-    );
+    expect(buttons.map((b) => b.attributes['aria-label'])).toEqual([
+      'Select only run a',
+      'Select only run b',
+    ]);
+    buttons[1].nativeElement.click();
 
-    expect(onSelectionDblClickSpy).toHaveBeenCalledWith('runid');
+    expect(onOnlyRunSelectedSpy).toHaveBeenCalledOnceWith('b');
+    expect(onSelectionToggleSpy).not.toHaveBeenCalled();
   });
 
   it('applies filter text that arrives without a key press', () => {

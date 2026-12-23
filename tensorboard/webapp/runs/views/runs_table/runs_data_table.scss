@@ -89,6 +89,51 @@ $_header-icon-padding: 4px;
   width: 100%;
 }
 
+// Lies over the end of the name, and only while its row is in use, so that it
+// takes no room from the names.
+.only-button {
+  @include tb_theme.tb-theme-background-prop(background-color, background);
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(color, text);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  height: 22px;
+  opacity: 0;
+  padding: 0 8px;
+  // Not a target for a tap while it can't be seen.
+  pointer-events: none;
+  position: absolute;
+  right: 4px;
+  top: calc(50% - 11px);
+
+  &:hover {
+    @include tb_theme.tb-theme-background-prop(
+      background-color,
+      selected-button
+    );
+  }
+
+  // Nothing would reveal it.
+  @media (hover: none) {
+    display: none;
+  }
+
+  &:focus-visible,
+  tb-data-table-content-row:hover & {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: hover) {
+  .only-button:focus-visible + .run-name .time,
+  tb-data-table-content-row:hover .time {
+    visibility: hidden;
+  }
+}
+
 .group-menu-container {
   display: flex;
   justify-content: center;

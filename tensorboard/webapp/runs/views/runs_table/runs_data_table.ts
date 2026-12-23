@@ -126,7 +126,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   }>();
   @Output() addColumn = new EventEmitter<AddColumnEvent>();
   @Output() removeColumn = new EventEmitter<ColumnHeader>();
-  @Output() onSelectionDblClick = new EventEmitter<string>();
+  @Output() onOnlyRunSelected = new EventEmitter<string>();
   @Output() addFilter = new EventEmitter<FilterAddedEvent>();
   @Output() loadAllColumns = new EventEmitter<null>();
 
@@ -363,53 +363,46 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   selectionClick(event: MouseEvent, runId: string) {
-    // Keyboard activation has detail 0; the first mouse click has detail 1.
-    if (event.detail <= 1) {
-      if (
-        event.shiftKey &&
-        this.lastClickedRunId !== null &&
-        this.lastClickedRunId !== runId &&
-        this.data?.length
-      ) {
-        const anchorIndex = this.data.findIndex(
-          (row) => row.id === this.lastClickedRunId
-        );
-        const targetIndex = this.data.findIndex((row) => row.id === runId);
-        if (anchorIndex !== -1 && targetIndex !== -1) {
-          event.preventDefault();
-          const start = Math.min(anchorIndex, targetIndex);
-          const end = Math.max(anchorIndex, targetIndex);
-          const targetSelected = this.lastClickedTargetSelected;
-          const idsToToggle: string[] = [];
-          for (let i = start; i <= end; i++) {
-            const row = this.data[i];
-            if (Boolean(row['selected']) !== targetSelected) {
-              idsToToggle.push(row.id);
-            }
+    if (
+      event.shiftKey &&
+      this.lastClickedRunId !== null &&
+      this.lastClickedRunId !== runId &&
+      this.data?.length
+    ) {
+      const anchorIndex = this.data.findIndex(
+        (row) => row.id === this.lastClickedRunId
+      );
+      const targetIndex = this.data.findIndex((row) => row.id === runId);
+      if (anchorIndex !== -1 && targetIndex !== -1) {
+        event.preventDefault();
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        const targetSelected = this.lastClickedTargetSelected;
+        const idsToToggle: string[] = [];
+        for (let i = start; i <= end; i++) {
+          const row = this.data[i];
+          if (Boolean(row['selected']) !== targetSelected) {
+            idsToToggle.push(row.id);
           }
-          this.lastClickedRunId = runId;
-          if (idsToToggle.length > 0) {
-            this.onRangeSelectionToggle.emit(idsToToggle);
-          }
-          return;
         }
+        this.lastClickedRunId = runId;
+        if (idsToToggle.length > 0) {
+          this.onRangeSelectionToggle.emit(idsToToggle);
+        }
+        return;
       }
-
-      const clickedRow = this.data?.find((row) => row.id === runId);
-      this.lastClickedRunId = runId;
-      this.lastClickedTargetSelected = !Boolean(clickedRow?.['selected']);
-      this.onSelectionToggle.emit(runId);
-      return;
     }
 
-    // Keep later clicks from toggling the controlled checkbox away from the
-    // single-run selection produced by a double click.
-    event.preventDefault();
-    if (event.detail === 2) {
-      this.lastClickedRunId = runId;
-      this.lastClickedTargetSelected = true;
-      this.onSelectionDblClick.emit(runId);
-    }
+    const clickedRow = this.data?.find((row) => row.id === runId);
+    this.lastClickedRunId = runId;
+    this.lastClickedTargetSelected = !Boolean(clickedRow?.['selected']);
+    this.onSelectionToggle.emit(runId);
+  }
+
+  selectOnly(runId: string) {
+    this.lastClickedRunId = runId;
+    this.lastClickedTargetSelected = true;
+    this.onOnlyRunSelected.emit(runId);
   }
 
   allRowsSelected() {
