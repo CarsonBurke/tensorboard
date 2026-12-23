@@ -3094,7 +3094,10 @@ describe('scalar card', () => {
 
         expect(
           firstRowContentCells.map((cell) => cell.componentInstance.datum)
-        ).toEqual([data[0].color, data[0].run, data[0].step]);
+        ).toEqual([data[0].color, undefined, data[0].step]);
+        const firstRunName = firstRowContentCells[1].query(By.css('.run'));
+        expect(firstRunName.nativeElement.textContent.trim()).toBe(data[0].run);
+        expect(firstRunName.properties['title']).toBe(data[0].run);
 
         const secondRowContentCells = contentRowComponents[1].queryAll(
           By.directive(ContentCellComponent)
@@ -3104,7 +3107,34 @@ describe('scalar card', () => {
 
         expect(
           secondRowContentCells.map((cell) => cell.componentInstance.datum)
-        ).toEqual([data[1].color, data[1].run, data[1].step]);
+        ).toEqual([data[1].color, undefined, data[1].step]);
+        const secondRunName = secondRowContentCells[1].query(By.css('.run'));
+        expect(secondRunName.nativeElement.textContent.trim()).toBe(
+          data[1].run
+        );
+        expect(secondRunName.properties['title']).toBe(data[1].run);
+      }));
+
+      it('keeps the experiment alias apart from the shortened run name', fakeAsync(() => {
+        selectSpy
+          .withArgs(selectors.getExperimentIdForRunId, {runId: 'run1'})
+          .and.returnValue(of('eid1'));
+        selectSpy
+          .withArgs(selectors.getRun, {runId: 'run1'})
+          .and.returnValue(of(buildRun({name: 'Run1 name'})));
+        store.overrideSelector(selectors.getExperimentIdToExperimentAliasMap, {
+          eid1: {aliasText: 'existing_exp', aliasNumber: 1},
+        });
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+
+        const run = fixture.debugElement.query(
+          By.css('scalar-card-data-table .run')
+        );
+        expect(run.nativeElement.textContent).toBe('1existing_exp/Run1 name');
+        expect(run.query(By.css('.run-name')).nativeElement.textContent).toBe(
+          'Run1 name'
+        );
       }));
 
       it('does not project smoothed column when smoothing is disabled', fakeAsync(() => {

@@ -304,6 +304,7 @@ tf_ng_module(
         "//tensorboard/webapp/widgets/card_fob:types",
         "//tensorboard/webapp/widgets/data_table",
         "//tensorboard/webapp/widgets/data_table:types",
+        "//tensorboard/webapp/widgets/experiment_alias",
         "//tensorboard/webapp/widgets/line_chart_v2/sub_view",
         "@npm//@angular/common",
         "@npm//@angular/core",
