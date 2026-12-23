@@ -15,6 +15,7 @@ limitations under the License.
 import {stateRehydratedFromUrl} from '../../app_routing/actions/app_routing_actions';
 import {RouteKind} from '../../app_routing/types';
 import {persistentSettingsLoaded} from '../../persistent_settings';
+import {LoadingMechanismType, PluginMetadata} from '../../types/api';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {runsTableFullScreenToggled} from '../actions';
@@ -325,7 +326,69 @@ describe('core reducer', () => {
         });
       });
 
-      it('noops when polymerRuns are not loaded', () => {
+      describe('when polymerRuns have not been requested', () => {
+        function load(loadingMechanism: PluginMetadata['loading_mechanism']) {
+          const state = createCoreState({
+            activePlugin: 'foo',
+            coreDataLoadState: {
+              state: DataLoadState.LOADING,
+              lastLoadedTimeInMs: null,
+            },
+            polymerRunsLoadState: {
+              state: DataLoadState.NOT_LOADED,
+              lastLoadedTimeInMs: null,
+            },
+          });
+          return reducers(
+            state,
+            actions.pluginsListingLoaded({
+              plugins: {
+                foo: buildPluginMetadata({loading_mechanism: loadingMechanism}),
+              },
+            })
+          ).coreDataLoadState;
+        }
+
+        it('sets state to LOADED when the active plugin has no use for them', () => {
+          expect(load({type: LoadingMechanismType.NG_COMPONENT})).toEqual({
+            state: DataLoadState.LOADED,
+            lastLoadedTimeInMs: 1000,
+          });
+        });
+
+        it('keeps LOADING when the active plugin is about to request them', () => {
+          expect(
+            load({
+              type: LoadingMechanismType.CUSTOM_ELEMENT,
+              element_name: 'tf-foo',
+            })
+          ).toEqual({state: DataLoadState.LOADING, lastLoadedTimeInMs: null});
+        });
+      });
+
+      it('keeps LOADING while polymerRuns are loading', () => {
+        const state = createCoreState({
+          coreDataLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+          polymerRunsLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+        });
+        const nextState = reducers(
+          state,
+          actions.pluginsListingLoaded({plugins: createPluginsListing()})
+        );
+
+        expect(nextState.coreDataLoadState).toEqual({
+          state: DataLoadState.LOADING,
+          lastLoadedTimeInMs: 3,
+        });
+      });
+
+      it('noops when polymerRuns failed to load', () => {
         const state = createCoreState({
           pluginsListLoaded: {
             lastLoadedTimeInMs: null,
@@ -520,6 +583,26 @@ describe('core reducer', () => {
         expect(nextState.coreDataLoadState).toEqual({
           state: DataLoadState.LOADING,
           lastLoadedTimeInMs: null,
+        });
+      });
+
+      it('sets state to FAILED when pluginsListing failed', () => {
+        const state = createCoreState({
+          pluginsListLoaded: {
+            state: DataLoadState.FAILED,
+            lastLoadedTimeInMs: 3,
+            failureCode: PluginsListFailureCode.UNKNOWN,
+          },
+          coreDataLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+        });
+        const nextState = reducers(state, actions.polymerRunsFetchSucceeded());
+
+        expect(nextState.coreDataLoadState).toEqual({
+          state: DataLoadState.FAILED,
+          lastLoadedTimeInMs: 3,
         });
       });
     });

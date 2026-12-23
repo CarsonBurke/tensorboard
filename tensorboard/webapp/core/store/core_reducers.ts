@@ -20,7 +20,7 @@ import {DataLoadState} from '../../types/data';
 import {composeReducers} from '../../util/ngrx';
 import * as actions from '../actions';
 import {CoreState, initialState} from './core_types';
-import {URLDeserializedState} from '../types';
+import {URLDeserializedState, usesPolymerRuns} from '../types';
 
 const reducer = createReducer(
   initialState,
@@ -70,7 +70,17 @@ const reducer = createReducer(
     const lastLoadedTimeInMs = Date.now();
     let coreDataLoadState = state.coreDataLoadState;
 
-    if (state.polymerRunsLoadState.state === DataLoadState.LOADED) {
+    const polymerRunsState = state.polymerRunsLoadState.state;
+    const isWaitingForRuns =
+      polymerRunsState === DataLoadState.LOADING ||
+      (polymerRunsState === DataLoadState.NOT_LOADED &&
+        activePlugin !== null &&
+        usesPolymerRuns(plugins[activePlugin]));
+    // When the runs fail first, the load as a whole has failed.
+    if (
+      !isWaitingForRuns &&
+      state.coreDataLoadState.state !== DataLoadState.FAILED
+    ) {
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
@@ -110,6 +120,12 @@ const reducer = createReducer(
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
+      };
+    } else if (state.pluginsListLoaded.state === DataLoadState.FAILED) {
+      // Nothing else is under way that would end the loading state.
+      coreDataLoadState = {
+        ...state.coreDataLoadState,
+        state: DataLoadState.FAILED,
       };
     }
 

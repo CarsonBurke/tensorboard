@@ -13,6 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {InjectionToken} from '@angular/core';
+import {LoadingMechanismType, PluginMetadata} from '../types/api';
 
 export type RunId = string;
 
@@ -25,6 +26,18 @@ export enum PluginsListFailureCode {
   UNKNOWN = 'UNKNOWN',
   NOT_FOUND = 'NOT_FOUND',
   PERMISSION_DENIED = 'PERMISSION_DENIED',
+}
+
+/**
+ * Whether a plugin reads the runs that the Polymer part of the app keeps. They
+ * are only requested once such a plugin is opened.
+ */
+export function usesPolymerRuns(plugin: PluginMetadata | undefined): boolean {
+  const type = plugin?.loading_mechanism.type;
+  return (
+    type === LoadingMechanismType.CUSTOM_ELEMENT ||
+    type === LoadingMechanismType.IFRAME
+  );
 }
 
 export const TB_BRAND_NAME = new InjectionToken<string>(

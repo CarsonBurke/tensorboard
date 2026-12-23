@@ -680,6 +680,31 @@ describe('core_effects', () => {
     expect(fetchPolymerRunsSubjects.length).toBe(1);
   });
 
+  it('loads the legacy run catalog when the URL switches to a plugin that needs it', () => {
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.pluginUrlHashChanged({plugin: 'legacy'}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+  });
+
+  it('loads the legacy run catalog again after a failure', () => {
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[0].error(new Error('offline'));
+    expect(recordedActions).toEqual([
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchFailed(),
+    ]);
+
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[1].next([]);
+    expect(recordedActions.slice(2)).toEqual([
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchSucceeded(),
+    ]);
+  });
+
   it('loads the legacy run catalog once the listing shows the initial plugin needs it', () => {
     const plugins = {
       legacy: buildPluginMetadata({
