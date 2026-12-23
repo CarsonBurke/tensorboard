@@ -204,6 +204,18 @@ export class CoreEffects {
             ofType(changePlugin),
             withLatestFrom(this.store.select(getRouteKind)),
             map(([, routeKind]) => routeKind)
+          ),
+          // When the page opens on a Polymer plugin, the triggers above fire
+          // before the listing says how the plugin loads, so they are dropped
+          // below.
+          this.actions$.pipe(
+            ofType(pluginsListingLoaded),
+            withLatestFrom(
+              this.store.select(getRouteKind),
+              this.store.select(getPolymerRunsLoadState)
+            ),
+            filter(([, , {state}]) => state === DataLoadState.NOT_LOADED),
+            map(([, routeKind]) => routeKind)
           )
         ).pipe(
           switchMap((routeKind) => {

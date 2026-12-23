@@ -680,6 +680,35 @@ describe('core_effects', () => {
     expect(fetchPolymerRunsSubjects.length).toBe(1);
   });
 
+  it('loads the legacy run catalog once the listing shows the initial plugin needs it', () => {
+    const plugins = {
+      legacy: buildPluginMetadata({
+        loading_mechanism: {
+          type: LoadingMechanismType.CUSTOM_ELEMENT,
+          element_name: 'tf-test-dashboard',
+        },
+      }),
+    };
+    store.overrideSelector(getPlugins, {});
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    expect(fetchPolymerRunsSubjects).toEqual([]);
+
+    store.overrideSelector(getPlugins, plugins);
+    store.refreshState();
+    action.next(coreActions.pluginsListingLoaded({plugins}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+
+    store.overrideSelector(getPolymerRunsLoadState, {
+      state: DataLoadState.LOADED,
+      lastLoadedTimeInMs: 1,
+    });
+    store.refreshState();
+    action.next(coreActions.pluginsListingLoaded({plugins}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+  });
+
   describe('#dispatchChangePlugin', () => {
     function createPluginsListing(): PluginsListing {
       return {foo: createPluginMetadata('Foo')};
