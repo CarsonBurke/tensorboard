@@ -368,7 +368,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       tagGroupPageIndex: new Map<string, number>(),
       linkedTimeSelection: null,
       linkedTimeEnabled: false,
-      stepSelectorEnabled: true,
+      stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
       singleSelectionHeaders: [
         {
@@ -749,12 +749,16 @@ const reducer = createReducer(
 
     const isSettingsPaneOpen =
       partialSettings.timeSeriesSettingsPaneOpened ?? state.isSettingsPaneOpen;
-    const stepSelectorEnabled =
-      partialSettings.stepSelectorEnabled ?? state.stepSelectorEnabled;
     const rangeSelectionEnabled =
       partialSettings.rangeSelectionEnabled ?? state.rangeSelectionEnabled;
     const linkedTimeEnabled =
       partialSettings.linkedTimeEnabled ?? state.linkedTimeEnabled;
+    // Range selection and linked time build on the step selector. Settings are
+    // only saved once changed, so either can be saved on its own from when the
+    // step selector was on by default.
+    const stepSelectorEnabled =
+      partialSettings.stepSelectorEnabled ??
+      (state.stepSelectorEnabled || rangeSelectionEnabled || linkedTimeEnabled);
     const singleSelectionHeaders =
       partialSettings.singleSelectionHeaders ?? state.singleSelectionHeaders;
     const rangeSelectionHeaders =

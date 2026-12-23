@@ -4387,7 +4387,11 @@ describe('metrics reducers', () => {
     expect(nextState.linkedTimeEnabled).toBe(false);
   });
 
-  it('loads Step Selector Setting into the next state', () => {
+  it('leaves the step selector, and with it the data tables, off by default', () => {
+    expect(reducers(undefined, {type: 'init'}).stepSelectorEnabled).toBe(false);
+  });
+
+  it('turns the step selector on when only rangeSelectionEnabled was saved', () => {
     const beforeState = buildMetricsState({
       stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
@@ -4403,12 +4407,12 @@ describe('metrics reducers', () => {
       })
     );
 
-    expect(nextState.stepSelectorEnabled).toBe(false);
+    expect(nextState.stepSelectorEnabled).toBe(true);
     expect(nextState.rangeSelectionEnabled).toBe(true);
     expect(nextState.linkedTimeEnabled).toBe(false);
   });
 
-  it('loads Step Selector Setting into the next state', () => {
+  it('turns the step selector on when only linkedTimeEnabled was saved', () => {
     const beforeState = buildMetricsState({
       stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
@@ -4424,7 +4428,7 @@ describe('metrics reducers', () => {
       })
     );
 
-    expect(nextState.stepSelectorEnabled).toBe(false);
+    expect(nextState.stepSelectorEnabled).toBe(true);
     expect(nextState.rangeSelectionEnabled).toBe(false);
     expect(nextState.linkedTimeEnabled).toBe(true);
   });

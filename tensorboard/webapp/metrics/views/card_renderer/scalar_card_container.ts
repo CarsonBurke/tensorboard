@@ -187,6 +187,7 @@ function areSeriesEqual(
       [xAxisType]="xAxisType$ | async"
       [xScaleType]="xScaleType$ | async"
       [useDarkMode]="useDarkMode$ | async"
+      [linkedTimeEnabled]="(linkedTimeEnabled$ | async) ?? false"
       [linkedTimeSelection]="linkedTimeSelection$ | async"
       [stepOrLinkedTimeSelection]="stepOrLinkedTimeSelection$ | async"
       [forceSvg]="forceSvg$ | async"
@@ -242,6 +243,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
     );
     this.tooltipRowsLimit$ = this.store.select(getMetricsTooltipRowsLimit);
     this.tooltipSort$ = this.store.select(getMetricsTooltipSort);
+    this.linkedTimeEnabled$ = this.store.select(getMetricsLinkedTimeEnabled);
     this.xAxisType$ = this.store.select(getMetricsXAxisType);
     this.forceSvg$ = this.store.select(getForceSvgFeatureFlag);
     this.columnCustomizationEnabled$ = this.store.select(
@@ -294,6 +296,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   isPinned$?: Observable<boolean>;
   dataSeries$?: Observable<ScalarCardDataSeries[]>;
   chartMetadataMap$?: Observable<ScalarCardSeriesMetadataMap>;
+  readonly linkedTimeEnabled$: Observable<boolean>;
   linkedTimeSelection$?: Observable<TimeSelectionView | null>;
   columnHeaders$?: Observable<ColumnHeader[]>;
   minMaxSteps$?: Observable<MinMaxStep | undefined>;
