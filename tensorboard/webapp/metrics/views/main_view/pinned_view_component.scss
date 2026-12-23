@@ -35,14 +35,8 @@ mat-icon {
   align-items: center;
 }
 
-.right-items {
-  button {
-    $_height: 25px;
-    font-size: 12px;
-    font-weight: normal;
-    height: $_height;
-    line-height: $_height;
-  }
+.right-items button {
+  @include common.metrics-toolbar-button;
 }
 
 .group-text {

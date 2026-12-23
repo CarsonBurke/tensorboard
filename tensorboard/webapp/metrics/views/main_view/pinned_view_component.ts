@@ -51,7 +51,7 @@ import {CardIdWithMetadata} from '../metrics_view_types';
         </div>
         <div class="right-items" *ngIf="globalPinsEnabled">
           <button
-            mat-stroked-button
+            mat-button
             aria-label="Clear all pinned cards"
             (click)="onClearAllPinsClicked.emit()"
           >

@@ -28,7 +28,7 @@ limitations under the License.
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   height: 48px;
   padding: 0 common.$metrics-preferred-gap;
 
@@ -36,88 +36,31 @@ limitations under the License.
     flex: 1 1 100px;
   }
 
-  .right-items {
-    @include tb_theme.tb-theme-foreground-prop(border-left, border, 1px solid);
-    margin-left: common.$metrics-preferred-gap;
-    padding-left: common.$metrics-preferred-gap;
+  button {
+    @include common.metrics-toolbar-button;
   }
 }
 
-// TODO(tensorboard-team): this component currently uses `mat-button-toggle-group` without
-// projecting `mat-button-toggle` into it. This is an unsupported configuration that breaks
-// with some upcoming Angular Material changes. The following patch aims to preserve the old
-// appearance. Either the buttons should be replaced with `mat-button-toggle` or the
-// `mat-button-toggle-group` should be removed.
-mat-button-toggle-group.filter-view {
-  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
-}
-
+// Joins its buttons into one segmented control.
 .filter-view {
-  border-radius: 4px;
+  display: flex;
   flex: none;
-  margin-right: 5px;
 
   button {
-    $_height: 25px;
-
     border-radius: 0;
-    font-size: 12px;
-    font-weight: normal;
-    height: $_height;
-    line-height: $_height;
-    min-width: unset;
-    padding: 0 12px;
+
+    &:first-child {
+      border-radius: common.$metrics-toolbar-button-radius 0 0
+        common.$metrics-toolbar-button-radius;
+    }
+
+    &:last-child {
+      border-radius: 0 common.$metrics-toolbar-button-radius
+        common.$metrics-toolbar-button-radius 0;
+    }
 
     & + button {
-      @include tb_theme.tb-theme-foreground-prop(
-        border-left,
-        border,
-        1px solid
-      );
-    }
-
-    &[aria-checked='true'] {
-      @include tb_theme.tb-theme-background-prop(
-        background-color,
-        selected-button
-      );
-    }
-  }
-}
-
-.chart-sync-controls {
-  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
-  border-radius: 4px;
-  display: inline-flex;
-  flex: none;
-  margin-left: 4px;
-  overflow: hidden;
-
-  .chart-sync-button {
-    $_height: 25px;
-
-    border-radius: 0;
-    font-size: 12px;
-    font-weight: normal;
-    height: $_height;
-    line-height: $_height;
-    min-width: unset;
-    padding: 0 10px;
-
-    & + .chart-sync-button {
-      @include tb_theme.tb-theme-foreground-prop(
-        border-left,
-        border,
-        1px solid
-      );
-    }
-
-    &.active {
-      @include tb_theme.tb-theme-background-prop(
-        background-color,
-        selected-button
-      );
-      font-weight: 500;
+      margin-left: -1px;
     }
   }
 }
@@ -210,31 +153,6 @@ mat-button-toggle-group.filter-view {
       line-height: normal;
       margin: 0;
     }
-  }
-}
-
-/** TODO(psybuzz): consider making a tb-button instead. */
-:host .settings-button {
-  color: mat.m2-get-color-from-palette(tb_theme.$tb-foreground, secondary-text);
-  display: inline-flex;
-
-  @include tb_theme.tb-dark-theme-foreground-prop(color, secondary-text);
-
-  &.checked {
-    @include tb_theme.tb-theme-background-prop(
-      background-color,
-      selected-button
-    );
-    border-color: mat.m2-get-color-from-palette(mat.$m2-grey-palette, 300);
-  }
-
-  ::ng-deep .mat-button-wrapper {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  mat-icon {
-    margin-right: 4px;
   }
 }
 
