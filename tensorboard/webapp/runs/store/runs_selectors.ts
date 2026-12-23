@@ -14,7 +14,7 @@ limitations under the License.
 ==============================================================================*/
 import {createFeatureSelector, createSelector} from '@ngrx/store';
 import {DataLoadState, LoadState} from '../../types/data';
-import {GroupBy, RunToHparamMap} from '../types';
+import {GroupBy, RunToHparamMap, RUN_METRIC_COLUMN} from '../types';
 import {
   ExperimentId,
   Run,
@@ -31,7 +31,11 @@ import {
   getDashboardSessionGroups,
 } from '../../hparams/_redux/hparams_selectors';
 import {HparamValue, RunToHparamsAndMetrics} from '../../hparams/types';
-import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
+import {
+  ColumnHeader,
+  ColumnHeaderType,
+  SortingInfo,
+} from '../../widgets/data_table/types';
 import {dataTableUtils} from '../../widgets/data_table/utils';
 
 const getRunsState = createFeatureSelector<RunsState>(RUNS_FEATURE_KEY);
@@ -396,14 +400,33 @@ export const getRunsTableSortingInfo = createSelector(
   }
 );
 
+/** Scalar tag whose latest values the runs table shows, if any. */
+export const getRunMetricTag = createSelector(
+  getRunsTableHeaders,
+  (headers): string | undefined =>
+    headers.find(({name}) => name === RUN_METRIC_COLUMN)?.fullName
+);
+
 /**
  * Gets the grouped columns to be displayed by the runs table.
  */
 export const getGroupedRunsTableHeaders = createSelector(
   getRunsTableHeaders,
   getDashboardDisplayedHparamColumns,
-  (runsTableHeaders, hparamColumns) =>
-    dataTableUtils.groupColumns([...runsTableHeaders, ...hparamColumns])
+  (runsTableHeaders, hparamColumns) => {
+    const headers = dataTableUtils.groupColumns([
+      ...runsTableHeaders,
+      ...hparamColumns,
+    ]);
+    const metric = headers.find(({name}) => name === RUN_METRIC_COLUMN);
+    const firstHparam = headers.find(
+      ({type}) => type === ColumnHeaderType.HPARAM
+    );
+    // The metric that ranks the runs stays in view, next to their names.
+    return metric && firstHparam
+      ? dataTableUtils.moveColumn(headers, metric, firstHparam)
+      : headers;
+  }
 );
 
 export const getRunCatalog = createSelector(

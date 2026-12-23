@@ -153,7 +153,10 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() numColumnsToLoad!: number;
   @Input() runToHparamMap!: RunToHparamMap;
 
+  @Input() canRankRuns = false;
+
   @Output() onFullSizeToggle = new EventEmitter<void>();
+  @Output() onRunsRanked = new EventEmitter<void>();
   @Output() onPinClicked = new EventEmitter<boolean>();
   @Output() onTimeSelectionChanged = new EventEmitter<{
     timeSelection: TimeSelection;

@@ -28,7 +28,13 @@ import {DataLoadState} from '../../types/data';
 import {hasOwn} from '../../util/lang';
 import {composeReducers} from '../../util/ngrx';
 import * as runsActions from '../actions';
-import {catalogCoversAllRuns, GroupByKey, URLDeserializedState} from '../types';
+import {
+  catalogCoversAllRuns,
+  createRunMetricHeader,
+  GroupByKey,
+  RUN_METRIC_COLUMN,
+  URLDeserializedState,
+} from '../types';
 import {
   MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT,
   RunsDataNamespacedState,
@@ -212,6 +218,14 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
       delete next.catalog;
     }
     return next;
+  }),
+  on(runsActions.runsRankedByMetric, (state): RunsDataState => {
+    // The values so far may be of another tag.
+    const runMetadata: RunsDataState['runMetadata'] = {};
+    for (const [id, {metric, ...run}] of Object.entries(state.runMetadata)) {
+      runMetadata[id] = run;
+    }
+    return {...state, runMetadata};
   }),
   on(runsActions.fetchRunsFailed, (state, action) => {
     const nextRunsLoadState = {...state.runsLoadState};
@@ -449,6 +463,7 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
   on(
     runsActions.runSelectorRegexFilterChanged,
     runsActions.runsTableSortingInfoChanged,
+    runsActions.runsRankedByMetric,
     stateRehydratedFromUrl,
     hparamsActions.dashboardHparamFilterAdded,
     hparamsActions.dashboardHparamFilterRemoved,
@@ -596,7 +611,9 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
     }
   ),
   on(runsActions.runsTableHeaderAdded, (state, {header, index}) => {
-    const newRunsTableHeaders = [...state.runsTableHeaders];
+    const newRunsTableHeaders = state.runsTableHeaders.filter(
+      ({name}) => name !== header.name
+    );
     if (index === undefined) {
       newRunsTableHeaders.push(header);
     } else {
@@ -613,11 +630,25 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
       ({name}) => name !== header.name
     );
 
+    if (state.sortingInfo.name !== header.name) {
+      return {...state, runsTableHeaders: newRunsTableHeaders};
+    }
+    // Nothing would show or undo an order by a column that is gone.
     return {
       ...state,
       runsTableHeaders: newRunsTableHeaders,
+      sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+      catalogWindow: {...(state.catalogWindow ?? {limit: 100}), offset: 0},
     };
   }),
+  on(runsActions.runsRankedByMetric, (state, {tag, order}) => ({
+    ...state,
+    runsTableHeaders: [
+      ...state.runsTableHeaders.filter(({name}) => name !== RUN_METRIC_COLUMN),
+      createRunMetricHeader(tag),
+    ],
+    sortingInfo: {name: RUN_METRIC_COLUMN, order},
+  })),
   on(runsActions.runsTableHeaderOrderChanged, (state, {newHeaderOrder}) => {
     return {
       ...state,

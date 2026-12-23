@@ -58,6 +58,7 @@ tf_ts_library(
         "//tensorboard/webapp/hparams/_redux:hparams_actions",
         "//tensorboard/webapp/hparams/_redux:hparams_selectors",
         "//tensorboard/webapp/hparams/_redux:testing",
+        "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/actions",
         "//tensorboard/webapp/runs/data_source",
         "//tensorboard/webapp/runs/data_source:testing",

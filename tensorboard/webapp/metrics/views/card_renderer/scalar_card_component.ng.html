@@ -96,6 +96,16 @@ limitations under the License.
           <span>{{ showDataTable() ? 'Hide' : 'Show' }} data table</span>
         </button>
         <button
+          *ngIf="canRankRuns"
+          mat-menu-item
+          class="rank-runs"
+          (click)="onRunsRanked.emit()"
+          title="Sort the runs table by the latest value of this metric"
+        >
+          <mat-icon svgIcon="filter_list_24px"></mat-icon>
+          <span>Rank all runs by this</span>
+        </button>
+        <button
           mat-menu-item
           (click)="openDataDownloadDialog()"
           aria-label="Open dialog to download data"

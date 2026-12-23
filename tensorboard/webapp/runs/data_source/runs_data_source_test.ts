@@ -62,6 +62,46 @@ describe('TBRunsDataSource test', () => {
     });
   });
 
+  it('fetches the latest values of a scalar with either method', () => {
+    const page = {
+      query: '',
+      offset: 0,
+      limit: 25,
+      sortBy: 'metric' as const,
+      metricTag: 'loss/total',
+      descending: false,
+    };
+    const response = {
+      runs: [
+        {name: 'a', start_time: 1, metric: 0.5},
+        {name: 'b', start_time: 1, metric: 'Infinity'},
+        {name: 'c', start_time: 1, metric: null},
+      ],
+      total: 3,
+    };
+    const result = jasmine.createSpy();
+    dataSource.fetchRunsPage!('exp1', page).subscribe(result);
+    const get = httpMock.expectOne(({url}) =>
+      url.startsWith('/experiment/exp1/data/runs')
+    );
+    expect(get.request.method).toBe('GET');
+    expect(get.request.urlWithParams).toContain('metric=loss');
+    get.flush(response);
+    dataSource.fetchRunsPage!('exp1', {...page, names: ['a']}).subscribe();
+    const post = httpMock.expectOne('/experiment/exp1/data/runs');
+    expect(post.request.body.metric).toBe('loss/total');
+    post.flush(response);
+
+    expect(result).toHaveBeenCalledOnceWith({
+      runs: [
+        {id: 'exp1/a', name: 'a', startTime: 1, metric: 0.5},
+        {id: 'exp1/b', name: 'b', startTime: 1, metric: Infinity},
+        {id: 'exp1/c', name: 'c', startTime: 1},
+      ],
+      total: 3,
+    });
+  });
+
   describe('fetchRuns', () => {
     it('fetches from "/experiment/${experimentId}/data/runs"', fakeAsync(() => {
       const results = jasmine.createSpy();

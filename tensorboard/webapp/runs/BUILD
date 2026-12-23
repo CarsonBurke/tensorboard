@@ -29,5 +29,8 @@ tf_ts_library(
     srcs = [
         "types.ts",
     ],
-    deps = ["//tensorboard/webapp/runs/data_source"],
+    deps = [
+        "//tensorboard/webapp/runs/data_source",
+        "//tensorboard/webapp/widgets/data_table:types",
+    ],
 )

@@ -409,6 +409,90 @@ class CorePluginTest(tf.test.TestCase):
             self.server.get("/data/runs?limit=-1").status_code, 400
         )
 
+    def test_run_catalog_sorts_by_metric(self):
+        for name, values in {
+            "a": [9.0, 2.0],
+            "b": [float("nan")],
+            "c": [float("inf")],
+            "d": [1.0],
+            "e": [2.0],
+            "other": [3.0],
+        }.items():
+            with test_util.FileWriter(
+                os.path.join(self.logdir, name)
+            ) as writer:
+                for step, value in enumerate(values):
+                    writer.add_test_summary("loss/total", value, step)
+        self._add_run("f")
+
+        def get_page(params):
+            page = self._get_json(
+                self.server,
+                f"/data/runs?query=^.$&metric=loss/total&{params}",
+            )
+            self.assertEqual(page["total"], 6)
+            return [(run["name"], run["metric"]) for run in page["runs"]]
+
+        ascending = [
+            ("d", 1.0),
+            ("a", 2.0),
+            ("e", 2.0),
+            ("c", "Infinity"),
+            ("b", None),
+            ("f", None),
+        ]
+        self.assertEqual(get_page("sort_by=metric&limit=0"), ascending)
+        self.assertEqual(
+            get_page("sort_by=metric&offset=1&limit=2"), ascending[1:3]
+        )
+        self.assertEqual(
+            get_page("sort_by=metric&descending=true&limit=0"),
+            [ascending[i] for i in (3, 1, 2, 0, 4, 5)],
+        )
+        self.assertEqual(
+            get_page("sort_by=name&limit=2"), [("a", 2.0), ("b", None)]
+        )
+
+    def test_run_catalog_metric_with_exact_names_and_ranks(self):
+        for index, name in enumerate(("a", "b", "c")):
+            with test_util.FileWriter(
+                os.path.join(self.logdir, name)
+            ) as writer:
+                writer.add_test_summary("acc", float(index), 0)
+        self._add_run("d")
+        response = self.server.post(
+            "/data/runs",
+            data=json.dumps(
+                {
+                    "sort_by": "metric",
+                    "metric": "acc",
+                    "descending": True,
+                    "name": ["a", "b", "c"],
+                    "session_ranks": [{"prefix": "b", "rank": -1}],
+                    "default_rank": 0,
+                }
+            ),
+            content_type="application/json",
+        )
+        page = json.loads(response.get_data())
+        self.assertEqual(page["total"], 2)
+        self.assertEqual([run["name"] for run in page["runs"]], ["c", "a"])
+
+    def test_run_catalog_metric_values_are_not_cached(self):
+        self._add_run("a")
+        with mock.patch.object(
+            self.plugin._data_provider, "metadata_revision", return_value="1"
+        ):
+            cached = self.server.get("/data/runs?limit=1")
+            fresh = self.server.get("/data/runs?limit=1&metric=foo")
+        self.assertIsNotNone(cached.headers.get("ETag"))
+        self.assertIsNone(fresh.headers.get("ETag"))
+
+    def test_run_catalog_rejects_sorting_without_metric(self):
+        for params in ("sort_by=metric", "sort_by=metric&metric="):
+            response = self.server.get(f"/data/runs?limit=1&{params}")
+            self.assertEqual(response.status_code, 400)
+
     def test_run_catalog_post_ranks_filter_before_window(self):
         for name in (
             "run",

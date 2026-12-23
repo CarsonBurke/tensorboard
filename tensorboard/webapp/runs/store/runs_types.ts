@@ -39,6 +39,8 @@ export interface Run {
   startTime: number | undefined;
   hparams: null | HparamValue[];
   metrics: null | Array<{tag: string; value: number}>;
+  /** Latest value of the scalar tag that the runs table is showing, if any. */
+  metric?: number;
 }
 
 /**

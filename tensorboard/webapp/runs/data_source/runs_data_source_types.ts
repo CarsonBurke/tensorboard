@@ -65,6 +65,8 @@ export interface Run {
   id: string;
   name: string;
   startTime: number | undefined;
+  /** Latest value of the scalar tag that the request asked for, if any. */
+  metric?: number;
 }
 
 export interface RunPageRequest {
@@ -72,7 +74,9 @@ export interface RunPageRequest {
   queryPrefix?: string;
   offset: number;
   limit: number;
-  sortBy: 'name' | 'start_time' | 'session_rank';
+  sortBy: 'name' | 'start_time' | 'session_rank' | 'metric';
+  /** Scalar tag whose latest value to include for every run. */
+  metricTag?: string;
   descending: boolean;
   names?: string[];
   sessionRanks?: Array<{prefix: string; rank: number}>;
