@@ -25,7 +25,7 @@ import {
   getEnvironment,
   getExperimentIdsFromRoute,
   getRunColorOverride,
-  getRunSelectionMap,
+  getUngroupedRunSelectionMap,
   getRunsTableSortingInfo,
 } from '../../selectors';
 import {SortingOrder} from '../../widgets/data_table/types';
@@ -74,7 +74,10 @@ describe('RunsLocalStorageEffects', () => {
       window_title: '',
     });
     store.overrideSelector(getExperimentIdsFromRoute, ['exp1']);
-    store.overrideSelector(getRunSelectionMap, new Map<string, boolean>());
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map<string, boolean>()
+    );
     store.overrideSelector(getRunColorOverride, new Map<string, string>());
     store.overrideSelector(getDashboardRuns, []);
     store.overrideSelector(getRunsTableSortingInfo, {
@@ -111,7 +114,7 @@ describe('RunsLocalStorageEffects', () => {
       colorOverrides: new Map(),
     });
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['1', true],
         ['2', true],
@@ -132,7 +135,7 @@ describe('RunsLocalStorageEffects', () => {
       })
     );
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['3', true],
         ['1', true],
@@ -255,7 +258,7 @@ describe('RunsLocalStorageEffects', () => {
     });
     const setStateSpy = spyOn(dataSource, 'setState').and.stub();
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['old', true],
         ['new', true],
@@ -306,7 +309,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 2}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 2},
+          offset: 0,
+        },
       })
     );
 
@@ -341,7 +349,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 1000}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 1000},
+          offset: 0,
+        },
       })
     );
 
@@ -371,7 +384,10 @@ describe('RunsLocalStorageEffects', () => {
     store.overrideSelector(getDashboardRuns, [
       {...run, hparams: null, metrics: null, experimentId: 'exp1'},
     ]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.refreshState();
 
     effects.hydrateExistingRunsFromLocalStorage$.subscribe();
@@ -424,6 +440,7 @@ describe('RunsLocalStorageEffects', () => {
           runsForAllExperiments: runs,
           newRuns: {exp1: {runs}},
           catalog: {
+            query: '',
             runIds: runs.map(({id}) => id),
             totals: {exp1: 1000},
             offset: 0,
@@ -432,7 +449,7 @@ describe('RunsLocalStorageEffects', () => {
       );
     fetchPage([chosen]);
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['chosen', true],
         ['old', false],
@@ -506,7 +523,10 @@ describe('RunsLocalStorageEffects', () => {
     });
     const setStateSpy = spyOn(dataSource, 'setState').and.stub();
     store.overrideSelector(getDashboardRuns, [currentRun]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.overrideSelector(getRunColorOverride, new Map([['run1', '#abc']]));
     store.refreshState();
 
@@ -626,7 +646,10 @@ describe('RunsLocalStorageEffects', () => {
     store.overrideSelector(getDashboardRuns, [
       {...run, hparams: null, metrics: null, experimentId: 'exp1'},
     ]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.refreshState();
 
     effects.hydrateExistingRunsFromLocalStorage$.subscribe();

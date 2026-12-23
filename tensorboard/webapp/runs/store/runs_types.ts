@@ -20,7 +20,13 @@ import {NamespaceContextedState} from '../../app_routing/namespaced_state_reduce
 import {LoadState} from '../../types/data';
 import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 import {HparamValue} from '../data_source/runs_data_source_types';
-import {GroupBy, GroupByKey, RunCatalog} from '../types';
+import {
+  GroupBy,
+  GroupByKey,
+  RunCatalog,
+  SavedRunGroup,
+  UngroupedRunView,
+} from '../types';
 
 export {Domain, DomainType} from '../data_source/runs_data_source_types';
 
@@ -100,6 +106,10 @@ export interface RunsUiNamespacedState {
   runsTableHeaders: ColumnHeader[];
   sortingInfo: SortingInfo;
   catalogWindow?: {offset: number; limit: number};
+  savedRunGroups: SavedRunGroup[];
+  activeRunGroupId: string | null;
+  /** What to return to from a group. */
+  ungroupedView: UngroupedRunView;
 }
 
 export interface RunsUiNonNamespacedState {}

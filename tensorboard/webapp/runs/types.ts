@@ -28,6 +28,8 @@ export type ExperimentIdToRuns = Record<
  * the window, the backend's per-experiment run counts, and the window offset.
  */
 export interface RunCatalog {
+  /** The run filter that the window was requested with. */
+  query: string;
   runIds: string[];
   totals: Record<string, number>;
   offset: number;
@@ -40,6 +42,29 @@ export function catalogCoversAllRuns(catalog: RunCatalog): boolean {
     total += count;
   }
   return total <= catalog.runIds.length;
+}
+
+/**
+ * A run filter the user saved, with the runs it selects.
+ */
+export interface SavedRunGroup {
+  id: string;
+  /** What to call the group. Empty to show the filter itself. */
+  name: string;
+  regex: string;
+  /**
+   * Whether the group selects every run that matches, including runs that start
+   * later. Ends when the user picks some of them by hand.
+   */
+  isLive: boolean;
+  /** The runs the group selects, in selection order. */
+  runIds: string[];
+}
+
+/** The run filter and the selection outside of any saved group. */
+export interface UngroupedRunView {
+  regex: string;
+  runIds: string[];
 }
 
 export interface RunGroup {

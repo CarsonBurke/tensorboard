@@ -415,3 +415,39 @@ export const getRunCatalogWindow = createSelector(
   getUiState,
   (state) => state.catalogWindow ?? {offset: 0, limit: 100}
 );
+
+export const getSavedRunGroups = createSelector(
+  getUiState,
+  (state) => state.savedRunGroups
+);
+
+export const getActiveRunGroupId = createSelector(
+  getUiState,
+  (state) => state.activeRunGroupId
+);
+
+/** What to return to from a saved group. */
+export const getUngroupedRunView = createSelector(
+  getUiState,
+  (state) => state.ungroupedView
+);
+
+/**
+ * Selection outside of any saved group. The active group only stands in for it.
+ */
+export const getUngroupedRunSelectionMap = createSelector(
+  getRunSelectionMap,
+  getActiveRunGroupId,
+  getUngroupedRunView,
+  (selection, activeRunGroupId, {runIds}): Map<string, boolean> => {
+    if (activeRunGroupId === null) return selection;
+    const ungrouped = new Map<string, boolean>();
+    for (const id of selection.keys()) ungrouped.set(id, false);
+    for (const id of runIds) {
+      // Selected entries iterate in selection order.
+      ungrouped.delete(id);
+      ungrouped.set(id, true);
+    }
+    return ungrouped;
+  }
+);

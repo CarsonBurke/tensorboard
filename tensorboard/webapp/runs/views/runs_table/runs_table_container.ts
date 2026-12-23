@@ -28,6 +28,7 @@ import {
   filter,
   map,
   pairwise,
+  skip,
   switchMap,
   take,
   takeUntil,
@@ -205,9 +206,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       hparamsSelectors.getNumDashboardHparamsToLoad
     );
     this.columnFilters$ = this.store.select(getCurrentColumnFilters);
-    const mapRunItemsToTableData = (
-      items: RunTableItem[]
-    ): TableData[] =>
+    const mapRunItemsToTableData = (items: RunTableItem[]): TableData[] =>
       items.map((runTableItem) => {
         const tableData: TableData = {
           ...Object.fromEntries(runTableItem.hparams.entries()),
@@ -248,6 +247,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
         ),
         takeUntil(this.ngUnsubscribe)
       )
+      .subscribe(() => this.scrollReset.emit());
+    this.store
+      .select(getRunSelectorRegexFilter)
+      .pipe(skip(1), takeUntil(this.ngUnsubscribe))
       .subscribe(() => this.scrollReset.emit());
   }
 
@@ -474,7 +477,6 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   onRegexFilterChange(regexString: string) {
-    this.scrollReset.emit();
     this.store.dispatch(runSelectorRegexFilterChanged({regexString}));
   }
 

@@ -249,6 +249,17 @@ describe('runs_table', () => {
     });
   });
 
+  it('scrolls to the top when a group changes the filter', () => {
+    const fixture = createComponent([]);
+    const scrollReset = jasmine.createSpy();
+    fixture.componentInstance.scrollReset.subscribe(scrollReset);
+    expect(scrollReset).not.toHaveBeenCalled();
+
+    store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+    store.refreshState();
+    expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
   describe('select all', () => {
     it('toggles the emitted ids when there is no catalog', () => {
       store.overrideSelector(getRunCatalog, undefined);
@@ -264,6 +275,7 @@ describe('runs_table', () => {
 
     it('resolves the full scope instead of the window when paged', () => {
       store.overrideSelector(getRunCatalog, {
+        query: '',
         runIds: ['a/1'],
         totals: {a: 100},
         offset: 0,
@@ -622,6 +634,7 @@ describe('runs_table', () => {
 
       it('disables catalog paging and uses runPageSelectionToggled for Select All while showSelectedOnly is active', () => {
         store.overrideSelector(getRunCatalog, {
+          query: '',
           runIds: ['id1', 'id2'],
           totals: {exp1: 5000},
           offset: 0,

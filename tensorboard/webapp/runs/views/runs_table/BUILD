@@ -23,6 +23,13 @@ sass_binary(
 )
 
 sass_binary(
+    name = "run_groups_styles",
+    src = "run_groups_component.scss",
+    include_paths = ["external/npm/node_modules"],
+    deps = ["//tensorboard/webapp/theme"],
+)
+
+sass_binary(
     name = "filterbar_styles",
     src = "filterbar_component.scss",
     include_paths = ["external/npm/node_modules"],
@@ -67,6 +74,8 @@ tf_ng_module(
         "filterbar_container.ts",
         "regex_edit_dialog_component.ts",
         "regex_edit_dialog_container.ts",
+        "run_groups_component.ts",
+        "run_groups_container.ts",
         "run_name_pipe.ts",
         "runs_data_table.ts",
         "runs_group_menu_button_component.ts",
@@ -76,11 +85,13 @@ tf_ng_module(
     ],
     assets = [
         ":regex_edit_dialog_styles",
+        ":run_groups_styles",
         ":filterbar_styles",
         ":runs_data_table_styles",
         ":runs_group_menu_button_styles",
         "filterbar_component.ng.html",
         "regex_edit_dialog.ng.html",
+        "run_groups_component.ng.html",
         "runs_data_table.ng.html",
         "runs_group_menu_button_component.ng.html",
     ],
@@ -150,6 +161,7 @@ tf_ts_library(
     srcs = [
         "filterbar_test.ts",
         "regex_edit_dialog_test.ts",
+        "run_groups_test.ts",
         "runs_data_table_test.ts",
         "runs_table_test.ts",
         "sorting_utils_test.ts",

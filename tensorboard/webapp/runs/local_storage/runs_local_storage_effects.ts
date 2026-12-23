@@ -23,8 +23,8 @@ import {
   getEnvironment,
   getExperimentIdsFromRoute,
   getRunColorOverride,
-  getRunSelectionMap,
   getRunsTableSortingInfo,
+  getUngroupedRunSelectionMap,
 } from '../../selectors';
 import {NEWEST_RUN_COLOR} from '../../util/colors';
 import * as runsActions from '../actions';
@@ -34,7 +34,10 @@ import {
   RunLocalStorageState,
 } from './run_local_storage_data_source';
 
-function getNamespace(dataLocation: string, experimentIds: string[] | null) {
+export function getNamespace(
+  dataLocation: string,
+  experimentIds: string[] | null
+) {
   if (!dataLocation || !experimentIds) {
     return null;
   }
@@ -127,7 +130,7 @@ export class RunsLocalStorageEffects {
           withLatestFrom(
             this.store.select(getEnvironment),
             this.store.select(getExperimentIdsFromRoute),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride)
           ),
           tap(
@@ -170,7 +173,7 @@ export class RunsLocalStorageEffects {
           withLatestFrom(
             this.store.select(getExperimentIdsFromRoute),
             this.store.select(getDashboardRuns),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride)
           ),
           tap(
@@ -203,6 +206,10 @@ export class RunsLocalStorageEffects {
             runsActions.runSelectionToggled,
             runsActions.singleRunSelected,
             runsActions.runPageSelectionToggled,
+            runsActions.runGroupActivated,
+            runsActions.runGroupDeleted,
+            // Leaves the active group, and its selection becomes the user's.
+            runsActions.runSelectorRegexFilterChanged,
             runsActions.runColorChanged,
             runsActions.runGroupByChanged,
             runsActions.runsTableSortingInfoChanged
@@ -211,7 +218,7 @@ export class RunsLocalStorageEffects {
             this.store.select(getEnvironment),
             this.store.select(getExperimentIdsFromRoute),
             this.store.select(getDashboardRuns),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride),
             this.store.select(getRunsTableSortingInfo)
           ),
