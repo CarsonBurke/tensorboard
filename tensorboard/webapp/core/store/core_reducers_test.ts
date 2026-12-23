@@ -203,8 +203,7 @@ describe('core reducer', () => {
 
   describe('#pluginsListingLoaded', () => {
     beforeEach(() => {
-      // Angular's zonejs installs mock clock by default. No need for another.
-      jasmine.clock().mockDate(new Date(1000));
+      spyOn(Date, 'now').and.returnValue(1000);
     });
 
     it('sets plugins with the payload', () => {

@@ -40,7 +40,7 @@ export class TBNotificationCenterDataSource
             notifications: response.notifications.filter((notification) => {
               // Do not return notifications that have been configured to
               // start in the future.
-              return notification.dateInMs <= new Date().getTime();
+              return notification.dateInMs <= Date.now();
             }),
           };
         })
