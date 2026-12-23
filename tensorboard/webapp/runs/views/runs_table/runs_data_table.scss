@@ -14,12 +14,18 @@ limitations under the License.
 ==============================================================================*/
 @use '@angular/material' as mat;
 @use 'tensorboard/webapp/theme/tb_theme';
-$_circle-size: 14px;
+$_dot-size: 12px;
+$_swatch-width: 20px;
 // Keep in sync with ROW_HEIGHT_IN_PX.
 $_row-height: 32px;
-$_name-line-height: 14px;
+$_header-height: 36px;
+$_header-line-height: 14px;
 $_header-icon-size: 12px;
-$_header-icon-padding: 4px;
+$_edge: 12px;
+$_checkbox-size: 18px;
+// Fits the row, so that a click never lands on the checkbox of its neighbor.
+$_checkbox-target-size: 28px;
+$_checkbox-margin: calc(($_checkbox-target-size - $_checkbox-size) / 2);
 
 :host {
   min-width: 100%;
@@ -27,65 +33,81 @@ $_header-icon-padding: 4px;
 
 .color-container {
   display: flex;
-  justify-content: center;
-  width: 100%;
 }
 
+// As high as the row and wider than its dot, to be easy to hit.
 .run-color-swatch {
-  border-radius: 100%;
-  border: 1px solid
-    mat.m2-get-color-from-palette(tb_theme.$tb-foreground, border);
-  background: currentColor;
-  height: $_circle-size;
+  align-items: center;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  display: flex;
+  height: $_row-height;
+  justify-content: center;
   padding: 0;
-  width: $_circle-size;
+  width: 100%;
+
+  &::before {
+    background: currentColor;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    box-sizing: border-box;
+    content: '';
+    height: $_dot-size;
+    width: $_dot-size;
+  }
+
+  &:hover::before {
+    outline: 3px solid color-mix(in srgb, currentColor 35%, transparent);
+  }
 
   // Only selected runs are drawn, in this color.
-  &.unselected {
+  &.unselected::before {
     background: none;
-    border-color: currentColor;
     opacity: 0.6;
   }
 }
 
+@keyframes fade-end {
+  from,
+  to {
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+}
+
 .run-name {
-  align-content: safe center;
   // The name takes the room the other columns leave rather than asking for its
   // full length, which used to push them out of view.
   contain: inline-size;
-  display: flex;
-  // A name that does not fit on one line breaks between head and tail. The time
-  // follows if there is room for it; a third line is cut off.
-  flex-wrap: wrap;
-  height: 2 * $_name-line-height;
-  line-height: $_name-line-height;
   min-width: 140px;
-  overflow: hidden;
-  white-space: pre;
-  width: 100%;
 
-  .head,
-  .tail {
-    max-width: 100%;
+  .text {
+    line-height: 16px;
     overflow: hidden;
-    text-overflow: ellipsis;
-  }
+    white-space: pre;
 
-  // Names tell runs apart at the end, so lose the start of this line instead.
-  .tail {
-    direction: rtl;
+    // The timeline only runs in an element with something to scroll to, so a
+    // name that fits does not fade. Angular would not find the keyframes from
+    // inside of @supports. Without a timeline they last no time at all.
+    animation: fade-end linear;
+    animation-timeline: scroll(self inline);
+
+    @supports not (animation-timeline: scroll()) {
+      text-overflow: ellipsis;
+    }
   }
 
   .time {
     @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-    margin-left: auto;
-    padding-left: 8px;
+    line-height: 13px;
   }
 }
 
 .table-column-run {
+  // Keeps the button in here from covering the header as the rows scroll.
+  isolation: isolate;
   position: relative;
   width: 100%;
 }
@@ -108,6 +130,8 @@ $_header-icon-padding: 4px;
   position: absolute;
   right: 4px;
   top: calc(50% - 11px);
+  // The fade makes the name a layer of its own, which comes later.
+  z-index: 1;
 
   &:hover {
     @include tb_theme.tb-theme-background-prop(
@@ -128,67 +152,125 @@ $_header-icon-padding: 4px;
   }
 }
 
-@media (hover: hover) {
-  .only-button:focus-visible + .run-name .time,
-  tb-data-table-content-row:hover .time {
-    visibility: hidden;
-  }
+// As specific as the theme, which sets the size on the button itself.
+.group-menu-container ::ng-deep button.mat-mdc-button-base {
+  @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+  --tb-icon-button-height: #{$_checkbox-target-size};
+  --tb-icon-button-width: #{$_swatch-width};
+  --tb-icon-height: 16px;
+  --tb-icon-width: 16px;
+  padding: 0;
 }
 
-.group-menu-container {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-}
-
-.run-sort-menu-container {
+.run-header {
   align-items: center;
   display: flex;
-  margin-right: 2px;
+  width: 100%;
 
-  // Match the size of the sorting and context menu buttons of the header cell.
-  .run-sort-menu-button.mat-mdc-icon-button {
-    --tb-icon-height: #{$_header-icon-size};
-    --tb-icon-width: #{$_header-icon-size};
-    border-radius: 5px;
-    height: $_header-icon-size + $_header-icon-padding;
-    padding: $_header-icon-padding;
-    width: $_header-icon-size + $_header-icon-padding;
+  button {
+    align-items: center;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    color: inherit;
+    cursor: pointer;
+    display: flex;
+    font: inherit;
+    height: 24px;
 
-    // The icon asset hardcodes a black fill; inherit the header color instead.
-    ::ng-deep path {
-      fill: unset;
+    &:hover {
+      @include tb_theme.tb-theme-background-prop(background-color, hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid;
+      outline-offset: -2px;
+    }
+  }
+
+  .run-sort-menu-button {
+    gap: 4px;
+    // Its text lines up with the names.
+    margin-left: -4px;
+    padding: 0 4px;
+
+    mat-icon {
+      height: $_header-icon-size;
+      width: $_header-icon-size;
+
+      // The icon asset hardcodes a black fill; inherit the color instead.
+      ::ng-deep path {
+        fill: unset;
+      }
+    }
+  }
+
+  .add-property-button {
+    justify-content: center;
+    margin-left: auto;
+    padding: 0;
+    width: 24px;
+
+    mat-icon {
+      height: 20px;
+      width: 20px;
     }
   }
 }
 
-tb-data-table-content-row,
-tb-data-table-header-cell {
+tb-data-table-content-row {
   height: $_row-height;
+
+  &:hover {
+    @include tb_theme.tb-theme-background-prop(background-color, hover);
+  }
 }
 
-// A tag is often longer than its values, which would leave no room for names. It
-// takes two lines, and its buttons are above each other.
-.metric-column ::ng-deep {
+tb-data-table-header-cell {
+  @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(border-top, border, 1px solid);
+  font-weight: 500;
+  height: $_header-height;
+}
+
+.property {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  ::ng-deep .cell {
+    justify-content: flex-end;
+  }
+
+  .no-value {
+    @include tb_theme.tb-theme-foreground-prop(color, disabled-text);
+  }
+}
+
+// A title is often longer than the values, which would leave no room for names.
+// It takes two lines, and its buttons are above each other.
+tb-data-table-header-cell.property ::ng-deep {
   .cell {
+    direction: rtl;
     display: grid;
     grid-template-columns: auto auto;
     justify-content: start;
   }
 
   tb-data-table-header {
+    direction: ltr;
     grid-row: 1 / 3;
   }
 
   .header-container {
-    max-width: 64px;
+    justify-content: flex-end;
+    max-width: 72px;
     width: max-content;
 
     > span {
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
       display: -webkit-box;
-      line-height: $_name-line-height;
+      line-height: $_header-line-height;
       overflow: hidden;
       overflow-wrap: anywhere;
       white-space: normal;
@@ -197,9 +279,8 @@ tb-data-table-header-cell {
 }
 
 mat-checkbox {
-  // Fit the row, so that a click never lands on the checkbox of its neighbor.
   --mat-checkbox-touch-target-display: none;
-  --mat-checkbox-state-layer-size: 28px;
+  --mat-checkbox-state-layer-size: #{$_checkbox-target-size};
 }
 
 .virtual-spacer {
@@ -214,16 +295,26 @@ mat-checkbox {
 
 tb-data-table-content-cell,
 tb-data-table-header-cell {
-  padding: 0 4px;
+  padding: 0 $_edge 0 0;
   vertical-align: middle;
-  // Virtual scrolling relies on every row being exactly one line high.
+  // Virtual scrolling relies on every row having the same height.
   white-space: nowrap;
-  @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
-}
 
-.table-column-selected,
-.table-column-color {
-  width: 28px;
+  // The box, rather than the area around it that reacts to the pointer, lines
+  // up with the rest of the panel.
+  &.table-column-selected {
+    min-width: $_checkbox-target-size;
+    padding: 0 0 0 calc($_edge - $_checkbox-margin);
+  }
+
+  &.table-column-color {
+    min-width: $_swatch-width;
+    padding: 0 2px 0 0;
+  }
+
+  &.table-column-run {
+    padding-right: 8px;
+  }
 }
 
 .filter-row {
@@ -233,7 +324,7 @@ tb-data-table-header-cell {
   width: 100%;
 
   tb-filter-input {
-    padding-left: 16px;
+    padding-left: $_edge;
     flex-grow: 1;
   }
 
@@ -251,13 +342,12 @@ tb-data-table-header-cell {
 }
 
 .selection-status-bar {
-  @include tb_theme.tb-theme-foreground-prop(border-bottom, border, 1px solid);
   align-items: center;
   display: flex;
   box-sizing: border-box;
-  gap: 6px;
-  height: 35px;
-  padding: 4px 12px 6px 16px;
+  gap: 2px;
+  height: 32px;
+  padding: 0 4px 6px $_edge;
 
   .run-count {
     @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
@@ -272,12 +362,10 @@ tb-data-table-header-cell {
     height: 24px;
     line-height: 24px;
     min-width: unset;
-    padding: 0 10px;
+    padding: 0 8px;
   }
 
   .selected-only-toggle {
-    @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
-
     &.active {
       @include tb_theme.tb-theme-background-prop(
         background-color,

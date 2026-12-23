@@ -1182,7 +1182,7 @@ describe('runs_selectors', () => {
       ]);
     });
 
-    it('keeps the metric between the names and the hparams', () => {
+    it('keeps metrics between the names and the hparams', () => {
       const metric = createRunMetricHeader('eval/acc');
       const headers = selectors.getGroupedRunsTableHeaders({
         ...state,
@@ -1224,16 +1224,25 @@ describe('runs_selectors', () => {
     });
   });
 
-  describe('#getRunMetricTag', () => {
-    it('returns the tag of the metric column', () => {
+  describe('#getRunMetricTags', () => {
+    it('returns the tags of the metric columns, in order', () => {
       const withHeaders = (runsTableHeaders: ColumnHeader[]) =>
         buildMockState({runs: buildRunsState({}, {runsTableHeaders})});
-      expect(selectors.getRunMetricTag(withHeaders([]))).toBeUndefined();
+      expect(selectors.getRunMetricTags(withHeaders([]))).toEqual([]);
       expect(
-        selectors.getRunMetricTag(
-          withHeaders([createRunMetricHeader('eval/acc')])
+        selectors.getRunMetricTags(
+          withHeaders([
+            createRunMetricHeader('loss'),
+            {
+              type: ColumnHeaderType.RUN,
+              name: 'run',
+              displayName: 'Run',
+              enabled: true,
+            },
+            createRunMetricHeader('eval/acc'),
+          ])
         )
-      ).toBe('eval/acc');
+      ).toEqual(['loss', 'eval/acc']);
     });
   });
 });

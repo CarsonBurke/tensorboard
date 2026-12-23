@@ -14,7 +14,12 @@ limitations under the License.
 ==============================================================================*/
 import {createFeatureSelector, createSelector} from '@ngrx/store';
 import {DataLoadState, LoadState} from '../../types/data';
-import {GroupBy, RunToHparamMap, RUN_METRIC_COLUMN} from '../types';
+import {
+  getRunMetricTagOfColumn,
+  GroupBy,
+  RunMetricOptions,
+  RunToHparamMap,
+} from '../types';
 import {
   ExperimentId,
   Run,
@@ -31,11 +36,7 @@ import {
   getDashboardSessionGroups,
 } from '../../hparams/_redux/hparams_selectors';
 import {HparamValue, RunToHparamsAndMetrics} from '../../hparams/types';
-import {
-  ColumnHeader,
-  ColumnHeaderType,
-  SortingInfo,
-} from '../../widgets/data_table/types';
+import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 import {dataTableUtils} from '../../widgets/data_table/utils';
 
 const getRunsState = createFeatureSelector<RunsState>(RUNS_FEATURE_KEY);
@@ -400,11 +401,22 @@ export const getRunsTableSortingInfo = createSelector(
   }
 );
 
-/** Scalar tag whose latest values the runs table shows, if any. */
-export const getRunMetricTag = createSelector(
+/** Scalar tags whose latest values the runs table shows, in column order. */
+export const getRunMetricTags = createSelector(
   getRunsTableHeaders,
-  (headers): string | undefined =>
-    headers.find(({name}) => name === RUN_METRIC_COLUMN)?.fullName
+  (headers): string[] =>
+    headers.flatMap(({name}) => getRunMetricTagOfColumn(name) ?? [])
+);
+
+/** Scalar tags found for the runs table to show. */
+export const getRunMetricOptions = createSelector(
+  getUiState,
+  (state): RunMetricOptions => state.runMetricOptions
+);
+
+export const getRunMetricSearchState = createSelector(
+  getUiState,
+  (state): DataLoadState => state.runMetricSearchState
 );
 
 /**
@@ -413,20 +425,8 @@ export const getRunMetricTag = createSelector(
 export const getGroupedRunsTableHeaders = createSelector(
   getRunsTableHeaders,
   getDashboardDisplayedHparamColumns,
-  (runsTableHeaders, hparamColumns) => {
-    const headers = dataTableUtils.groupColumns([
-      ...runsTableHeaders,
-      ...hparamColumns,
-    ]);
-    const metric = headers.find(({name}) => name === RUN_METRIC_COLUMN);
-    const firstHparam = headers.find(
-      ({type}) => type === ColumnHeaderType.HPARAM
-    );
-    // The metric that ranks the runs stays in view, next to their names.
-    return metric && firstHparam
-      ? dataTableUtils.moveColumn(headers, metric, firstHparam)
-      : headers;
-  }
+  (runsTableHeaders, hparamColumns) =>
+    dataTableUtils.groupColumns([...runsTableHeaders, ...hparamColumns])
 );
 
 export const getRunCatalog = createSelector(

@@ -57,10 +57,11 @@ import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
 import {RunsTableContainer} from './runs_table_container';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
-import {createRunMetricHeader, RUN_METRIC_COLUMN} from '../../types';
+import {createRunMetricHeader} from '../../types';
 import {RunTableItem, RunsTableColumn} from './types';
 import {
   ColumnHeaderType,
+  Side,
   SortingOrder,
 } from '../../../widgets/data_table/types';
 import {getFilteredRenderableRuns} from '../../../metrics/views/main_view/common_selectors';
@@ -273,7 +274,7 @@ describe('runs_table', () => {
     expect(scrollReset).not.toHaveBeenCalled();
 
     store.overrideSelector(getRunsTableSortingInfo, {
-      name: RUN_METRIC_COLUMN,
+      name: createRunMetricHeader('eval/acc').name,
       order: SortingOrder.DESCENDING,
     });
     store.refreshState();
@@ -289,6 +290,50 @@ describe('runs_table', () => {
 
     expect(dispatchSpy).toHaveBeenCalledOnceWith(
       runsActions.runsTableHeaderRemoved({header})
+    );
+  });
+
+  it('adds a metric column, next to another if asked', () => {
+    const headers = ['a', 'b'].map(createRunMetricHeader);
+    store.overrideSelector(getRunsTableHeaders, headers);
+    const {componentInstance} = createComponent([]);
+    const header = createRunMetricHeader('c');
+    const column = {...header, enabled: false};
+
+    componentInstance.addColumn({column});
+    componentInstance.addColumn({
+      column,
+      nextTo: headers[0],
+      side: Side.LEFT,
+    });
+    componentInstance.addColumn({
+      column,
+      nextTo: headers[0],
+      side: Side.RIGHT,
+    });
+
+    expect(dispatchSpy.calls.allArgs()).toEqual([
+      [runsActions.runsTableHeaderAdded({header})],
+      [runsActions.runsTableHeaderAdded({header, index: 0})],
+      [runsActions.runsTableHeaderAdded({header, index: 1})],
+    ]);
+  });
+
+  it('reorders metric columns without touching the hparam columns', () => {
+    const headers = ['a', 'b'].map(createRunMetricHeader);
+    store.overrideSelector(getRunsTableHeaders, headers);
+    const {componentInstance} = createComponent([]);
+
+    componentInstance.orderColumns({
+      source: headers[1],
+      destination: headers[0],
+      side: Side.LEFT,
+    });
+
+    expect(dispatchSpy).toHaveBeenCalledOnceWith(
+      runsActions.runsTableHeaderOrderChanged({
+        newHeaderOrder: [headers[1], headers[0]],
+      })
     );
   });
 

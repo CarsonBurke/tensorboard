@@ -203,33 +203,67 @@ describe('runs_data_table', () => {
     expect(headers[4].componentInstance.header.name).toEqual('other_header');
   });
 
-  it('shortens only the header of the metric column', () => {
+  it('shows the values of metrics and hparams, formatted', () => {
+    const metric = createRunMetricHeader('losses/value_loss');
     const hparam = {
-      name: 'lr',
+      name: 'learning_rate',
       type: ColumnHeaderType.HPARAM,
-      displayName: 'Learning rate',
+      displayName: 'learning_rate',
       enabled: true,
       tags: ['differs'],
     };
+    const run = {
+      name: 'run',
+      type: ColumnHeaderType.RUN,
+      displayName: 'Run',
+      enabled: true,
+    };
     const fixture = createComponent({
-      headers: [createRunMetricHeader('losses/value'), hparam],
+      headers: [run, metric, hparam],
+      data: [
+        {id: '1', run: 'a', [metric.name]: 1234.5678, learning_rate: 3e-5},
+        {id: '2', run: 'b', learning_rate: 'auto'},
+      ],
     });
-    const headers = fixture.debugElement
-      .queryAll(By.directive(HeaderCellComponent))
-      .slice(-2);
+    const properties = fixture.debugElement.queryAll(By.css('.property'));
+    const headers = properties.slice(0, 2);
+    const cells = properties.slice(2);
 
+    // The titles can break after an underscore.
     expect(
-      headers.map(({nativeElement}) =>
-        nativeElement.classList.contains('metric-column')
-      )
-    ).toEqual([true, false]);
+      headers.map(({nativeElement}) => nativeElement.textContent.trim())
+    ).toEqual(['value_\u200bloss', 'learning_\u200brate']);
     expect(
       headers.map(
         (header) =>
           header.query(By.directive(MatTooltip)).injector.get(MatTooltip)
             .message
       )
-    ).toEqual(['losses/value', 'lr']);
+    ).toEqual(['losses/value_loss', 'learning_rate']);
+    expect(
+      cells.map(({nativeElement}) => nativeElement.textContent.trim())
+    ).toEqual(['1,235', '3e-5', '–', 'auto']);
+    expect(cells.map(({nativeElement}) => nativeElement.title)).toEqual([
+      '1234.5678',
+      '0.00003',
+      '',
+      'auto',
+    ]);
+  });
+
+  it('opens the list of properties to add from the run header', () => {
+    const fixture = createComponent({});
+    const dataTable = fixture.debugElement.query(
+      By.directive(DataTableComponent)
+    );
+    const openColumnSelector = spyOn(
+      dataTable.componentInstance,
+      'openColumnSelector'
+    );
+    dataTable.query(By.css('.add-property-button')).nativeElement.click();
+
+    expect(openColumnSelector).toHaveBeenCalledTimes(1);
+    expect(dataTable.query(By.css('.right-section'))).toBeNull();
   });
 
   it('projects content for each header, selected, and color column', () => {
@@ -592,21 +626,25 @@ describe('runs_data_table', () => {
     expect(updatedRow.textContent).toContain('Renamed');
   });
 
-  it('breaks a long name between words and shows the time it ends with', () => {
+  it('shows the time that a name ends with apart from it', () => {
     const run = 'HalfCheetah-v4__ppo_clip_anneal_ctrl__1__1700000000';
     const fixture = createComponent({
-      data: [{id: 'runid', run}],
+      data: [
+        {id: '1', run},
+        {id: '2', run: 'baseline'},
+      ],
     });
-    const name = fixture.debugElement.query(By.css('.run-name'));
-    const text = (css: string) =>
-      name.query(By.css(css)).nativeElement.textContent;
+    const [timed, plain] = fixture.debugElement.queryAll(By.css('.run-name'));
 
-    expect(name.nativeElement.title).toBe(run);
-    expect(text('.head') + text('.tail')).toBe(
+    expect(timed.nativeElement.title).toBe(run);
+    expect(timed.query(By.css('.text')).nativeElement.textContent).toBe(
       'HalfCheetah-v4__ppo_clip_anneal_ctrl__1'
     );
-    expect(text('.tail')).toBe('clip_anneal_ctrl__1');
-    expect(text('.time')).toContain('2023');
+    expect(timed.query(By.css('.time')).nativeElement.textContent).toContain(
+      '2023'
+    );
+    expect(plain.nativeElement.textContent).toBe('baseline');
+    expect(plain.query(By.css('.time'))).toBeNull();
   });
 
   it('fills the color swatch of selected runs only', () => {

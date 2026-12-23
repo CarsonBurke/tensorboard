@@ -16,22 +16,12 @@ limitations under the License.
 import {CommonModule} from '@angular/common';
 import {NgModule} from '@angular/core';
 import {MatIconModule} from '@angular/material/icon';
-import {MatInputModule} from '@angular/material/input';
 import {MatButtonModule} from '@angular/material/button';
-import {MatTooltipModule} from '@angular/material/tooltip';
 import {ColumnSelectorComponent} from './column_selector_component';
-import {FormsModule} from '@angular/forms';
 
 @NgModule({
   declarations: [ColumnSelectorComponent],
-  imports: [
-    CommonModule,
-    MatIconModule,
-    MatInputModule,
-    MatButtonModule,
-    FormsModule,
-    MatTooltipModule,
-  ],
+  imports: [CommonModule, MatIconModule, MatButtonModule],
   exports: [ColumnSelectorComponent],
 })
 export class ColumnSelectorModule {}

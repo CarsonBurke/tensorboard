@@ -93,6 +93,7 @@ tf_ng_module(
         "//tensorboard/webapp/angular:expect_angular_material_icon",
         "//tensorboard/webapp/angular:expect_angular_material_progress_spinner",
         "//tensorboard/webapp/metrics/views/card_renderer:scalar_card_types",
+        "//tensorboard/webapp/types",
         "//tensorboard/webapp/widgets/custom_modal",
         "//tensorboard/webapp/widgets/line_chart_v2/lib:formatter",
         "//tensorboard/webapp/widgets/range_input:types",
@@ -133,14 +134,12 @@ tf_ng_module(
     ],
     deps = [
         ":types",
+        ":utils",
         "//tensorboard/webapp/angular:expect_angular_material_button",
         "//tensorboard/webapp/angular:expect_angular_material_icon",
-        "//tensorboard/webapp/angular:expect_angular_material_input",
-        "//tensorboard/webapp/angular:expect_angular_material_tooltip",
+        "//tensorboard/webapp/types",
         "@npm//@angular/common",
         "@npm//@angular/core",
-        "@npm//@angular/forms",
-        "@npm//rxjs",
     ],
 )
 
@@ -156,6 +155,7 @@ tf_ng_module(
     ],
     deps = [
         ":types",
+        ":utils",
         "//tensorboard/webapp/angular:expect_angular_material_button",
         "//tensorboard/webapp/angular:expect_angular_material_icon",
         "@npm//@angular/common",
@@ -240,6 +240,7 @@ tf_ts_library(
         "//tensorboard/webapp/angular:expect_angular_material_checkbox_testing",
         "//tensorboard/webapp/angular:expect_angular_platform_browser_animations",
         "//tensorboard/webapp/testing:mat_icon",
+        "//tensorboard/webapp/types",
         "//tensorboard/webapp/widgets/custom_modal",
         "//tensorboard/webapp/widgets/range_input",
         "//tensorboard/webapp/widgets/range_input:types",

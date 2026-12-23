@@ -44,6 +44,7 @@ import {HeaderCellComponent} from './header_cell_component';
 import {Subscription} from 'rxjs';
 import {first} from 'rxjs/operators';
 import {ContentCellComponent} from './content_cell_component';
+import {DataLoadState} from '../../types/data';
 import {RangeValues} from '../range_input/types';
 import {dataTableUtils} from './utils';
 import {CustomModal, CustomModalRef} from '../custom_modal/custom_modal';
@@ -65,11 +66,14 @@ export class DataTableComponent implements OnDestroy, AfterContentInit {
   @Input() headers!: ColumnHeader[];
   @Input() sortingInfo!: SortingInfo;
   @Input() selectableColumns?: ColumnHeader[];
+  @Input() numMetricsFound = 0;
+  @Input() metricSearchState = DataLoadState.LOADED;
   @Input() numColumnsLoaded!: number;
   @Input() hasMoreColumnsToLoad!: boolean;
   @Input() columnFilters!: Map<string, DiscreteFilter | IntervalFilter>;
   @Input() loading: boolean = false;
-  @Input() shouldAddBorders: boolean = false;
+  /** Whether to show a button that adds columns, for tables without their own. */
+  @Input() hasAddButton = true;
   @Input() addColumnSize: AddColumnSize = AddColumnSize.DEFAULT;
 
   @ContentChildren(HeaderCellComponent)
@@ -89,6 +93,8 @@ export class DataTableComponent implements OnDestroy, AfterContentInit {
   @Output() addColumn = new EventEmitter<AddColumnEvent>();
   @Output() addFilter = new EventEmitter<FilterAddedEvent>();
   @Output() loadAllColumns = new EventEmitter<null>();
+  /** What the user looks for among the columns to add. */
+  @Output() columnSearchChanged = new EventEmitter<string>();
 
   @ViewChild('contextMenuTemplate', {read: TemplateRef})
   contextMenuTemplate!: TemplateRef<unknown>;
@@ -160,19 +166,11 @@ export class DataTableComponent implements OnDestroy, AfterContentInit {
   }
 
   sortByHeader(name: string) {
-    if (
-      this.sortingInfo.name === name &&
-      this.sortingInfo.order === SortingOrder.ASCENDING
-    ) {
-      this.sortDataBy.emit({
-        name,
-        order: SortingOrder.DESCENDING,
-      });
-      return;
-    }
+    const header = this.getHeaderByName(name);
+    if (!header) return;
     this.sortDataBy.emit({
       name,
-      order: SortingOrder.ASCENDING,
+      order: dataTableUtils.getNextSortOrder(header, this.sortingInfo),
     });
   }
 
@@ -298,13 +296,20 @@ export class DataTableComponent implements OnDestroy, AfterContentInit {
     this.closeSubmenus();
 
     this.insertColumnTo = insertTo;
+    const button = (event.target as HTMLElement).closest(
+      'button'
+    ) as HTMLButtonElement;
     this.columnSelectorModalRef = this.customModal.createNextToElement(
       this.columnSelectorModalTemplate,
-      (event.target as HTMLElement).closest('button') as HTMLButtonElement,
+      button,
       this.viewContainerRef
     );
     this.columnSelectorModalRef?.onClose.pipe(first()).subscribe(() => {
       this.columnSelectorModalRef = undefined;
+      // The search had the focus, unless a click has moved it elsewhere.
+      if (document.activeElement === document.body) {
+        button.focus({preventScroll: true});
+      }
     });
   }
 
@@ -317,10 +322,15 @@ export class DataTableComponent implements OnDestroy, AfterContentInit {
     this.customModal.closeAll();
   }
 
-  onColumnAdded(header: ColumnHeader) {
+  onColumnToggled(header: ColumnHeader) {
+    if (header.enabled) {
+      this.removeColumn.emit(header);
+      return;
+    }
     this.addColumn.emit({
       column: header,
-      nextTo: this.contextMenuHeader,
+      nextTo:
+        this.insertColumnTo === undefined ? undefined : this.contextMenuHeader,
       side: this.insertColumnTo,
     });
   }

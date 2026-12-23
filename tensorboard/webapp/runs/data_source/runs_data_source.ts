@@ -47,15 +47,16 @@ export class TBRunsDataSource implements RunsDataSource {
       limit: String(request.limit),
       sort_by: request.sortBy,
       descending: String(request.descending),
-      ...(request.metricTag ? {metric: request.metricTag} : {}),
+      ...(request.sortMetricTag ? {sort_metric: request.sortMetricTag} : {}),
     });
+    for (const tag of request.metricTags ?? []) params.append('metric', tag);
     const url = `/experiment/${experimentId}/data/runs`;
     type Response = {
       runs: Array<{
         name: string;
         start_time: number | null;
         // Infinite values are strings, which JSON has no numbers for.
-        metric?: number | string | null;
+        metrics?: Record<string, number | string>;
       }>;
       total: number;
     };
@@ -69,7 +70,10 @@ export class TBRunsDataSource implements RunsDataSource {
             sort_by: request.sortBy,
             descending: request.descending,
             ...(request.names ? {name: request.names} : {}),
-            ...(request.metricTag ? {metric: request.metricTag} : {}),
+            ...(request.metricTags?.length ? {metric: request.metricTags} : {}),
+            ...(request.sortMetricTag
+              ? {sort_metric: request.sortMetricTag}
+              : {}),
             session_ranks: request.sessionRanks ?? [],
             default_rank: request.defaultRank ?? 0,
           })
@@ -77,11 +81,20 @@ export class TBRunsDataSource implements RunsDataSource {
     return response.pipe(
       map(({runs, total}) => ({
         total,
-        runs: runs.map(({name, start_time, metric}) => ({
+        runs: runs.map(({name, start_time, metrics}) => ({
           id: runToRunId(name, experimentId),
           name,
           startTime: start_time ?? undefined,
-          ...(metric == null ? {} : {metric: Number(metric)}),
+          ...(metrics
+            ? {
+                latestValues: Object.fromEntries(
+                  Object.entries(metrics).map(([tag, value]) => [
+                    tag,
+                    Number(value),
+                  ])
+                ),
+              }
+            : {}),
         })),
       }))
     );

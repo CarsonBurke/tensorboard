@@ -59,7 +59,7 @@ import {
   getRunCatalog,
   getRunCatalogWindow,
   getSavedRunGroups,
-  getRunMetricTag,
+  getRunMetricTags,
   getExperimentIdToExperimentAliasMap,
   getPinnedCardsWithMetadata,
 } from '../../selectors';
@@ -78,7 +78,7 @@ import {
 import {
   catalogCoversAllRuns,
   ExperimentIdToRuns,
-  RUN_METRIC_COLUMN,
+  getRunMetricTagOfColumn,
 } from '../types';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../store/runs_types';
 import {
@@ -151,6 +151,7 @@ export class RunsEffects {
               actions.runsTableHeaderAdded,
               actions.runsTableHeaderRemoved,
               actions.runsRankedByMetric,
+              actions.runMetricColumnsRestored,
               navigated,
               stateRehydratedFromUrl,
               hparamsActions.hparamsFetchSessionGroupsSucceeded,
@@ -443,8 +444,7 @@ export class RunsEffects {
         this.store.select(getActiveRoute),
         this.store.select(getDashboardSessionGroups),
         this.store.select(getDashboardHparamFilterMap),
-        this.store.select(getDashboardMetricsFilterMap),
-        this.store.select(getRunMetricTag)
+        this.store.select(getDashboardMetricsFilterMap)
       ),
       switchMap(
         ([
@@ -457,7 +457,6 @@ export class RunsEffects {
           sessionGroups,
           hparamFilters,
           metricFilters,
-          metricTag,
         ]) => {
           const ids = [...new Set(experimentIds)];
           const requests = this.buildRunPageRequests(ids, {
@@ -469,10 +468,6 @@ export class RunsEffects {
             sessionGroups,
             hparamFilters,
             metricFilters,
-            // Only the order needs the values, which are slower to read.
-            ...(metricTag && sorting.name === RUN_METRIC_COLUMN
-              ? {metricTag}
-              : {}),
             ...filters,
           });
           return forkJoin(
@@ -567,13 +562,15 @@ export class RunsEffects {
     };
     const compare = (a: Run, b: Run) => {
       let order = 0;
-      if (requests[0].sortBy === 'metric') {
+      const {sortMetricTag} = requests[0];
+      if (sortMetricTag !== undefined) {
         // Runs without a value come last, and ties go by name, either way.
-        if (a.metric === undefined || b.metric === undefined) {
-          order =
-            Number(a.metric === undefined) - Number(b.metric === undefined);
-        } else if (a.metric !== b.metric) {
-          order = a.metric < b.metric === requests[0].descending ? 1 : -1;
+        const aValue = a.latestValues?.[sortMetricTag];
+        const bValue = b.latestValues?.[sortMetricTag];
+        if (aValue === undefined || bValue === undefined) {
+          order = Number(aValue === undefined) - Number(bValue === undefined);
+        } else if (aValue !== bValue) {
+          order = aValue < bValue === requests[0].descending ? 1 : -1;
         }
         return (
           order || compareNames(a.name, b.name) || compareNames(a.id, b.id)
@@ -684,7 +681,8 @@ export class RunsEffects {
       sessionGroups: SessionGroup[];
       hparamFilters: Map<string, HparamFilter>;
       metricFilters: Map<string, MetricFilter>;
-      metricTag?: string;
+      /** Scalar tags whose values the caller wants. */
+      metricTags?: string[];
     }
   ): RunPageRequest[] {
     const ids = [...new Set(experimentIds)];
@@ -697,13 +695,13 @@ export class RunsEffects {
       sessionGroups,
       hparamFilters,
       metricFilters,
-      metricTag,
+      metricTags = [],
     } = scope;
-    const metricSort = sorting.name === RUN_METRIC_COLUMN && !!metricTag;
+    const sortMetricTag = getRunMetricTagOfColumn(sorting.name);
     const sessionSort =
       sorting.name !== 'run' &&
       sorting.name !== RUN_START_TIME_SORT_KEY &&
-      sorting.name !== RUN_METRIC_COLUMN;
+      sortMetricTag === undefined;
     const aliasSort = sorting.name === 'experimentAlias';
     const ranked =
       sessionSort && !aliasSort
@@ -742,12 +740,13 @@ export class RunsEffects {
             : '',
         sortBy: sessionSort
           ? 'session_rank'
-          : metricSort
+          : sortMetricTag !== undefined
           ? 'metric'
           : sorting.name === RUN_START_TIME_SORT_KEY
           ? 'start_time'
           : 'name',
-        ...(metricTag ? {metricTag} : {}),
+        ...(metricTags.length ? {metricTags} : {}),
+        ...(sortMetricTag !== undefined ? {sortMetricTag} : {}),
         descending: !sessionSort && sorting.order === SortingOrder.DESCENDING,
         ...(sessionSort || hparamFilters.size || metricFilters.size
           ? {
@@ -795,7 +794,7 @@ export class RunsEffects {
         this.store.select(getDashboardMetricsFilterMap),
         this.store.select(getSavedRunGroups),
         this.store.select(getRunMap),
-        this.store.select(getRunMetricTag)
+        this.store.select(getRunMetricTags)
       ),
       switchMap(
         ([
@@ -812,7 +811,7 @@ export class RunsEffects {
           metricFilters,
           savedGroups,
           knownRuns,
-          metricTag,
+          metricTags,
         ]) => {
           const window =
             selection.size || requestedWindow.offset
@@ -866,13 +865,14 @@ export class RunsEffects {
             sessionGroups,
             hparamFilters,
             metricFilters,
-            ...(metricTag ? {metricTag} : {}),
+            metricTags,
           });
           const retainedRequests = ids.map((experimentId, index) => {
             const names = [...retainedIds]
               .filter((id) => id.startsWith(`${experimentId}/`))
               .map((id) => id.slice(experimentId.length + 1));
-            const {sessionRanks, ...retainedRequest} = requests[index];
+            const {sessionRanks, sortMetricTag, ...retainedRequest} =
+              requests[index];
             return names.length
               ? this.runsDataSource.fetchRunsPage!(experimentId, {
                   ...retainedRequest,

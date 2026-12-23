@@ -334,16 +334,16 @@ describe('RunLocalStorageDataSource', () => {
     });
   });
 
-  it('persists and restores the metric that ranks the runs', () => {
+  it('persists and restores the metrics that have a column', () => {
     dataSource.setState('namespace', [createRun('run1')], {
       selection: new Map([['run1', true]]),
       colorOverrides: new Map(),
-      metricTag: 'eval/acc',
+      metricTags: ['eval/acc', 'loss'],
     });
 
     const state = dataSource.getState('namespace', [createRun('run1')]);
 
-    expect(state.metricTag).toBe('eval/acc');
+    expect(state.metricTags).toEqual(['eval/acc', 'loss']);
   });
 
   it('ignores malformed stored sorting selection', () => {

@@ -20,21 +20,6 @@ $_accent: map.get(mat.m2-get-color-config(tb_theme.$tb-theme), accent);
 
 .data-table-wrapper {
   display: flex;
-
-  &.should-add-borders {
-    .left-section,
-    .right-section {
-      @include tb_theme.tb-theme-foreground-prop(border-top, border, 1px solid);
-    }
-
-    .add-button-column {
-      @include tb_theme.tb-theme-foreground-prop(
-        border-left,
-        border,
-        1px solid
-      );
-    }
-  }
 }
 
 .data-table {
@@ -89,10 +74,7 @@ $_accent: map.get(mat.m2-get-color-config(tb_theme.$tb-theme), accent);
   right: -1px; // Prevent fractional width from creating a gap.
   z-index: 1;
 
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+  @include tb_theme.tb-dark-theme-background-prop(background-color, background);
 
   .add-button-column {
     width: 40px;

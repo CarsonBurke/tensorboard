@@ -1048,35 +1048,30 @@ describe('scalar card', () => {
       flush();
     }));
 
-    it('ranks runs, best first, when the server can order all of them', fakeAsync(() => {
+    it('ranks runs when the server can order all of them', fakeAsync(() => {
       store.overrideSelector(selectors.getRunCatalog, {
         query: '',
         runIds: ['run1'],
         totals: {exp: 1},
         offset: 0,
       });
-      for (const [tag, order] of [
-        ['eval/acc', SortingOrder.DESCENDING],
-        ['train/Loss', SortingOrder.ASCENDING],
-      ] as const) {
-        dispatchedActions = [];
-        provideMockCardRunToSeriesData(
-          selectSpy,
-          PluginType.SCALARS,
-          'card1',
-          {tag} as any,
-          {run1: [{wallTime: 100, value: 1, step: 333}]}
-        );
-        const fixture = createComponent('card1');
-        openOverflowMenu(fixture);
-        overlayContainer
-          .getContainerElement()
-          .querySelector<HTMLButtonElement>('.rank-runs')!
-          .click();
-        flush();
-        expect(dispatchedActions).toContain(runsRankedByMetric({tag, order}));
-        fixture.destroy();
-      }
+      provideMockCardRunToSeriesData(
+        selectSpy,
+        PluginType.SCALARS,
+        'card1',
+        {tag: 'eval/acc'} as any,
+        {run1: [{wallTime: 100, value: 1, step: 333}]}
+      );
+      const fixture = createComponent('card1');
+      openOverflowMenu(fixture);
+      overlayContainer
+        .getContainerElement()
+        .querySelector<HTMLButtonElement>('.rank-runs')!
+        .click();
+      flush();
+      expect(dispatchedActions).toContain(
+        runsRankedByMetric({tag: 'eval/acc'})
+      );
     }));
 
     it('shows a hidden side bar when it ranks the runs in it', fakeAsync(() => {

@@ -12,7 +12,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {ColumnHeader, ColumnHeaderType} from '../widgets/data_table/types';
+import {
+  ColumnHeader,
+  ColumnHeaderType,
+  SortingOrder,
+} from '../widgets/data_table/types';
 import {Run, HparamValue} from './data_source/runs_data_source_types';
 
 export {Run, DiscreteHparamValue} from './data_source/runs_data_source_types';
@@ -36,24 +40,42 @@ export interface RunCatalog {
   offset: number;
 }
 
-/** Name and sort key of the runs table column with the values of a scalar. */
-export const RUN_METRIC_COLUMN = '\0runMetric';
+/** Keeps a scalar tag from being taken for the hyperparameter of that name. */
+const RUN_METRIC_PREFIX = '\0metric:';
 
+/** Tags whose best runs, which rank first, have the lowest values. */
+const LOWER_IS_BETTER = /loss|error/i;
+
+/** The runs table column with the latest value that each run logged for a tag. */
 export function createRunMetricHeader(tag: string): ColumnHeader {
   return {
-    type: ColumnHeaderType.VALUE,
-    name: RUN_METRIC_COLUMN,
-    // The rest of the tag is what its card is grouped by. The zero-width spaces
-    // let a long name break between its words.
-    displayName: (tag.slice(tag.lastIndexOf('/') + 1) || tag).replace(
-      /[_.-]/g,
-      '$&\u200b'
-    ),
+    type: ColumnHeaderType.RUN_METRIC,
+    name: RUN_METRIC_PREFIX + tag,
+    // The rest of the tag is what its card is grouped by.
+    displayName: tag.slice(tag.lastIndexOf('/') + 1) || tag,
     fullName: tag,
     enabled: true,
     removable: true,
     sortable: true,
+    movable: true,
+    defaultSortOrder: LOWER_IS_BETTER.test(tag)
+      ? SortingOrder.ASCENDING
+      : SortingOrder.DESCENDING,
   };
+}
+
+/** The scalar tag that a runs table column shows, if it shows one. */
+export function getRunMetricTagOfColumn(name: string): string | undefined {
+  return name.startsWith(RUN_METRIC_PREFIX)
+    ? name.slice(RUN_METRIC_PREFIX.length)
+    : undefined;
+}
+
+/** The scalar tags that a search for a column to add found. */
+export interface RunMetricOptions {
+  /** The first of them. */
+  tags: string[];
+  total: number;
 }
 
 /** Whether a catalog window lists every run the backend knows about. */

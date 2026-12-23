@@ -108,6 +108,53 @@ export const intlNumberFormatter: Formatter = {
 };
 
 /**
+ * ================================
+ * HYPERPARAMETER, METRIC FORMATTER
+ * ================================
+ */
+
+const FourDigitFormatter = new Intl.NumberFormat(undefined, {
+  maximumSignificantDigits: 4,
+});
+
+const IntegerFormatter = new Intl.NumberFormat(undefined, {
+  maximumFractionDigits: 0,
+});
+
+/** Shows a learning rate of 0.00003 as such rather than as 0. */
+function formatHparam(x: number): string {
+  return x !== 0 && Math.abs(x) < SMALL_NUMBER
+    ? d3NumberFormatter(x)
+    : formatIntlNumber(x);
+}
+
+/** Enough digits to compare measurements in a narrow column. */
+function formatMetric(x: number): string {
+  const absNum = Math.abs(x);
+  if (
+    (x !== 0 && absNum < SMALL_NUMBER) ||
+    (absNum >= 1e9 && Number.isFinite(x))
+  ) {
+    return d3NumberFormatter(x);
+  }
+  return (absNum < 1000 ? FourDigitFormatter : IntegerFormatter).format(x);
+}
+
+export const hparamFormatter: Formatter = {
+  formatTick: formatHparam,
+  formatShort: formatHparam,
+  formatReadable: formatHparam,
+  formatLong: formatHparam,
+};
+
+export const metricFormatter: Formatter = {
+  formatTick: formatMetric,
+  formatShort: formatMetric,
+  formatReadable: formatMetric,
+  formatLong: formatMetric,
+};
+
+/**
  * ===================
  * SI NUMBER FORMATTER
  * ===================

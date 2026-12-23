@@ -8,6 +8,7 @@ tf_ng_module(
     name = "effects",
     srcs = [
         "index.ts",
+        "run_metric_search_effects.ts",
         "runs_effects.ts",
     ],
     deps = [
@@ -23,6 +24,7 @@ tf_ng_module(
         "//tensorboard/webapp/hparams/_redux:hparams_selectors",
         "//tensorboard/webapp/hparams/_redux:types",
         "//tensorboard/webapp/metrics/actions",
+        "//tensorboard/webapp/metrics/data_source",
         "//tensorboard/webapp/metrics/views/main_view:common_selectors",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/actions",
@@ -30,6 +32,7 @@ tf_ng_module(
         "//tensorboard/webapp/runs/store:types",
         "//tensorboard/webapp/runs/views/runs_table:sorting_utils",
         "//tensorboard/webapp/types",
+        "//tensorboard/webapp/util:string",
         "//tensorboard/webapp/widgets/data_table:types",
         "@npm//@angular/core",
         "@npm//@ngrx/effects",
@@ -43,6 +46,7 @@ tf_ts_library(
     testonly = True,
     srcs = [
         "run_groups_integration_test.ts",
+        "run_metric_search_effects_test.ts",
         "runs_effects_test.ts",
     ],
     deps = [
@@ -58,12 +62,14 @@ tf_ts_library(
         "//tensorboard/webapp/hparams/_redux:hparams_actions",
         "//tensorboard/webapp/hparams/_redux:hparams_selectors",
         "//tensorboard/webapp/hparams/_redux:testing",
+        "//tensorboard/webapp/metrics/data_source",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/actions",
         "//tensorboard/webapp/runs/data_source",
         "//tensorboard/webapp/runs/data_source:testing",
         "//tensorboard/webapp/runs/local_storage",
         "//tensorboard/webapp/runs/store",
+        "//tensorboard/webapp/runs/store:testing",
         "//tensorboard/webapp/runs/store:types",
         "//tensorboard/webapp/runs/views/runs_table:sorting_utils",
         "//tensorboard/webapp/testing:utils",

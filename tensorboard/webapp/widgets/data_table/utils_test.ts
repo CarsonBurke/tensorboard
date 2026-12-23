@@ -13,7 +13,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
-import {ColumnGroup, ColumnHeaderType, Side} from './types';
+import {ColumnGroup, ColumnHeaderType, Side, SortingOrder} from './types';
 import {dataTableUtils} from './utils';
 
 describe('data table utils', () => {
@@ -58,6 +58,16 @@ describe('data table utils', () => {
           enabled: true,
         },
         expectedGroup: ColumnGroup.OTHER,
+      },
+      {
+        testDesc: 'run metric column',
+        column: {
+          type: ColumnHeaderType.RUN_METRIC,
+          name: 'acc',
+          displayName: 'acc',
+          enabled: true,
+        },
+        expectedGroup: ColumnGroup.METRIC,
       },
       {
         testDesc: 'custom column not named experiment alias',
@@ -278,6 +288,38 @@ describe('data table utils', () => {
         fakeColumns[0],
         ...fakeColumns.slice(2),
       ]);
+    });
+  });
+
+  describe('getNextSortOrder', () => {
+    const column = {
+      type: ColumnHeaderType.HPARAM,
+      name: 'lr',
+      displayName: 'lr',
+      enabled: true,
+    };
+
+    it('starts with the default order of the column', () => {
+      const sortingInfo = {name: 'other', order: SortingOrder.ASCENDING};
+      expect(dataTableUtils.getNextSortOrder(column, sortingInfo)).toBe(
+        SortingOrder.ASCENDING
+      );
+      expect(
+        dataTableUtils.getNextSortOrder(
+          {...column, defaultSortOrder: SortingOrder.DESCENDING},
+          sortingInfo
+        )
+      ).toBe(SortingOrder.DESCENDING);
+    });
+
+    it('reverses the order of the column that is sorted by', () => {
+      const {ASCENDING, DESCENDING} = SortingOrder;
+      expect(
+        dataTableUtils.getNextSortOrder(column, {name: 'lr', order: ASCENDING})
+      ).toBe(DESCENDING);
+      expect(
+        dataTableUtils.getNextSortOrder(column, {name: 'lr', order: DESCENDING})
+      ).toBe(ASCENDING);
     });
   });
 });

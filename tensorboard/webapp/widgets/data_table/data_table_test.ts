@@ -334,7 +334,7 @@ describe('data table', () => {
     expect(
       headerElements[0]
         .query(By.css('.sorting-icon-container mat-icon'))
-        .nativeElement.getAttribute('svgIcon')
+        .nativeElement.getAttribute('data-mat-icon-name')
     ).toBe('arrow_upward_24px');
     expect(
       headerElements[1]
@@ -421,7 +421,7 @@ describe('data table', () => {
     expect(
       headerElements[2]
         .query(By.css('.sorting-icon-container mat-icon'))
-        .nativeElement.getAttribute('svgIcon')
+        .nativeElement.getAttribute('data-mat-icon-name')
     ).toBe('arrow_downward_24px');
   });
 
@@ -857,7 +857,7 @@ describe('data table', () => {
         );
         fixture.debugElement
           .query(By.directive(ColumnSelectorComponent))
-          .componentInstance.columnSelected.emit({
+          .componentInstance.columnToggled.emit({
             type: ColumnHeaderType.HPARAM,
             name: 'lr',
             displayName: 'Learning Rate',
@@ -882,6 +882,61 @@ describe('data table', () => {
           },
           side: expectedSide,
         });
+      });
+    });
+
+    it('gives the focus back to the button on escape', () => {
+      const fixture = createComponent({
+        headers: mockHeaders,
+        data: mockTableData,
+        potentialColumns: mockPotentialColumns,
+      });
+      const button = fixture.debugElement.query(
+        By.css('.right-section .add-button')
+      ).nativeElement;
+      button.click();
+      fixture.detectChanges();
+      const input = fixture.debugElement
+        .query(By.directive(ColumnSelectorComponent))
+        .query(By.css('input')).nativeElement;
+      input.focus();
+      expect(document.activeElement).toBe(input);
+
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', {key: 'Escape'})
+      );
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('removes a column that is in use when it is toggled', () => {
+      const fixture = createComponent({
+        headers: mockHeaders,
+        data: mockTableData,
+        potentialColumns: mockPotentialColumns,
+      });
+      fixture.debugElement
+        .query(By.css('.right-section .add-button'))
+        .nativeElement.click();
+      fixture.detectChanges();
+      const {addColumn, removeColumn} = fixture.debugElement.query(
+        By.directive(DataTableComponent)
+      ).componentInstance;
+      spyOn(addColumn, 'emit');
+      spyOn(removeColumn, 'emit');
+      const {columnToggled} = fixture.debugElement.query(
+        By.directive(ColumnSelectorComponent)
+      ).componentInstance;
+
+      const column = {...mockPotentialColumns[0], enabled: true};
+      columnToggled.emit(column);
+      expect(removeColumn.emit).toHaveBeenCalledOnceWith(column);
+      expect(addColumn.emit).not.toHaveBeenCalled();
+
+      columnToggled.emit({...column, enabled: false});
+      expect(addColumn.emit).toHaveBeenCalledOnceWith({
+        column: {...column, enabled: false},
+        nextTo: undefined,
+        side: undefined,
       });
     });
 

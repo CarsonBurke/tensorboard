@@ -25,24 +25,19 @@ limitations under the License.
     <mat-icon svgIcon="close_24px"></mat-icon>Remove
   </button>
   <button
-    *ngIf="contextMenuHeader?.sortable &&
-    sortingInfo.order === SortingOrder.ASCENDING &&
-    sortingInfo.name === contextMenuHeader!.name"
+    *ngIf="contextMenuHeader?.sortable"
     class="context-menu-button sort-button"
     mat-button
     (click)="sortByHeader.emit(contextMenuHeader!.name)"
   >
-    <mat-icon svgIcon="arrow_downward_24px"></mat-icon>Sort Descending
-  </button>
-  <button
-    *ngIf="contextMenuHeader?.sortable &&
-    (sortingInfo.order !== SortingOrder.ASCENDING ||
-    sortingInfo.name !== contextMenuHeader!.name)"
-    class="context-menu-button sort-button"
-    mat-button
-    (click)="sortByHeader.emit(contextMenuHeader!.name)"
-  >
-    <mat-icon svgIcon="arrow_upward_24px"></mat-icon>Sort Ascending
+    <ng-container
+      *ngIf="getNextSortOrder() === SortingOrder.ASCENDING; else descending"
+      ><mat-icon svgIcon="arrow_upward_24px"></mat-icon>Sort
+      Ascending</ng-container
+    ><ng-template #descending
+      ><mat-icon svgIcon="arrow_downward_24px"></mat-icon>Sort
+      Descending</ng-template
+    >
   </button>
   <button
     *ngIf="contextMenuHeader?.filterable"
