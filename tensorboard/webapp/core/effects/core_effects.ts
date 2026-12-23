@@ -38,7 +38,6 @@ import {
 } from '../../app_routing/store/app_routing_selectors';
 import {RouteKind} from '../../app_routing/types';
 import {getEnabledExperimentalPlugins} from '../../feature_flag/store/feature_flag_selectors';
-import {LoadingMechanismType} from '../../types/api';
 import {DataLoadState} from '../../types/data';
 import {
   TBServerDataSource,
@@ -52,6 +51,7 @@ import {
   pluginsListingFailed,
   pluginsListingLoaded,
   pluginsListingRequested,
+  pluginUrlHashChanged,
   polymerRunsFetchFailed,
   polymerRunsFetchRequested,
   polymerRunsFetchSucceeded,
@@ -64,7 +64,7 @@ import {
   getPlugins,
   getPolymerRunsLoadState,
 } from '../store';
-import {PluginsListFailureCode} from '../types';
+import {PluginsListFailureCode, usesPolymerRuns} from '../types';
 
 // throttle + 1ms are somewhat random but it does following:
 // - when an app uses both router and manually fires coreLoaded, we prevent
@@ -201,7 +201,7 @@ export class CoreEffects {
         const runsReload$ = merge(
           this.onDashboardLoad$.pipe(map(([, routeKind]) => routeKind)),
           this.actions$.pipe(
-            ofType(changePlugin),
+            ofType(changePlugin, pluginUrlHashChanged),
             withLatestFrom(this.store.select(getRouteKind)),
             map(([, routeKind]) => routeKind)
           ),
@@ -290,9 +290,6 @@ export class CoreEffects {
             this.store.select(getPlugins)
           ),
           filter(([, routeKind, loadState, activePlugin, plugins]) => {
-            const loadingType = activePlugin
-              ? plugins[activePlugin]?.loading_mechanism.type
-              : undefined;
             // While the same check was applied earlier, `delay` + `throttleTime`
             // makes it unpredictable and we can sometimes make requests for the
             // wrong route. This check prevents making the request in wrong
@@ -300,22 +297,25 @@ export class CoreEffects {
             return (
               DASHBOARD_ROUTE_KIND.has(routeKind) &&
               loadState.state !== DataLoadState.LOADING &&
-              (loadingType === LoadingMechanismType.CUSTOM_ELEMENT ||
-                loadingType === LoadingMechanismType.IFRAME)
+              activePlugin !== null &&
+              usesPolymerRuns(plugins[activePlugin])
             );
           }),
           tap(() => {
             this.store.dispatch(polymerRunsFetchRequested());
           }),
           switchMap(() => {
-            return this.refreshPolymerRuns();
-          }),
-          tap(() => {
-            this.store.dispatch(polymerRunsFetchSucceeded());
-          }),
-          catchError(() => {
-            this.store.dispatch(polymerRunsFetchFailed());
-            return EMPTY;
+            // Handled in here so that a failure doesn't end the outer stream and
+            // with it every later request.
+            return this.refreshPolymerRuns().pipe(
+              tap(() => {
+                this.store.dispatch(polymerRunsFetchSucceeded());
+              }),
+              catchError(() => {
+                this.store.dispatch(polymerRunsFetchFailed());
+                return EMPTY;
+              })
+            );
           })
         );
 
