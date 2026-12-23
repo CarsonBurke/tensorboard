@@ -3438,7 +3438,7 @@ describe('metrics reducers', () => {
     });
 
     it('creates a pinned copy with the same metadata, step index', () => {
-      jasmine.clock().mockDate(new Date(10000));
+      spyOn(Date, 'now').and.returnValue(10000);
 
       const cardMetadata = {
         plugin: PluginType.SCALARS,

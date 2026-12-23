@@ -85,7 +85,7 @@ describe('TBNotificationCenterDataSource test', () => {
   });
 
   it('filters notifications from the future', () => {
-    jasmine.clock().mockDate(new Date('2000-01-31 07:00'));
+    spyOn(Date, 'now').and.returnValue(new Date('2000-01-31 07:00').getTime());
     const resultSpy = jasmine.createSpy();
     dataSource.fetchNotifications().subscribe(resultSpy);
     const req = httpMock.expectOne('/data/notifications');
