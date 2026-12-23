@@ -249,6 +249,17 @@ describe('runs_table', () => {
     });
   });
 
+  it('scrolls to the top when a group changes the filter', () => {
+    const fixture = createComponent([]);
+    const scrollReset = jasmine.createSpy();
+    fixture.componentInstance.scrollReset.subscribe(scrollReset);
+    expect(scrollReset).not.toHaveBeenCalled();
+
+    store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+    store.refreshState();
+    expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
   describe('select all', () => {
     it('toggles the emitted ids when there is no catalog', () => {
       store.overrideSelector(getRunCatalog, undefined);
