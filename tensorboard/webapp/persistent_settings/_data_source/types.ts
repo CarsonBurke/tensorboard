@@ -16,6 +16,9 @@ limitations under the License.
 import {TooltipSort} from '../../metrics/types';
 import {ColumnHeader} from '../../widgets/data_table/types';
 
+// Where `BackendSettings` are kept in local storage.
+export const GLOBAL_LOCAL_STORAGE_KEY = '_tb_global_settings';
+
 export enum ThemeValue {
   BROWSER_DEFAULT = 'browser_default',
   LIGHT = 'light',

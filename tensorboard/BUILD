@@ -355,6 +355,7 @@ tf_web_library(
         "//tensorboard/webapp:index.html",
         "//tensorboard/webapp:index.js",
         "//tensorboard/webapp:svg_bundle",
+        "//tensorboard/webapp/early_theme:early_theme_binary.js",
         "//tensorboard/webapp/widgets/line_chart_v2:smoothing_worker.js",
         "//tensorboard/webapp/widgets/line_chart_v2/lib/worker:chart_worker.js",
     ],

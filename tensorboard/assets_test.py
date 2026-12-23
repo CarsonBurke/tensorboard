@@ -14,6 +14,7 @@
 # ==============================================================================
 """Tests for `tensorboard.assets`."""
 
+import re
 import zipfile
 
 from tensorboard import assets
@@ -28,7 +29,10 @@ class AssetsTest(tb_test.TestCase):
         assets_zip = provider()
         with zipfile.ZipFile(assets_zip) as zf:
             with zf.open("index.html") as index_file:
-                self.assertIsInstance(index_file.read(), bytes)
+                index_html = index_file.read().decode("utf-8")
+            scripts = re.findall(r'<script[^>]*\ssrc="([^"?]+)', index_html)
+            self.assertNotEmpty(scripts)
+            self.assertContainsSubset(scripts, zf.namelist())
 
 
 if __name__ == "__main__":

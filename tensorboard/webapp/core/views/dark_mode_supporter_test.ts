@@ -16,8 +16,13 @@ import {TestBed} from '@angular/core/testing';
 import {NoopAnimationsModule} from '@angular/platform-browser/animations';
 import {Store} from '@ngrx/store';
 import {MockStore} from '@ngrx/store/testing';
+import {buildRoute} from '../../app_routing/testing';
 import {State} from '../../app_state';
-import {getDarkModeEnabled, getDarkThemeId} from '../../selectors';
+import {
+  getActiveRoute,
+  getDarkModeEnabled,
+  getDarkThemeId,
+} from '../../selectors';
 import {provideMockTbStore} from '../../testing/utils';
 import {DarkModeSupportContainer} from './dark_mode_supporter_container';
 
@@ -31,6 +36,7 @@ describe('dark mode supporter test', () => {
       declarations: [DarkModeSupportContainer],
     }).compileComponents();
     store = TestBed.inject<Store<State>>(Store) as MockStore<State>;
+    store.overrideSelector(getActiveRoute, buildRoute());
     store.overrideSelector(getDarkModeEnabled, false);
     store.overrideSelector(getDarkThemeId, 'default');
   });
@@ -61,6 +67,22 @@ describe('dark mode supporter test', () => {
     store.overrideSelector(getDarkModeEnabled, false);
     store.refreshState();
     expect(document.body.classList.contains('dark-mode')).toBe(false);
+  });
+
+  it('leaves the page alone until the saved settings have been read', () => {
+    document.body.classList.add('dark-mode');
+    document.body.dataset['tbDarkTheme'] = 'catppuccin';
+    store.overrideSelector(getActiveRoute, null);
+    store.overrideSelector(getDarkModeEnabled, false);
+    const fixture = TestBed.createComponent(DarkModeSupportContainer);
+    fixture.detectChanges();
+    expect(document.body.classList.contains('dark-mode')).toBe(true);
+    expect(document.body.dataset['tbDarkTheme']).toBe('catppuccin');
+
+    store.overrideSelector(getActiveRoute, buildRoute());
+    store.refreshState();
+    expect(document.body.classList.contains('dark-mode')).toBe(false);
+    expect(document.body.dataset['tbDarkTheme']).toBe('default');
   });
 
   it('sets the dark theme id on the body dataset', () => {

@@ -61,6 +61,9 @@ public final class Vulcanize {
   private static final Pattern INLINE_SOURCE_MAP_PATTERN =
       Pattern.compile("[^\"]//# sourceMappingURL=.*[^\"]");
 
+  /** Marks a script that is served on its own instead of joining the bundle. */
+  private static final String STANDALONE_SCRIPT_ATTRIBUTE = "tb-standalone";
+
   private static final Parser parser = Parser.htmlParser();
   private static final Map<Webpath, Path> webfiles = new HashMap<>();
   private static final Set<Webpath> alreadyInlined = new HashSet<>();
@@ -187,7 +190,8 @@ public final class Vulcanize {
         node = visitHtmlImport(node);
       } else if (node.nodeName().equals("script")
           && !shouldIgnoreUri(node.attr("src"))
-          && !node.hasAttr("jscomp-ignore")) {
+          && !node.hasAttr("jscomp-ignore")
+          && !node.hasAttr(STANDALONE_SCRIPT_ATTRIBUTE)) {
         node = inlineScript(node);
       }
       rootifyAttribute(node, "href");
@@ -351,6 +355,9 @@ public final class Vulcanize {
     StringBuilder sourcesBuilder = new StringBuilder();
 
     for (Element script : scripts) {
+      if (script.hasAttr(STANDALONE_SCRIPT_ATTRIBUTE)) {
+        continue;
+      }
       String sourceContent;
       String src = script.attr("src");
       if (src.isEmpty()) {
