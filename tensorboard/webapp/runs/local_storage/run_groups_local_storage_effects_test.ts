@@ -182,6 +182,20 @@ describe('run groups local storage', () => {
     expect(dataSource.getState('other').groups).toEqual([GROUP]);
   });
 
+  it('goes without storage when the browser blocks it', () => {
+    const storages = (['localStorage', 'sessionStorage'] as const).map((name) =>
+      spyOnProperty(window, name).and.throwError('SecurityError')
+    );
+    expect(() =>
+      dataSource.setState(NAMESPACE, {groups: [GROUP], activeGroupId: '1'})
+    ).not.toThrow();
+    expect(dataSource.getState(NAMESPACE)).toEqual({
+      groups: [],
+      activeGroupId: null,
+    });
+    storages.forEach((storage) => storage.and.callThrough());
+  });
+
   it('drops stored groups that it cannot use', () => {
     window.localStorage.setItem(
       TEST_ONLY.STORAGE_KEY,

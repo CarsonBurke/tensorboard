@@ -62,12 +62,15 @@ function sanitizeGroups(value: unknown): SavedRunGroup[] {
   });
 }
 
+// Where storage is blocked, even naming it throws, so do that where it is caught.
+type StorageName = 'localStorage' | 'sessionStorage';
+
 function readNamespaces(
-  storage: Storage,
+  storage: StorageName,
   key: string
 ): Record<string, unknown> {
   try {
-    const value = JSON.parse(storage.getItem(key) ?? '{}') as Record<
+    const value = JSON.parse(window[storage].getItem(key) ?? '{}') as Record<
       string,
       unknown
     > | null;
@@ -80,7 +83,7 @@ function readNamespaces(
 }
 
 function writeNamespace(
-  storage: Storage,
+  storage: StorageName,
   key: string,
   namespace: string,
   value: object | null
@@ -93,7 +96,7 @@ function writeNamespace(
     delete namespaces[namespace];
   }
   try {
-    storage.setItem(key, JSON.stringify(namespaces));
+    window[storage].setItem(key, JSON.stringify(namespaces));
   } catch {
     // Out of quota or unavailable. The groups last as long as the page.
   }
@@ -114,10 +117,10 @@ export class RunGroupsDataSource {
     );
 
   getState(namespace: string): StoredRunGroups {
-    const shared = readNamespaces(window.localStorage, STORAGE_KEY)[
-      namespace
-    ] as Partial<StoredRunGroups> | undefined;
-    const own = readNamespaces(window.sessionStorage, ACTIVE_STORAGE_KEY)[
+    const shared = readNamespaces('localStorage', STORAGE_KEY)[namespace] as
+      | Partial<StoredRunGroups>
+      | undefined;
+    const own = readNamespaces('sessionStorage', ACTIVE_STORAGE_KEY)[
       namespace
     ] as Partial<StoredRunGroups> | undefined;
     const groups = sanitizeGroups(shared?.groups);
@@ -145,13 +148,13 @@ export class RunGroupsDataSource {
     {groups, activeGroupId, ungroupedView}: StoredRunGroups
   ) {
     writeNamespace(
-      window.localStorage,
+      'localStorage',
       STORAGE_KEY,
       namespace,
       groups.length ? {groups} : null
     );
     writeNamespace(
-      window.sessionStorage,
+      'sessionStorage',
       ACTIVE_STORAGE_KEY,
       namespace,
       activeGroupId === null ? null : {activeGroupId, ungroupedView}
