@@ -14,12 +14,13 @@ limitations under the License.
 ==============================================================================*/
 import {CommonModule} from '@angular/common';
 import {NgModule} from '@angular/core';
-import {ScalarCardDataTable} from './scalar_card_data_table';
 import {DataTableModule} from '../../../widgets/data_table/data_table_module';
+import {ExperimentAliasModule} from '../../../widgets/experiment_alias/experiment_alias_module';
+import {ScalarCardDataTable} from './scalar_card_data_table';
 
 @NgModule({
   declarations: [ScalarCardDataTable],
   exports: [ScalarCardDataTable],
-  imports: [CommonModule, DataTableModule],
+  imports: [CommonModule, DataTableModule, ExperimentAliasModule],
 })
 export class ScalarCardDataTableModule {}
