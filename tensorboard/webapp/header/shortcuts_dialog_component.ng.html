@@ -1,0 +1,45 @@
+<!--
+@license
+Copyright 2026 The TensorFlow Authors. All Rights Reserved.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+-->
+<h2 mat-dialog-title>Keyboard shortcuts</h2>
+<mat-dialog-content>
+  <section *ngFor="let group of groups">
+    <h3>{{ group.title }}</h3>
+    <dl>
+      <div *ngFor="let shortcut of group.shortcuts" class="shortcut">
+        <dt>{{ shortcut.description }}</dt>
+        <dd>
+          <ng-container *ngFor="let key of shortcut.keys; let first = first"
+            ><span *ngIf="!first" class="plus">+</span
+            ><kbd>{{ key }}</kbd></ng-container
+          >
+        </dd>
+      </div>
+    </dl>
+  </section>
+</mat-dialog-content>
+<mat-dialog-actions>
+  <a
+    mat-button
+    class="readme"
+    href="https://github.com/tensorflow/tensorboard/blob/master/README.md"
+    rel="noopener noreferrer"
+    target="_blank"
+    >TensorBoard documentation</a
+  >
+  <span class="spacer"></span>
+  <button mat-button mat-dialog-close cdkFocusInitial>Close</button>
+</mat-dialog-actions>

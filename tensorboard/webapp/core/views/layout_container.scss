@@ -62,6 +62,8 @@ limitations under the License.
   contain: strict;
   display: flex;
   justify-self: stretch;
+  // Dragging it should not select the text that the pointer passes.
+  user-select: none;
 
   .mat-icon {
     width: 100%;
@@ -88,9 +90,12 @@ limitations under the License.
   top: 0;
   z-index: 1;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  justify-content: center;
 
-  &:hover {
+  &:hover,
+  &:has(:focus-visible) {
     opacity: 0.8;
   }
 

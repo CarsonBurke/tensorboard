@@ -197,6 +197,22 @@ describe('persistent_settings data_source test', () => {
           linkedTimeEnabled: true,
         });
       });
+      it('loads the side bar widths from local storage', async () => {
+        getItemSpy.withArgs(TEST_ONLY.GLOBAL_LOCAL_STORAGE_KEY).and.returnValue(
+          JSON.stringify({
+            sideBarWidthInPercent: 0,
+            sideBarRestoredWidthInPercent: 35,
+          })
+        );
+
+        const actual = await firstValueFrom(dataSource.getSettings());
+
+        expect(actual).toEqual({
+          sideBarWidthInPercent: 0,
+          sideBarRestoredWidthInPercent: 35,
+        });
+      });
+
       it('loads the limit tooltip rows setting from local storage', async () => {
         getItemSpy.withArgs(TEST_ONLY.GLOBAL_LOCAL_STORAGE_KEY).and.returnValue(
           JSON.stringify({

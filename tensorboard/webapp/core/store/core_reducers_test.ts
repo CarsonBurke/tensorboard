@@ -676,7 +676,58 @@ describe('core reducer', () => {
     });
   });
 
+  describe('#sideBarToggled', () => {
+    it('hides the side bar and shows it again at the width it had', () => {
+      const shown = createCoreState({sideBarWidthInPercent: 35});
+
+      const hidden = reducers(shown, actions.sideBarToggled());
+      expect(hidden.sideBarWidthInPercent).toBe(0);
+
+      const shownAgain = reducers(hidden, actions.sideBarToggled());
+      expect(shownAgain.sideBarWidthInPercent).toBe(35);
+    });
+
+    it('restores the width from before a drag that hid the side bar', () => {
+      const state = [
+        actions.sideBarResizeStarted(),
+        actions.sideBarWidthChanged({widthInPercent: 12}),
+        actions.sideBarWidthChanged({widthInPercent: 0}),
+        actions.sideBarToggled(),
+      ].reduce(reducers, createCoreState({sideBarWidthInPercent: 35}));
+
+      expect(state.sideBarWidthInPercent).toBe(35);
+    });
+
+    it('hides a runs table that takes the full screen', () => {
+      const state = reducers(
+        createCoreState({sideBarWidthInPercent: 35, runsTableFullScreen: true}),
+        actions.sideBarToggled()
+      );
+
+      expect(state.runsTableFullScreen).toBeFalse();
+      expect(state.sideBarWidthInPercent).toBe(0);
+    });
+  });
+
   describe('#persistentSettingsLoaded', () => {
+    it('loads the width to restore, unless it would not show the side bar', () => {
+      const state1 = reducers(
+        createCoreState({sideBarRestoredWidthInPercent: 20}),
+        persistentSettingsLoaded({
+          partialSettings: {sideBarRestoredWidthInPercent: 40},
+        })
+      );
+      expect(state1.sideBarRestoredWidthInPercent).toBe(40);
+
+      const state2 = reducers(
+        state1,
+        persistentSettingsLoaded({
+          partialSettings: {sideBarRestoredWidthInPercent: 0},
+        })
+      );
+      expect(state2.sideBarRestoredWidthInPercent).toBe(40);
+    });
+
     it('loads sideBarWidthInPercent from settings when present', () => {
       const state = createCoreState({
         sideBarWidthInPercent: 0,

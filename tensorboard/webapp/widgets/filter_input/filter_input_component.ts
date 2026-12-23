@@ -36,6 +36,7 @@ import {
     <!-- Note: to allow falsy 'matAutocomplete' values, we need 'matAutocompleteDisabled'
     to prevent runtime errors. -->
     <input
+      #input
       type="text"
       autocomplete="off"
       [placeholder]="placeholder"
@@ -43,6 +44,7 @@ import {
       [matAutocompleteDisabled]="!matAutocomplete"
       [value]="value"
       (keyup)="onInputKeyUp($event)"
+      (keydown.escape)="input.blur()"
     />
   `,
   styleUrls: [`filter_input_component.css`],

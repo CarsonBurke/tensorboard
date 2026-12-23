@@ -102,6 +102,10 @@ export class OSSSettingsConverter extends SettingsConverter<
       serializableSettings.sideBarWidthInPercent =
         settings.sideBarWidthInPercent;
     }
+    if (settings.sideBarRestoredWidthInPercent !== undefined) {
+      serializableSettings.sideBarRestoredWidthInPercent =
+        settings.sideBarRestoredWidthInPercent;
+    }
     if (settings.timeSeriesSettingsPaneOpened !== undefined) {
       serializableSettings.timeSeriesSettingsPaneOpened =
         settings.timeSeriesSettingsPaneOpened;
@@ -217,6 +221,14 @@ export class OSSSettingsConverter extends SettingsConverter<
       typeof backendSettings.sideBarWidthInPercent === 'number'
     ) {
       settings.sideBarWidthInPercent = backendSettings.sideBarWidthInPercent;
+    }
+
+    if (
+      backendSettings.hasOwnProperty('sideBarRestoredWidthInPercent') &&
+      typeof backendSettings.sideBarRestoredWidthInPercent === 'number'
+    ) {
+      settings.sideBarRestoredWidthInPercent =
+        backendSettings.sideBarRestoredWidthInPercent;
     }
 
     if (
