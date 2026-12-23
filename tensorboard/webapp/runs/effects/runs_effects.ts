@@ -263,7 +263,9 @@ export class RunsEffects {
           } catch {
             return of(actions.runPageSelectionToggled({runIds: []}));
           }
-          return this.fetchAllMatches(catalog!.totals).pipe(
+          // Until its list arrives, the totals are those of the last filter.
+          const limits = catalog!.query === query ? catalog!.totals : {};
+          return this.fetchAllMatches(limits).pipe(
             // A full-scope request can outlive a newer choice. Never let its
             // eventual response toggle runs in a different selection or view.
             takeUntil(

@@ -953,6 +953,13 @@ describe('runs_effects', () => {
       ['a', 0, 3],
       ['b', 0, 2],
     ]);
+
+    // The totals say nothing about a filter whose list has yet to arrive.
+    seenRequests.length = 0;
+    store.overrideSelector(getRunSelectorRegexFilter, 'a');
+    store.refreshState();
+    action.next(actions.selectAllRuns());
+    expect(seenRequests.map(({request}) => request.limit)).toEqual([0, 0]);
     subscription.unsubscribe();
   });
 
