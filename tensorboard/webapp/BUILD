@@ -215,6 +215,7 @@ tf_web_library(
         "index_polymer3.inlined.html",
         ":styles.css",
         "//tensorboard/components:polymer3_lib_binary.js",
+        "//tensorboard/webapp/early_theme:early_theme_binary.js",
     ],
     path = "/",
     deps = [
@@ -272,6 +273,7 @@ tf_ng_web_test_suite(
         "//tensorboard/webapp/core/views:test_lib",
         "//tensorboard/webapp/customization:customization_test_lib",
         "//tensorboard/webapp/deeplink:deeplink_test_lib",
+        "//tensorboard/webapp/early_theme:test_lib",
         "//tensorboard/webapp/experiments/store:store_test_lib",
         "//tensorboard/webapp/header:test_lib",
         "//tensorboard/webapp/metrics:integration_test",

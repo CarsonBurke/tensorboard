@@ -78,6 +78,7 @@ tf_web_library(
         ":polymer3_lib_binary_dev.js",
         "//tensorboard/webapp:styles.css",
         "//tensorboard/webapp:svg_bundle",
+        "//tensorboard/webapp/early_theme:early_theme_binary.js",
         "//tensorboard/webapp/widgets/line_chart_v2/lib/worker:chart_worker.js",
     ],
     path = "/",
