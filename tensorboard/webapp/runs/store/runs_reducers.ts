@@ -463,7 +463,6 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
   on(
     runsActions.runSelectorRegexFilterChanged,
     runsActions.runsTableSortingInfoChanged,
-    runsActions.runsTableHeaderRemoved,
     runsActions.runsRankedByMetric,
     stateRehydratedFromUrl,
     hparamsActions.dashboardHparamFilterAdded,
@@ -631,14 +630,15 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
       ({name}) => name !== header.name
     );
 
+    if (state.sortingInfo.name !== header.name) {
+      return {...state, runsTableHeaders: newRunsTableHeaders};
+    }
+    // Nothing would show or undo an order by a column that is gone.
     return {
       ...state,
       runsTableHeaders: newRunsTableHeaders,
-      // Nothing would show or undo an order by a column that is gone.
-      sortingInfo:
-        state.sortingInfo.name === header.name
-          ? {name: 'run', order: SortingOrder.ASCENDING}
-          : state.sortingInfo,
+      sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+      catalogWindow: {...(state.catalogWindow ?? {limit: 100}), offset: 0},
     };
   }),
   on(runsActions.runsRankedByMetric, (state, {tag, order}) => ({

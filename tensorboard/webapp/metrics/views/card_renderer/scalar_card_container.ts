@@ -35,8 +35,10 @@ import {
   switchMap,
   take,
   takeUntil,
+  withLatestFrom,
 } from 'rxjs/operators';
 import {State} from '../../../app_state';
+import {sideBarWidthChanged} from '../../../core/actions';
 import {ExperimentAlias} from '../../../experiments/types';
 import {
   actions as hparamsActions,
@@ -63,6 +65,7 @@ import {
   getRunCatalog,
   getRunColorMap,
   getSelectedRunOrderMap,
+  getSideBarWidthInPercent,
   getCurrentRouteRunSelection,
   getGroupedHeadersForCard,
   getMultiRunCardLoadState,
@@ -353,10 +356,17 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   onRunsRanked() {
     this.store
       .select(getCardMetadata, this.cardId)
-      .pipe(take(1))
-      .subscribe((metadata) => {
+      .pipe(
+        take(1),
+        withLatestFrom(this.store.select(getSideBarWidthInPercent))
+      )
+      .subscribe(([metadata, sideBarWidth]) => {
         if (!metadata) return;
         const {tag} = metadata;
+        if (sideBarWidth === 0) {
+          // The ranked runs would be out of sight.
+          this.store.dispatch(sideBarWidthChanged({widthInPercent: 20}));
+        }
         this.store.dispatch(
           runsRankedByMetric({
             tag,

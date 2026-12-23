@@ -2141,6 +2141,25 @@ describe('runs_reducers', () => {
         order: SortingOrder.ASCENDING,
       });
     });
+
+    it('keeps the place in the list when another order is in use', () => {
+      const sortingInfo = {name: 'run', order: SortingOrder.DESCENDING};
+      const catalogWindow = {offset: 100, limit: 50};
+      const state = runsReducers.reducers(
+        buildRunsState(
+          {},
+          {
+            runsTableHeaders: [createRunMetricHeader('acc')],
+            sortingInfo,
+            catalogWindow,
+          }
+        ),
+        actions.runsTableHeaderRemoved({header: createRunMetricHeader('acc')})
+      );
+      expect(state.ui.runsTableHeaders).toEqual([]);
+      expect(state.ui.sortingInfo).toEqual(sortingInfo);
+      expect(state.ui.catalogWindow).toEqual(catalogWindow);
+    });
   });
 
   describe('runsTableHeaderOrderChanged', () => {
