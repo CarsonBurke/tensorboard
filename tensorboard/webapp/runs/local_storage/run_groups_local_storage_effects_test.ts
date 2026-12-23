@@ -51,6 +51,7 @@ describe('run groups local storage', () => {
 
   beforeEach(async () => {
     window.localStorage.removeItem(TEST_ONLY.STORAGE_KEY);
+    window.sessionStorage.removeItem(TEST_ONLY.ACTIVE_STORAGE_KEY);
     actions = new ReplaySubject<Action>(1);
     await TestBed.configureTestingModule({
       providers: [
@@ -77,6 +78,7 @@ describe('run groups local storage', () => {
     subscription.unsubscribe();
     store?.resetSelectors();
     window.localStorage.removeItem(TEST_ONLY.STORAGE_KEY);
+    window.sessionStorage.removeItem(TEST_ONLY.ACTIVE_STORAGE_KEY);
   });
 
   function hydrate() {
@@ -131,6 +133,36 @@ describe('run groups local storage', () => {
     ]);
   });
 
+  it('keeps its own active group when another tab leaves theirs', () => {
+    const ungroupedView = {regex: 'x', runIds: ['b']};
+    dataSource.setState(NAMESPACE, {
+      groups: [GROUP],
+      activeGroupId: '1',
+      ungroupedView,
+    });
+    // Tabs share only the local storage.
+    window.localStorage.setItem(
+      TEST_ONLY.STORAGE_KEY,
+      JSON.stringify({
+        [NAMESPACE]: {
+          groups: [{...GROUP, name: 'Theirs'}],
+          activeGroupId: null,
+        },
+      })
+    );
+    store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+    hydrate();
+
+    expect(dispatched).toEqual([
+      runsActions.runGroupsHydrated({
+        groups: [{...GROUP, name: 'Theirs'}],
+        activeGroupId: '1',
+        ungroupedView,
+        isFromAnotherTab: false,
+      }),
+    ]);
+  });
+
   it('stores the groups of each log directory separately', () => {
     dataSource.setState('other', {groups: [GROUP], activeGroupId: null});
     store.overrideSelector(getSavedRunGroups, [{...GROUP, name: 'Mine'}]);
@@ -156,9 +188,12 @@ describe('run groups local storage', () => {
       JSON.stringify({
         [NAMESPACE]: {
           groups: [null, {id: '2', regex: '('}, {id: '3', regex: 'x'}, GROUP],
-          activeGroupId: '2',
         },
       })
+    );
+    window.sessionStorage.setItem(
+      TEST_ONLY.ACTIVE_STORAGE_KEY,
+      JSON.stringify({[NAMESPACE]: {activeGroupId: '2'}})
     );
     expect(dataSource.getState(NAMESPACE)).toEqual({
       groups: [

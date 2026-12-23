@@ -19,6 +19,7 @@ import {isValidRegex} from '../../util/matcher';
 import {SavedRunGroup, UngroupedRunView} from '../types';
 
 const STORAGE_KEY = '_tb_run_groups.v1';
+const ACTIVE_STORAGE_KEY = '_tb_active_run_group.v1';
 
 export interface StoredRunGroups {
   groups: SavedRunGroup[];
@@ -61,28 +62,70 @@ function sanitizeGroups(value: unknown): SavedRunGroup[] {
   });
 }
 
+function readNamespaces(
+  storage: Storage,
+  key: string
+): Record<string, unknown> {
+  try {
+    const value = JSON.parse(storage.getItem(key) ?? '{}') as Record<
+      string,
+      unknown
+    > | null;
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? value
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeNamespace(
+  storage: Storage,
+  key: string,
+  namespace: string,
+  value: object | null
+) {
+  const namespaces = readNamespaces(storage, key);
+  if (!value && !(namespace in namespaces)) return;
+  if (value) {
+    namespaces[namespace] = value;
+  } else {
+    delete namespaces[namespace];
+  }
+  try {
+    storage.setItem(key, JSON.stringify(namespaces));
+  } catch {
+    // Out of quota or unavailable. The groups last as long as the page.
+  }
+}
+
 /**
  * Stores the run groups of every log directory. Unlike the selection, which
  * is kept for the last one only, users made these to come back to.
+ *
+ * Tabs share the groups, but each has its own active one.
  */
 @Injectable({providedIn: 'root'})
 export class RunGroupsDataSource {
-  /** Emits when another tab wrote to the storage. */
+  /** Emits when another tab changed the groups. */
   readonly changedElsewhere$: Observable<StorageEvent> =
     fromEvent<StorageEvent>(window, 'storage').pipe(
       filter(({key}) => key === STORAGE_KEY)
     );
 
   getState(namespace: string): StoredRunGroups {
-    const stored = this.read()[namespace] as
-      | Partial<StoredRunGroups>
-      | undefined;
-    const groups = sanitizeGroups(stored?.groups);
-    const activeGroupId = stored?.activeGroupId ?? null;
+    const shared = readNamespaces(window.localStorage, STORAGE_KEY)[
+      namespace
+    ] as Partial<StoredRunGroups> | undefined;
+    const own = readNamespaces(window.sessionStorage, ACTIVE_STORAGE_KEY)[
+      namespace
+    ] as Partial<StoredRunGroups> | undefined;
+    const groups = sanitizeGroups(shared?.groups);
+    const activeGroupId = own?.activeGroupId ?? null;
     if (!groups.some(({id}) => id === activeGroupId)) {
       return {groups, activeGroupId: null};
     }
-    const view = stored?.ungroupedView;
+    const view = own?.ungroupedView;
     return {
       groups,
       activeGroupId,
@@ -97,33 +140,23 @@ export class RunGroupsDataSource {
     };
   }
 
-  setState(namespace: string, state: StoredRunGroups) {
-    const namespaces = this.read();
-    if (!state.groups.length && !(namespace in namespaces)) return;
-    if (state.groups.length) {
-      namespaces[namespace] = state;
-    } else {
-      delete namespaces[namespace];
-    }
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(namespaces));
-    } catch {
-      // Out of quota or unavailable. The groups last as long as the page.
-    }
-  }
-
-  private read(): Record<string, unknown> {
-    try {
-      const value = JSON.parse(
-        window.localStorage.getItem(STORAGE_KEY) ?? '{}'
-      ) as Record<string, unknown> | null;
-      return value && typeof value === 'object' && !Array.isArray(value)
-        ? value
-        : {};
-    } catch {
-      return {};
-    }
+  setState(
+    namespace: string,
+    {groups, activeGroupId, ungroupedView}: StoredRunGroups
+  ) {
+    writeNamespace(
+      window.localStorage,
+      STORAGE_KEY,
+      namespace,
+      groups.length ? {groups} : null
+    );
+    writeNamespace(
+      window.sessionStorage,
+      ACTIVE_STORAGE_KEY,
+      namespace,
+      activeGroupId === null ? null : {activeGroupId, ungroupedView}
+    );
   }
 }
 
-export const TEST_ONLY = {STORAGE_KEY};
+export const TEST_ONLY = {STORAGE_KEY, ACTIVE_STORAGE_KEY};
