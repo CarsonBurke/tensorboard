@@ -109,6 +109,7 @@ import {
 } from '../../actions';
 import {PluginType} from '../../data_source';
 import {
+  CardFeatureOverride,
   getCardStateMap,
   getMetricsCardDataMinMax,
   getMetricsCardTimeSelection,
@@ -4973,6 +4974,62 @@ describe('scalar card', () => {
         expect(prospectiveFob).toBeDefined();
         expect(cardFobController.prospectiveFobWrapper).toBeDefined();
         expect(cardFobController.prospectiveStep).toEqual(1);
+      }));
+
+      it('shows and hides the data table from the overflow menu', fakeAsync(() => {
+        store.overrideSelector(getMetricsCardTimeSelection, undefined);
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+        const clickMenuItem = () => {
+          openOverflowMenu(fixture);
+          const item = overlayContainer
+            .getContainerElement()
+            .querySelector<HTMLButtonElement>('.toggle-data-table')!;
+          const label = item.querySelector('span')!.textContent!.trim();
+          item.click();
+          fixture.detectChanges();
+          flush();
+          return label;
+        };
+
+        expect(clickMenuItem()).toBe('Show data table');
+        expect(dispatchedActions).toEqual([
+          metricsCardStateUpdated({
+            cardId: 'card1',
+            settings: {
+              stepSelectionOverride: CardFeatureOverride.OVERRIDE_AS_ENABLED,
+            },
+          }),
+        ]);
+
+        store.overrideSelector(getMetricsCardTimeSelection, {
+          start: {step: 30},
+          end: null,
+        });
+        store.refreshState();
+        fixture.detectChanges();
+        expect(clickMenuItem()).toBe('Hide data table');
+        expect(dispatchedActions).toContain(
+          stepSelectorToggled({
+            cardId: 'card1',
+            affordance: TimeSelectionToggleAffordance.FOB_DESELECT,
+          })
+        );
+      }));
+
+      it('leaves the data table to the settings while linked time is on', fakeAsync(() => {
+        store.overrideSelector(getMetricsLinkedTimeEnabled, true);
+        // No step has been picked yet, as after a reload.
+        store.overrideSelector(getMetricsLinkedTimeSelection, null);
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+        openOverflowMenu(fixture);
+
+        expect(
+          overlayContainer
+            .getContainerElement()
+            .querySelector('.toggle-data-table')
+        ).toBeNull();
       }));
 
       it('dispatches timeSelectionChanged actions when fob is added by clicking prospective fob', fakeAsync(() => {

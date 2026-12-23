@@ -85,6 +85,17 @@ limitations under the License.
           <span>Toggle Y-axis log scale</span>
         </button>
         <button
+          *ngIf="canToggleDataTable()"
+          mat-menu-item
+          class="toggle-data-table"
+          (click)="toggleDataTable()"
+        >
+          <mat-icon
+            [svgIcon]="showDataTable() ? 'expand_less_24px' : 'expand_more_24px'"
+          ></mat-icon>
+          <span>{{ showDataTable() ? 'Hide' : 'Show' }} data table</span>
+        </button>
+        <button
           mat-menu-item
           (click)="openDataDownloadDialog()"
           aria-label="Open dialog to download data"

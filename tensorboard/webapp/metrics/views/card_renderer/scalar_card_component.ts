@@ -53,7 +53,7 @@ import {
   ScaleType,
   TooltipDatum,
 } from '../../../widgets/line_chart_v2/types';
-import {CardState} from '../../store';
+import {CardFeatureOverride, CardState} from '../../store';
 import {
   HeaderEditInfo,
   HeaderToggleInfo,
@@ -140,6 +140,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() forceSvg!: boolean;
   @Input() columnCustomizationEnabled!: boolean;
   @Input() columnContextMenusEnabled!: boolean;
+  @Input() linkedTimeEnabled: boolean = false;
   @Input() linkedTimeSelection: TimeSelectionView | undefined;
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
   @Input() minMaxStep!: MinMaxStep;
@@ -417,6 +418,22 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
 
   showDataTable() {
     return this.xAxisType === XAxisType.STEP && this.stepOrLinkedTimeSelection;
+  }
+
+  /** With linked time, tables show and hide on all cards at once. */
+  canToggleDataTable() {
+    return this.showFobController() && !this.linkedTimeEnabled;
+  }
+
+  toggleDataTable() {
+    if (this.showDataTable()) {
+      this.onFobRemoved();
+      return;
+    }
+    // Leaves the step unset, so that the table follows the latest one.
+    this.onCardStateChanged.emit({
+      stepSelectionOverride: CardFeatureOverride.OVERRIDE_AS_ENABLED,
+    });
   }
 
   showFobController() {
