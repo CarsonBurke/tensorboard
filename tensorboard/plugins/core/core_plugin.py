@@ -284,18 +284,21 @@ class CorePlugin(base_plugin.TBPlugin):
             request, {"window_title": self._window_title}, "application/json"
         )
 
-    def _read_latest_values(self, ctx, experiment, tag, run_names):
-        """Map run names to the latest value of a scalar tag, if a number."""
+    def _read_latest_values(self, ctx, experiment, tags, run_names):
+        """Map run names to the latest value of each scalar tag, if a number."""
         latest = self._data_provider.read_last_scalars(
             ctx,
             experiment_id=experiment,
             plugin_name=scalars_metadata.PLUGIN_NAME,
-            run_tag_filter=provider.RunTagFilter(runs=run_names, tags=[tag]),
+            run_tag_filter=provider.RunTagFilter(runs=run_names, tags=tags),
         )
         return {
-            run_name: datum_by_tag[tag].value
+            run_name: {
+                tag: datum.value
+                for tag, datum in datum_by_tag.items()
+                if not math.isnan(datum.value)
+            }
             for run_name, datum_by_tag in latest.items()
-            if tag in datum_by_tag and not math.isnan(datum_by_tag[tag].value)
         }
 
     @wrappers.Request.application
@@ -306,9 +309,9 @@ class CorePlugin(base_plugin.TBPlugin):
         times sorted last, and then ties are broken by sorting on the
         run name.
 
-        Pages can include the latest value of a scalar tag, given as `metric`,
-        and `sort_by=metric` orders all matching runs by it. Runs without a
-        value come last in either direction.
+        Pages can include the latest values of scalar tags, each given as a
+        `metric`. `sort_by=metric` orders all matching runs by the one given as
+        `sort_metric`. Runs without a value come last in either direction.
         """
         ctx = plugin_util.context(request.environ)
         experiment = plugin_util.experiment_id(request.environ)
@@ -333,6 +336,7 @@ class CorePlugin(base_plugin.TBPlugin):
                         or any(not isinstance(name, str) for name in names)
                     ):
                         raise ValueError("Expected a name array of strings")
+                    metrics = params.get("metric", [])
                 else:
                     params = request.args
                     offset = int(params.get("offset", "0"))
@@ -346,10 +350,11 @@ class CorePlugin(base_plugin.TBPlugin):
                     )
                     default_rank = int(params.get("default_rank", "0"))
                     names = params.getlist("name") if "name" in params else None
+                    metrics = params.getlist("metric")
                 query = params.get("query", "")
                 query_prefix = params.get("query_prefix", "")
                 sort_by = params.get("sort_by", "start_time")
-                metric = params.get("metric")
+                sort_metric = params.get("sort_metric")
                 if (
                     type(offset) is not int
                     or type(limit) is not int
@@ -359,8 +364,10 @@ class CorePlugin(base_plugin.TBPlugin):
                     or not isinstance(query_prefix, str)
                     or sort_by
                     not in ("name", "start_time", "session_rank", "metric")
-                    or not isinstance(metric, (str, type(None)))
-                    or (sort_by == "metric" and not metric)
+                    or not isinstance(metrics, list)
+                    or any(not isinstance(tag, str) for tag in metrics)
+                    or not isinstance(sort_metric, (str, type(None)))
+                    or (sort_by == "metric") != bool(sort_metric)
                     or type(descending) is not bool
                 ):
                     raise ValueError("Invalid catalog page or ordering")
@@ -389,7 +396,7 @@ class CorePlugin(base_plugin.TBPlugin):
             )
             token = None
             # New scalar values don't change the revision.
-            if revision and not metric:
+            if revision and not metrics and not sort_metric:
                 canonical = json.dumps(
                     [
                         "page",
@@ -446,32 +453,36 @@ class CorePlugin(base_plugin.TBPlugin):
             )
             runs = page.runs
             values = {}
-            if metric and runs:
-                values = self._read_latest_values(
-                    ctx,
-                    experiment,
-                    metric,
-                    # Without a filter the provider can use its tag index.
-                    None if sort_by_metric else [run.run_name for run in runs],
-                )
-            if sort_by_metric:
+            if sort_by_metric and runs:
+                # Without a filter the provider can use its tag index.
+                sort_values = {
+                    run_name: value_by_tag[sort_metric]
+                    for run_name, value_by_tag in self._read_latest_values(
+                        ctx, experiment, [sort_metric], None
+                    ).items()
+                    if sort_metric in value_by_tag
+                }
                 sign = -1 if descending else 1
                 # Stable, so that ties stay ordered by name.
                 runs = sorted(
                     runs,
                     key=lambda run: (
-                        run.run_name not in values,
-                        sign * values.get(run.run_name, 0),
+                        run.run_name not in sort_values,
+                        sign * sort_values.get(run.run_name, 0),
                     ),
                 )[offset : offset + limit if limit else None]
+            if metrics and runs:
+                values = self._read_latest_values(
+                    ctx, experiment, metrics, [run.run_name for run in runs]
+                )
             body_obj = {
                 "runs": [
                     {
                         "name": run.run_name,
                         "start_time": run.start_time,
                         **(
-                            {"metric": values.get(run.run_name)}
-                            if metric
+                            {"metrics": values.get(run.run_name, {})}
+                            if metrics
                             else {}
                         ),
                     }

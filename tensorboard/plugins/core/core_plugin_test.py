@@ -431,7 +431,10 @@ class CorePluginTest(tf.test.TestCase):
                 f"/data/runs?query=^.$&metric=loss/total&{params}",
             )
             self.assertEqual(page["total"], 6)
-            return [(run["name"], run["metric"]) for run in page["runs"]]
+            return [
+                (run["name"], run["metrics"].get("loss/total"))
+                for run in page["runs"]
+            ]
 
         ascending = [
             ("d", 1.0),
@@ -441,17 +444,51 @@ class CorePluginTest(tf.test.TestCase):
             ("b", None),
             ("f", None),
         ]
-        self.assertEqual(get_page("sort_by=metric&limit=0"), ascending)
+        by_loss = "sort_by=metric&sort_metric=loss/total"
+        self.assertEqual(get_page(f"{by_loss}&limit=0"), ascending)
         self.assertEqual(
-            get_page("sort_by=metric&offset=1&limit=2"), ascending[1:3]
+            get_page(f"{by_loss}&offset=1&limit=2"), ascending[1:3]
         )
         self.assertEqual(
-            get_page("sort_by=metric&descending=true&limit=0"),
+            get_page(f"{by_loss}&descending=true&limit=0"),
             [ascending[i] for i in (3, 1, 2, 0, 4, 5)],
         )
         self.assertEqual(
             get_page("sort_by=name&limit=2"), [("a", 2.0), ("b", None)]
         )
+
+    def test_run_catalog_lists_metrics_other_than_the_sorted_one(self):
+        for name, values in {
+            "a": {"loss": 1.0, "acc": 0.5, "sps": 7.0},
+            "b": {"loss": 2.0, "acc": 0.25},
+            "c": {"sps": 9.0},
+        }.items():
+            with test_util.FileWriter(
+                os.path.join(self.logdir, name)
+            ) as writer:
+                for tag, value in values.items():
+                    writer.add_test_summary(tag, value, 0)
+        self.multiplexer.AddRunsFromDirectory(self.logdir)
+        self.multiplexer.Reload()
+
+        page = self._get_json(
+            self.server,
+            "/data/runs?sort_by=metric&sort_metric=loss&descending=true"
+            "&metric=acc&metric=sps&limit=0",
+        )
+        self.assertEqual(
+            [(run["name"], run["metrics"]) for run in page["runs"]],
+            [
+                ("b", {"acc": 0.25}),
+                ("a", {"acc": 0.5, "sps": 7.0}),
+                ("c", {"sps": 9.0}),
+            ],
+        )
+        page = self._get_json(
+            self.server, "/data/runs?sort_by=metric&sort_metric=loss&limit=1"
+        )
+        self.assertEqual([run["name"] for run in page["runs"]], ["a"])
+        self.assertNotIn("metrics", page["runs"][0])
 
     def test_run_catalog_metric_with_exact_names_and_ranks(self):
         for index, name in enumerate(("a", "b", "c")):
@@ -465,7 +502,8 @@ class CorePluginTest(tf.test.TestCase):
             data=json.dumps(
                 {
                     "sort_by": "metric",
-                    "metric": "acc",
+                    "sort_metric": "acc",
+                    "metric": ["acc"],
                     "descending": True,
                     "name": ["a", "b", "c"],
                     "session_ranks": [{"prefix": "b", "rank": -1}],
@@ -476,7 +514,10 @@ class CorePluginTest(tf.test.TestCase):
         )
         page = json.loads(response.get_data())
         self.assertEqual(page["total"], 2)
-        self.assertEqual([run["name"] for run in page["runs"]], ["c", "a"])
+        self.assertEqual(
+            [(run["name"], run["metrics"]) for run in page["runs"]],
+            [("c", {"acc": 2.0}), ("a", {"acc": 0.0})],
+        )
 
     def test_run_catalog_metric_values_are_not_cached(self):
         self._add_run("a")
@@ -488,10 +529,21 @@ class CorePluginTest(tf.test.TestCase):
         self.assertIsNotNone(cached.headers.get("ETag"))
         self.assertIsNone(fresh.headers.get("ETag"))
 
-    def test_run_catalog_rejects_sorting_without_metric(self):
-        for params in ("sort_by=metric", "sort_by=metric&metric="):
+    def test_run_catalog_rejects_mismatched_metric_sorting(self):
+        for params in (
+            "sort_by=metric",
+            "sort_by=metric&metric=foo",
+            "sort_by=metric&sort_metric=",
+            "sort_by=name&sort_metric=foo",
+        ):
             response = self.server.get(f"/data/runs?limit=1&{params}")
             self.assertEqual(response.status_code, 400)
+        response = self.server.post(
+            "/data/runs",
+            data=json.dumps({"metric": "foo"}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
 
     def test_run_catalog_post_ranks_filter_before_window(self):
         for name in (
