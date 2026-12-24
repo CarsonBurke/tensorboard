@@ -46,7 +46,7 @@ import {
   getRunCatalog,
   getRunCatalogWindow,
   getRunMap,
-  getRunMetricTag,
+  getRunMetricTags,
   getRunSelectorRegexFilter,
   getSavedRunGroups,
   getRunsTableSortingInfo,
@@ -55,7 +55,7 @@ import {provideMockTbStore} from '../../testing/utils';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {Run, RunPageRequest} from '../data_source/runs_data_source_types';
-import {RUN_METRIC_COLUMN} from '../types';
+import {createRunMetricHeader} from '../types';
 import {
   provideTestingRunsDataSource,
   TestingRunsDataSource,
@@ -1364,7 +1364,7 @@ describe('runs_effects', () => {
       of({
         runs: Object.entries(values[id]).map(([name, metric]) => ({
           ...createRun({id: `${id}/${name}`, name}),
-          ...(metric === undefined ? {} : {metric}),
+          latestValues: metric === undefined ? {} : {acc: metric},
         })),
         total: 2,
       })
@@ -1376,15 +1376,15 @@ describe('runs_effects', () => {
     store.overrideSelector(getExperimentIdsFromRoute, ['a', 'b']);
     store.overrideSelector(getDashboardExperimentNames, {});
     store.overrideSelector(getRunCatalogWindow, {offset: 0, limit: 4});
-    store.overrideSelector(getRunMetricTag, 'acc');
+    store.overrideSelector(getRunMetricTags, ['loss', 'acc']);
     const orders: string[][] = [];
     for (const order of [SortingOrder.DESCENDING, SortingOrder.ASCENDING]) {
       store.overrideSelector(getRunsTableSortingInfo, {
-        name: RUN_METRIC_COLUMN,
+        name: createRunMetricHeader('acc').name,
         order,
       });
       store.refreshState();
-      action.next(actions.runsRankedByMetric({tag: 'acc', order}));
+      action.next(actions.runsRankedByMetric({tag: 'acc'}));
       const last = actualActions
         .filter(({type}) => type === actions.fetchRunsSucceeded.type)
         .pop() as ReturnType<typeof actions.fetchRunsSucceeded>;
@@ -1395,7 +1395,8 @@ describe('runs_effects', () => {
       'a',
       jasmine.objectContaining({
         sortBy: 'metric',
-        metricTag: 'acc',
+        metricTags: ['loss', 'acc'],
+        sortMetricTag: 'acc',
         descending: true,
       })
     );
@@ -1421,9 +1422,9 @@ describe('runs_effects', () => {
       totals: {a: 3},
       offset: 0,
     });
-    store.overrideSelector(getRunMetricTag, 'acc');
+    store.overrideSelector(getRunMetricTags, ['loss', 'acc']);
     store.overrideSelector(getRunsTableSortingInfo, {
-      name: RUN_METRIC_COLUMN,
+      name: createRunMetricHeader('acc').name,
       order: SortingOrder.DESCENDING,
     });
     store.refreshState();
@@ -1433,11 +1434,13 @@ describe('runs_effects', () => {
       'a',
       jasmine.objectContaining({
         sortBy: 'metric',
-        metricTag: 'acc',
+        sortMetricTag: 'acc',
         descending: true,
         limit: 3,
       })
     );
+    // Only the order needs the values, which are slower to read.
+    expect(fetchRunsPage.calls.mostRecent().args[1].metricTags).toBeUndefined();
     subscription.unsubscribe();
   });
 

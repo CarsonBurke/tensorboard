@@ -27,7 +27,7 @@ import * as actions from '../actions';
 import {
   createRunMetricHeader,
   GroupByKey,
-  RUN_METRIC_COLUMN,
+  RunMetricOptions,
   URLDeserializedState,
 } from '../types';
 import * as runsReducers from './runs_reducers';
@@ -2101,33 +2101,40 @@ describe('runs_reducers', () => {
   });
 
   describe('runsRankedByMetric', () => {
-    const rank = (tag: string) =>
-      actions.runsRankedByMetric({tag, order: SortingOrder.DESCENDING});
+    const rank = (tag: string) => actions.runsRankedByMetric({tag});
 
-    it('shows one column for the metric and sorts by it', () => {
+    it('adds a column for the metric and sorts by it, best first', () => {
       let state = buildRunsState(
-        {
-          runMetadata: {
-            a: {...buildRun({id: 'a', name: 'a'}), metric: 1},
-          },
-        },
-        {catalogWindow: {offset: 100, limit: 50}}
+        {},
+        {catalogWindow: {offset: 100, limit: 50}, runsTableHeaders: []}
       );
-      const columns = state.ui.runsTableHeaders.length;
       state = runsReducers.reducers(state, rank('eval/acc'));
-      state = runsReducers.reducers(state, rank('eval/reward'));
+      state = runsReducers.reducers(state, rank('eval/loss'));
 
-      expect(state.ui.runsTableHeaders.length).toBe(columns + 1);
-      expect(state.ui.runsTableHeaders[columns]).toEqual(
-        createRunMetricHeader('eval/reward')
-      );
+      expect(state.ui.runsTableHeaders).toEqual([
+        createRunMetricHeader('eval/acc'),
+        createRunMetricHeader('eval/loss'),
+      ]);
       expect(state.ui.sortingInfo).toEqual({
-        name: RUN_METRIC_COLUMN,
-        order: SortingOrder.DESCENDING,
+        name: createRunMetricHeader('eval/loss').name,
+        order: SortingOrder.ASCENDING,
       });
       expect(state.ui.catalogWindow).toEqual({offset: 0, limit: 50});
-      // The value was that of another metric.
-      expect(state.data.runMetadata['a'].metric).toBeUndefined();
+    });
+
+    it('sorts by a column that is there already', () => {
+      const runsTableHeaders = ['eval/acc', 'eval/loss'].map(
+        createRunMetricHeader
+      );
+      const state = runsReducers.reducers(
+        buildRunsState({}, {runsTableHeaders}),
+        rank('eval/acc')
+      );
+      expect(state.ui.runsTableHeaders).toEqual(runsTableHeaders);
+      expect(state.ui.sortingInfo).toEqual({
+        name: runsTableHeaders[0].name,
+        order: SortingOrder.DESCENDING,
+      });
     });
 
     it('sorts by name again when the column is removed', () => {
@@ -2160,6 +2167,35 @@ describe('runs_reducers', () => {
       expect(state.ui.sortingInfo).toEqual(sortingInfo);
       expect(state.ui.catalogWindow).toEqual(catalogWindow);
     });
+  });
+
+  it('restores metric columns after the ones that are there', () => {
+    const [acc, loss] = ['acc', 'loss'].map(createRunMetricHeader);
+    const state = runsReducers.reducers(
+      buildRunsState({}, {runsTableHeaders: [loss]}),
+      actions.runMetricColumnsRestored({tags: ['acc', 'loss']})
+    );
+    expect(state.ui.runsTableHeaders).toEqual([loss, acc]);
+  });
+
+  it('keeps the metrics of the last search that succeeded', () => {
+    const options = {tags: ['acc', 'loss'], total: 300};
+    const search = actions.runMetricSearchChanged({query: ''});
+    let state = buildRunsState();
+    for (const [action, searchState, found] of [
+      [search, DataLoadState.LOADING, {tags: [], total: 0}],
+      [
+        actions.runMetricOptionsLoaded({options}),
+        DataLoadState.LOADED,
+        options,
+      ],
+      [search, DataLoadState.LOADING, options],
+      [actions.runMetricSearchFailed(), DataLoadState.FAILED, options],
+    ] as const) {
+      state = runsReducers.reducers(state, action);
+      expect(state.ui.runMetricSearchState).toBe(searchState);
+      expect(state.ui.runMetricOptions).toEqual(found as RunMetricOptions);
+    }
   });
 
   describe('runsTableHeaderOrderChanged', () => {

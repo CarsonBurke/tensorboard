@@ -151,4 +151,20 @@ describe('header cell', () => {
       'arrow_downward_24px'
     );
   });
+
+  [
+    {type: ColumnHeaderType.HPARAM, datum: 3e-5, expected: '3e-5'},
+    {type: ColumnHeaderType.HPARAM, datum: 'adam', expected: 'adam'},
+    {type: ColumnHeaderType.RUN_METRIC, datum: 1234.5678, expected: '1,235'},
+  ].forEach(({type, datum, expected}) => {
+    it(`shows ${datum} of a ${type} column as ${expected}`, () => {
+      const fixture = createComponent({
+        header: {name: 'a', displayName: 'a', type, enabled: true},
+        datum,
+      });
+      fixture.detectChanges();
+      const cell = fixture.debugElement.query(By.css('.cell'));
+      expect(cell.nativeElement.innerText).toBe(expected);
+    });
+  });
 });

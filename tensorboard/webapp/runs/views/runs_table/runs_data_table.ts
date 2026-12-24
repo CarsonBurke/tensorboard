@@ -39,12 +39,11 @@ import {
   IntervalFilter,
   ReorderColumnEvent,
   AddColumnEvent,
-  AddColumnSize,
 } from '../../../widgets/data_table/types';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {DataLoadState} from '../../../types/data';
 import {isValidRegex} from '../../../util/matcher';
 import {memoize} from '../../../util/memoize';
-import {RUN_METRIC_COLUMN} from '../../types';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
 const ROW_HEIGHT_IN_PX = 32;
@@ -53,6 +52,13 @@ const INITIAL_RENDERED_ROWS = 50;
 // Browser layout engines cannot represent arbitrarily tall scroll elements.
 // Compress only the empty scroll canvas, never the rendered row height.
 const MAX_SCROLL_HEIGHT_IN_PX = 10_000_000;
+
+/** Whether the column has the values of a metric or hyperparameter. */
+function isProperty({type}: ColumnHeader): boolean {
+  return (
+    type === ColumnHeaderType.RUN_METRIC || type === ColumnHeaderType.HPARAM
+  );
+}
 
 @Component({
   standalone: false,
@@ -68,6 +74,8 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() experimentIds!: string[];
   @Input() regexFilter!: string;
   @Input() selectableColumns!: ColumnHeader[];
+  @Input() numMetricsFound = 0;
+  @Input() metricSearchState = DataLoadState.LOADED;
   @Input() numColumnsLoaded!: number;
   @Input() numColumnsToLoad!: number;
   @Input() loading!: boolean;
@@ -89,7 +97,6 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   private lastClickedRunId: string | null = null;
   private lastClickedTargetSelected = true;
   private hoveredRunId: string | null = null;
-  readonly RUN_METRIC_COLUMN = RUN_METRIC_COLUMN;
   private readonly ngUnsubscribe = new Subject<void>();
 
   constructor(
@@ -98,7 +105,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     @Optional() private readonly ngZone?: NgZone
   ) {}
 
-  AddColumnSize = AddColumnSize;
+  readonly isProperty = isProperty;
   ColumnHeaderType = ColumnHeaderType;
   SortingOrder = SortingOrder;
   runStartTimeSortKey = RUN_START_TIME_SORT_KEY;
@@ -131,6 +138,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Output() onOnlyRunSelected = new EventEmitter<string>();
   @Output() addFilter = new EventEmitter<FilterAddedEvent>();
   @Output() loadAllColumns = new EventEmitter<null>();
+  @Output() columnSearchChanged = new EventEmitter<string>();
 
   // Columns must be memoized to stop needless re-rendering of the content and headers in these
   // columns. This has been known to cause problems with the controls in these columns,
@@ -155,7 +163,23 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
           enabled: true,
         },
       ],
-      headers
+      // Zero-width spaces let a long title break between its words.
+      headers.map((header) =>
+        isProperty(header)
+          ? {
+              ...header,
+              displayName: header.displayName.replace(/[_.-]/g, '$&\u200b'),
+            }
+          : header
+      )
+    );
+  }
+
+  /** Whether the runs are in one of the orders of the menu of the run column. */
+  isSortedByRun(): boolean {
+    return (
+      this.sortingInfo.name === 'run' ||
+      this.sortingInfo.name === RUN_START_TIME_SORT_KEY
     );
   }
 

@@ -33,7 +33,10 @@ import {
   getDashboardRuns,
   getColumnHeadersForCard,
   getDashboardExperimentNames,
+  getRunMetricOptions,
+  getRunMetricTags,
 } from '../../../selectors';
+import {createRunMetricHeader} from '../../../runs/types';
 import {DeepReadonly} from '../../../util/types';
 import {
   getDashboardDefaultHparamFilters,
@@ -553,14 +556,35 @@ export const getPotentialHparamColumns = createSelector(
   }
 );
 
+/** Hyperparameter columns to choose from. The enabled ones are in use. */
 export const getSelectableColumns = createSelector(
   getPotentialHparamColumns,
   getDashboardDisplayedHparamColumns,
-  (potentialColumns, currentColumns) => {
+  (potentialColumns, currentColumns): ColumnHeader[] => {
     const currentColumnNames = new Set(currentColumns.map(({name}) => name));
-    return potentialColumns.filter((columnHeader) => {
-      return !currentColumnNames.has(columnHeader.name);
-    });
+    return potentialColumns.map((column) => ({
+      ...column,
+      enabled: currentColumnNames.has(column.name),
+    }));
+  }
+);
+
+/** The same for the runs table, which shows the latest values of metrics too. */
+export const getRunsTableSelectableColumns = createSelector(
+  getRunMetricTags,
+  getRunMetricOptions,
+  getSelectableColumns,
+  (shownTags, {tags}, hparamColumns): ColumnHeader[] => {
+    const shown = new Set(shownTags);
+    // The latest search need not have found the metrics that are in use. They
+    // are sorted so that turning one off and on doesn't move it.
+    const metricColumns = [...new Set([...tags, ...[...shownTags].sort()])].map(
+      (tag) => ({
+        ...createRunMetricHeader(tag),
+        enabled: shown.has(tag),
+      })
+    );
+    return [...metricColumns, ...hparamColumns];
   }
 );
 

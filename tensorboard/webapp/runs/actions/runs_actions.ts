@@ -22,14 +22,11 @@ import {
   ExperimentIdToRuns,
   GroupBy,
   RunCatalog,
+  RunMetricOptions,
   SavedRunGroup,
   UngroupedRunView,
 } from '../types';
-import {
-  ColumnHeader,
-  SortingInfo,
-  SortingOrder,
-} from '../../widgets/data_table/types';
+import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 
 /**
  * The action can fire when no requests are actually made (i.e., an empty
@@ -153,10 +150,31 @@ export const runsTableSortingInfoChanged = createAction(
   props<{sortingInfo: SortingInfo}>()
 );
 
-/** Shows the latest value of a scalar tag for every run, and sorts by it. */
+/** Shows the latest value of a scalar tag for every run, best first. */
 export const runsRankedByMetric = createAction(
   '[Runs] Runs Ranked By Metric',
-  props<{tag: string; order: SortingOrder}>()
+  props<{tag: string}>()
+);
+
+/** Looks for scalar tags whose values the runs table could show. */
+export const runMetricSearchChanged = createAction(
+  '[Runs] Run Metric Search Changed',
+  props<{query: string}>()
+);
+
+export const runMetricOptionsLoaded = createAction(
+  '[Runs] Run Metric Options Loaded',
+  props<{options: RunMetricOptions}>()
+);
+
+export const runMetricSearchFailed = createAction(
+  '[Runs] Run Metric Search Failed'
+);
+
+/** Puts back the metric columns of an earlier visit. */
+export const runMetricColumnsRestored = createAction(
+  '[Runs] Run Metric Columns Restored',
+  props<{tags: string[]}>()
 );
 
 export const runCatalogWindowChanged = createAction(

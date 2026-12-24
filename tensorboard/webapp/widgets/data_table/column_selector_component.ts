@@ -13,20 +13,43 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
-  Component,
-  EventEmitter,
-  Output,
-  Input,
-  ViewChild,
-  ElementRef,
   AfterViewInit,
-  HostListener,
-  OnInit,
   ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  EventEmitter,
+  Input,
+  OnChanges,
+  Output,
+  ViewChild,
 } from '@angular/core';
-import {ColumnHeader} from './types';
-import {BehaviorSubject} from 'rxjs';
+import {DataLoadState} from '../../types/data';
+import {ColumnGroup, ColumnHeader} from './types';
+import {dataTableUtils} from './utils';
 
+interface Option {
+  column: ColumnHeader;
+  /** What comes before the display name, such as the group of a metric. */
+  prefix: string;
+  /** Position among all options, across sections. */
+  index: number;
+}
+
+interface Section {
+  title: string;
+  options: Option[];
+  /** What the options leave out, or why there are none. */
+  note: string;
+}
+
+let nextId = 0;
+
+/**
+ * Lets the user search for columns, and turn them on and off.
+ *
+ * The search field keeps the focus. From there the up and down arrows move
+ * through the columns and enter toggles one.
+ */
 @Component({
   standalone: false,
   selector: 'tb-data-table-column-selector-component',
@@ -34,132 +57,184 @@ import {BehaviorSubject} from 'rxjs';
   styleUrls: ['column_selector_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ColumnSelectorComponent implements OnInit, AfterViewInit {
+export class ColumnSelectorComponent implements OnChanges, AfterViewInit {
+  /** The columns to choose from. The enabled ones are in use. */
   @Input() selectableColumns: ColumnHeader[] = [];
+  /** How many metrics match the search, including those not in the list. */
+  @Input() numMetricsFound = 0;
+  @Input() metricSearchState = DataLoadState.LOADED;
   @Input() numColumnsLoaded!: number;
   @Input() hasMoreColumnsToLoad!: boolean;
-  @Output() columnSelected = new EventEmitter<ColumnHeader>();
+  @Output() columnToggled = new EventEmitter<ColumnHeader>();
+  /** Emits on opening too, with an empty search. */
+  @Output() searchChanged = new EventEmitter<string>();
   @Output() loadAllColumns = new EventEmitter<null>();
 
   @ViewChild('search')
-  private readonly searchField!: ElementRef;
+  private readonly searchField!: ElementRef<HTMLInputElement>;
 
   @ViewChild('columnList')
-  private readonly columnList!: ElementRef;
+  private readonly columnList!: ElementRef<HTMLElement>;
 
+  readonly id = `tb-column-selector-${nextId++}`;
   searchInput = '';
-  selectedIndex$ = new BehaviorSubject(0);
-  private isActive = false;
+  sections: Section[] = [];
+  options: Option[] = [];
+  /** What to say when there are no sections. */
+  emptyNote = '';
+  activeIndex = 0;
+  /** Follows the column when others come and go. The first one by default. */
+  private activeName: string | undefined;
+  /** Names of the columns turned on or off since the search changed. */
+  private readonly toggled = new Set<string>();
 
-  ngOnInit() {
-    /**
-     * This components supports keyboard navigation.
-     * Pressing the up arrow selects the previous column.
-     * Pressing the down arrow selects the next column.
-     * Pressing the enter key adds the selected column.
-     *
-     * When the selected column is outside the visible area (due to scolling)
-     * we update the scrollTop to ensure the visible area follows the selected
-     * column.
-     */
-    this.selectedIndex$.subscribe(() => {
-      if (!this.columnList) {
-        return;
-      }
-      const selectedButton: HTMLButtonElement =
-        this.columnList.nativeElement.querySelector('button.selected');
-      if (!selectedButton) return;
-
-      const scrollAreaHeight: number =
-        this.columnList.nativeElement.getBoundingClientRect().height;
-      const buttonHeight = selectedButton.getBoundingClientRect().height;
-      const scrollTop = this.columnList.nativeElement.scrollTop;
-      // If we need to scroll up.
-      if (this.selectedIndex$.getValue() * buttonHeight < scrollTop) {
-        this.columnList.nativeElement.scrollTop =
-          this.selectedIndex$.getValue() * buttonHeight;
-      }
-
-      // If we need to scroll down.
-      if (
-        (this.selectedIndex$.getValue() + 1) * buttonHeight >
-        scrollTop + scrollAreaHeight
-      ) {
-        this.columnList.nativeElement.scrollTop =
-          (this.selectedIndex$.getValue() + 1) * buttonHeight -
-          scrollAreaHeight;
-      }
-    });
+  ngOnChanges() {
+    this.updateOptions();
   }
 
   ngAfterViewInit() {
-    this.searchInput = '';
-    this.selectedIndex$.next(0);
-    this.activate();
     // Wait until next tick to prevent https://angular.io/errors/NG0100
     setTimeout(() => {
-      this.searchField?.nativeElement.focus();
+      this.searchField.nativeElement.focus();
+      this.searchChanged.emit('');
     });
   }
 
-  getFilteredColumns() {
-    return this.selectableColumns.filter(
-      (columnHeader) =>
-        columnHeader.name.toLowerCase().match(this.searchInput.toLowerCase()) ||
-        columnHeader.displayName
-          .toLowerCase()
-          .match(this.searchInput.toLowerCase())
+  private updateOptions() {
+    const search = this.searchInput.toLowerCase();
+    const metrics: ColumnHeader[] = [];
+    const others: ColumnHeader[] = [];
+    for (const column of this.selectableColumns) {
+      const {name, fullName, displayName} = column;
+      if (
+        !(fullName ?? name).toLowerCase().includes(search) &&
+        !displayName.toLowerCase().includes(search)
+      ) {
+        continue;
+      }
+      const isMetric =
+        dataTableUtils.columnToGroup(column) === ColumnGroup.METRIC;
+      (isMetric ? metrics : others).push(column);
+    }
+
+    // A metric that the search didn't find is only there while it is in use.
+    // Keep it when it is turned off, for a second thought.
+    const selectableNames = new Set(
+      this.selectableColumns.map(({name}) => name)
+    );
+    for (const {column, index} of this.options) {
+      if (this.toggled.has(column.name) && !selectableNames.has(column.name)) {
+        metrics.splice(index, 0, {...column, enabled: false});
+      }
+    }
+
+    this.options = [];
+    const toOption = (column: ColumnHeader): Option => {
+      const {fullName, displayName} = column;
+      const option = {
+        column,
+        prefix: fullName?.endsWith(displayName)
+          ? fullName.slice(0, -displayName.length)
+          : '',
+        index: this.options.length,
+      };
+      this.options.push(option);
+      return option;
+    };
+    this.sections = [
+      {
+        title: 'Metrics, latest value',
+        options: metrics.map(toOption),
+        note: this.getMetricsNote(metrics.length),
+      },
+      {
+        title: 'Hyperparameters',
+        options: others.map(toOption),
+        note: '',
+      },
+    ].filter(({options, note}) => options.length || note);
+    this.emptyNote = this.sections.length
+      ? ''
+      : this.searchInput
+      ? 'Nothing matches.'
+      : 'No metrics or hyperparameters.';
+    this.activeIndex = Math.max(
+      0,
+      this.options.findIndex(({column}) => column.name === this.activeName)
     );
   }
 
-  searchInputChanged() {
-    this.selectedIndex$.next(
-      Math.min(
-        this.selectedIndex$.getValue(),
-        this.selectableColumns.length - 1
-      )
-    );
+  /** The notes, for screen readers. The focus never gets to them. */
+  get status(): string {
+    return this.emptyNote || (this.sections[0]?.note ?? '');
   }
 
-  selectColumn(header: ColumnHeader) {
-    this.selectedIndex$.next(0);
-    this.columnSelected.emit(header);
+  private getMetricsNote(numListed: number): string {
+    switch (this.metricSearchState) {
+      case DataLoadState.NOT_LOADED:
+      case DataLoadState.LOADING:
+        return 'Searching…';
+      case DataLoadState.FAILED:
+        return 'The search for metrics failed.';
+      default:
+        const numUnlisted = this.numMetricsFound - numListed;
+        return numUnlisted > 0
+          ? `${numUnlisted.toLocaleString()} more. Search to find them.`
+          : '';
+    }
   }
 
-  loadAllColumnsClicked() {
-    this.loadAllColumns.emit();
+  onSearchInput(value: string) {
+    this.searchInput = value;
+    this.activeName = undefined;
+    this.toggled.clear();
+    this.updateOptions();
+    this.columnList.nativeElement.scrollTop = 0;
+    this.searchChanged.emit(value);
   }
 
-  activate() {
-    this.isActive = true;
+  toggle({column, index}: Option) {
+    this.setActive(index);
+    this.toggled.add(column.name);
+    this.columnToggled.emit(column);
   }
 
-  deactivate() {
-    this.isActive = false;
+  onKeydown(event: KeyboardEvent) {
+    switch (event.key) {
+      case 'ArrowUp':
+        this.activate(this.activeIndex - 1);
+        break;
+      case 'ArrowDown':
+        this.activate(this.activeIndex + 1);
+        break;
+      case 'Enter':
+        if (this.options.length) this.toggle(this.options[this.activeIndex]);
+        break;
+      default:
+        return;
+    }
+    // The arrows would move the caret.
+    event.preventDefault();
   }
 
-  @HostListener('document:keydown.arrowup')
-  onUpArrow() {
-    if (!this.isActive) return;
-    this.selectedIndex$.next(Math.max(this.selectedIndex$.getValue() - 1, 0));
+  private activate(index: number) {
+    if (index < 0 || index >= this.options.length) return;
+    this.setActive(index);
+    this.columnList.nativeElement
+      .querySelectorAll('[role=option]')
+      [index].scrollIntoView({block: 'nearest'});
   }
 
-  @HostListener('document:keydown.arrowdown')
-  onDownArrow() {
-    if (!this.isActive) return;
-    this.selectedIndex$.next(
-      Math.min(
-        this.selectedIndex$.getValue() + 1,
-        this.getFilteredColumns().length - 1
-      )
-    );
+  private setActive(index: number) {
+    this.activeIndex = index;
+    this.activeName = this.options[index].column.name;
   }
 
-  @HostListener('document:keydown.enter')
-  onEnterPressed() {
-    if (!this.isActive) return;
-    this.selectColumn(
-      this.getFilteredColumns()[this.selectedIndex$.getValue()]
-    );
+  trackByColumn(index: number, {column}: Option) {
+    return column.name;
+  }
+
+  trackByTitle(index: number, {title}: Section) {
+    return title;
   }
 }

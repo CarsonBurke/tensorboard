@@ -27,10 +27,7 @@ limitations under the License.
   );
 
   @include tb_theme.tb-dark-theme-foreground-prop(border-color, border);
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+  @include tb_theme.tb-dark-theme-background-prop(background-color, background);
 }
 
 .input-container {

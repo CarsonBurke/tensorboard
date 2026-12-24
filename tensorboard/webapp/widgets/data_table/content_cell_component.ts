@@ -22,7 +22,9 @@ import {
 } from '@angular/core';
 import {ColumnHeader, ColumnHeaderType} from './types';
 import {
+  hparamFormatter,
   intlNumberFormatter,
+  metricFormatter,
   numberFormatter,
   relativeTimeFormatter,
 } from '../line_chart_v2/lib/formatter';
@@ -61,11 +63,17 @@ export class ContentCellComponent {
       case ColumnHeaderType.STEP_AT_MAX:
       case ColumnHeaderType.STEP_AT_MIN:
       case ColumnHeaderType.MEAN:
-      case ColumnHeaderType.HPARAM:
         if (typeof this.datum === 'number') {
           return intlNumberFormatter.formatShort(this.datum as number);
         }
         return this.datum;
+      case ColumnHeaderType.HPARAM:
+        if (typeof this.datum === 'number') {
+          return hparamFormatter.formatShort(this.datum);
+        }
+        return this.datum;
+      case ColumnHeaderType.RUN_METRIC:
+        return metricFormatter.formatShort(this.datum as number);
       case ColumnHeaderType.TIME:
         const time = new Date(this.datum!);
         return time.toISOString();

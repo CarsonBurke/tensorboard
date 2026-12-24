@@ -32,7 +32,6 @@ import {
   catalogCoversAllRuns,
   createRunMetricHeader,
   GroupByKey,
-  RUN_METRIC_COLUMN,
   URLDeserializedState,
 } from '../types';
 import {
@@ -219,14 +218,6 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
     }
     return next;
   }),
-  on(runsActions.runsRankedByMetric, (state): RunsDataState => {
-    // The values so far may be of another tag.
-    const runMetadata: RunsDataState['runMetadata'] = {};
-    for (const [id, {metric, ...run}] of Object.entries(state.runMetadata)) {
-      runMetadata[id] = run;
-    }
-    return {...state, runMetadata};
-  }),
   on(runsActions.fetchRunsFailed, (state, action) => {
     const nextRunsLoadState = {...state.runsLoadState};
     for (const eid of action.requestedExperimentIds) {
@@ -409,7 +400,10 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
       activeRunGroupId: null,
       ungroupedView: {regex: '', runIds: []},
     },
-    {},
+    {
+      runMetricOptions: {tags: [], total: 0},
+      runMetricSearchState: DataLoadState.NOT_LOADED,
+    },
     /* onNavigated() */
     (state, oldRoute, newRoute) => {
       if (!areSameRouteKindAndExperiments(oldRoute, newRoute)) {
@@ -641,13 +635,41 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
       catalogWindow: {...(state.catalogWindow ?? {limit: 100}), offset: 0},
     };
   }),
-  on(runsActions.runsRankedByMetric, (state, {tag, order}) => ({
+  on(runsActions.runsRankedByMetric, (state, {tag}) => {
+    const header = createRunMetricHeader(tag);
+    const {name, defaultSortOrder} = header;
+    return {
+      ...state,
+      runsTableHeaders: state.runsTableHeaders.some(
+        (existing) => existing.name === name
+      )
+        ? state.runsTableHeaders
+        : [...state.runsTableHeaders, header],
+      sortingInfo: {name, order: defaultSortOrder!},
+    };
+  }),
+  on(runsActions.runMetricColumnsRestored, (state, {tags}) => {
+    const names = new Set(state.runsTableHeaders.map(({name}) => name));
+    return {
+      ...state,
+      runsTableHeaders: [
+        ...state.runsTableHeaders,
+        ...tags.map(createRunMetricHeader).filter(({name}) => !names.has(name)),
+      ],
+    };
+  }),
+  on(runsActions.runMetricSearchChanged, (state) => ({
     ...state,
-    runsTableHeaders: [
-      ...state.runsTableHeaders.filter(({name}) => name !== RUN_METRIC_COLUMN),
-      createRunMetricHeader(tag),
-    ],
-    sortingInfo: {name: RUN_METRIC_COLUMN, order},
+    runMetricSearchState: DataLoadState.LOADING,
+  })),
+  on(runsActions.runMetricOptionsLoaded, (state, {options}) => ({
+    ...state,
+    runMetricOptions: options,
+    runMetricSearchState: DataLoadState.LOADED,
+  })),
+  on(runsActions.runMetricSearchFailed, (state) => ({
+    ...state,
+    runMetricSearchState: DataLoadState.FAILED,
   })),
   on(runsActions.runsTableHeaderOrderChanged, (state, {newHeaderOrder}) => {
     return {

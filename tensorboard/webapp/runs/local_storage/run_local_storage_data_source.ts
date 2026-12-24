@@ -34,7 +34,7 @@ declare interface StoredRunNamespaceV1 {
   colorOverrides: Record<string, string>;
   newestRunId?: string;
   sortingInfo?: SortingInfo;
-  metricTag?: string;
+  metricTags?: string[];
 }
 
 export interface RunLocalStorageState {
@@ -42,7 +42,8 @@ export interface RunLocalStorageState {
   colorOverrides: Map<string, string>;
   newestRunId?: string;
   sortingInfo?: SortingInfo;
-  metricTag?: string;
+  /** Scalar tags that have a column in the runs table, in column order. */
+  metricTags?: string[];
 }
 
 function isValidSortingInfo(value: unknown): value is SortingInfo {
@@ -141,11 +142,10 @@ function sanitizeNamespace(
   if (isValidSortingInfo(storedNamespace.sortingInfo)) {
     state.sortingInfo = storedNamespace.sortingInfo;
   }
-  if (
-    storedNamespace.metricTag &&
-    typeof storedNamespace.metricTag === 'string'
-  ) {
-    state.metricTag = storedNamespace.metricTag;
+  if (Array.isArray(storedNamespace.metricTags)) {
+    state.metricTags = storedNamespace.metricTags.filter(
+      (tag) => typeof tag === 'string'
+    );
   }
   return state;
 }
@@ -174,7 +174,7 @@ function namespacesAreEquivalent(
       colorOverrides: storedNamespace.colorOverrides,
       newestRunId: storedNamespace.newestRunId,
       sortingInfo: storedNamespace.sortingInfo,
-      metricTag: storedNamespace.metricTag,
+      metricTags: storedNamespace.metricTags,
     }) ===
     JSON.stringify({
       runIds: nextNamespace.runIds,
@@ -183,7 +183,7 @@ function namespacesAreEquivalent(
       colorOverrides: nextNamespace.colorOverrides,
       newestRunId: nextNamespace.newestRunId,
       sortingInfo: nextNamespace.sortingInfo,
-      metricTag: nextNamespace.metricTag,
+      metricTags: nextNamespace.metricTags,
     })
   );
 }
@@ -234,8 +234,8 @@ export class RunLocalStorageDataSource {
     if (state.sortingInfo) {
       nextNamespace.sortingInfo = state.sortingInfo;
     }
-    if (state.metricTag) {
-      nextNamespace.metricTag = state.metricTag;
+    if (state.metricTags?.length) {
+      nextNamespace.metricTags = state.metricTags;
     }
 
     const storedState = safeParse(this.getItem());

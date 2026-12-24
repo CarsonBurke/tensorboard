@@ -20,7 +20,14 @@ import {
   Input,
   Output,
 } from '@angular/core';
-import {ColumnHeader, Side, SortingInfo, SortingOrder} from './types';
+import {
+  ColumnHeader,
+  ColumnHeaderType,
+  Side,
+  SortingInfo,
+  SortingOrder,
+} from './types';
+import {dataTableUtils} from './utils';
 
 @Component({
   standalone: false,
@@ -59,7 +66,15 @@ export class ContextMenuComponent {
     return (
       this.selectableColumns?.length &&
       this.contextMenuHeader?.movable &&
-      this.contextMenuHeader?.type === 'HPARAM'
+      (this.contextMenuHeader.type === ColumnHeaderType.HPARAM ||
+        this.contextMenuHeader.type === ColumnHeaderType.RUN_METRIC)
+    );
+  }
+
+  getNextSortOrder(): SortingOrder {
+    return dataTableUtils.getNextSortOrder(
+      this.contextMenuHeader!,
+      this.sortingInfo
     );
   }
 

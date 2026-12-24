@@ -22,6 +22,7 @@ import {
   Output,
 } from '@angular/core';
 import {ColumnHeader, SortingInfo, SortingOrder} from './types';
+import {dataTableUtils} from './utils';
 import {BehaviorSubject} from 'rxjs';
 
 @Component({
@@ -35,6 +36,8 @@ export class HeaderCellComponent {
   @Input() header!: ColumnHeader;
   @Input() sortingInfo!: SortingInfo;
   @Input() disableContextMenu?: boolean = false;
+  /** Whether the projected content takes the place of the title and buttons. */
+  @Input() hasCustomContent = false;
 
   @Output() dragStart = new EventEmitter<ColumnHeader>();
   @Output() dragEnd = new EventEmitter<void>();
@@ -54,8 +57,15 @@ export class HeaderCellComponent {
     this.contextMenuOpened.emit(event);
   }
 
+  /** The order the column is in, or would be after a click on its title. */
+  getDisplayedSortOrder(): SortingOrder {
+    return this.header.name === this.sortingInfo.name
+      ? this.sortingInfo.order
+      : dataTableUtils.getNextSortOrder(this.header, this.sortingInfo);
+  }
+
   headerClickedHandler() {
-    if (this.header.sortable) {
+    if (this.header.sortable && !this.hasCustomContent) {
       this.headerClicked.emit(this.header.name);
     }
   }

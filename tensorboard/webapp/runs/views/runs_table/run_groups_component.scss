@@ -20,7 +20,7 @@ limitations under the License.
   gap: 4px;
   max-height: 80px;
   overflow-y: auto;
-  padding: 0 12px 4px 16px;
+  padding: 0 12px 4px;
 }
 
 button {
@@ -125,7 +125,7 @@ mat-icon {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0 12px 4px 16px;
+  padding: 0 12px 4px;
 
   input {
     @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);

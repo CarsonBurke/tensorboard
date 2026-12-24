@@ -17,13 +17,14 @@ limitations under the License.
  */
 
 import {NamespaceContextedState} from '../../app_routing/namespaced_state_reducer_helper';
-import {LoadState} from '../../types/data';
+import {DataLoadState, LoadState} from '../../types/data';
 import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 import {HparamValue} from '../data_source/runs_data_source_types';
 import {
   GroupBy,
   GroupByKey,
   RunCatalog,
+  RunMetricOptions,
   SavedRunGroup,
   UngroupedRunView,
 } from '../types';
@@ -39,8 +40,8 @@ export interface Run {
   startTime: number | undefined;
   hparams: null | HparamValue[];
   metrics: null | Array<{tag: string; value: number}>;
-  /** Latest value of the scalar tag that the runs table is showing, if any. */
-  metric?: number;
+  /** Latest values of the scalar tags that the runs table shows, by tag. */
+  latestValues?: Record<string, number>;
 }
 
 /**
@@ -114,7 +115,11 @@ export interface RunsUiNamespacedState {
   ungroupedView: UngroupedRunView;
 }
 
-export interface RunsUiNonNamespacedState {}
+export interface RunsUiNonNamespacedState {
+  runMetricOptions: RunMetricOptions;
+  /** Of the latest search, whose results replace the options. */
+  runMetricSearchState: DataLoadState;
+}
 
 /**
  * Interface that describes shape of the `ui` state in the runs feature.

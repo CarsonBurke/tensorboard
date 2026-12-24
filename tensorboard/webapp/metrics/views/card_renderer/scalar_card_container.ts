@@ -135,7 +135,6 @@ import {
   ColumnHeader,
   DataTableMode,
   SortingInfo,
-  SortingOrder,
   FilterAddedEvent,
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
@@ -145,9 +144,6 @@ import {
   TimeSelectionView,
   ViewBoxCoalescer,
 } from './utils';
-
-/** Tags whose best runs, which rank first, have the lowest values. */
-const LOWER_IS_BETTER = /loss|error/i;
 
 type ScalarCardMetadata = CardMetadata & {
   plugin: PluginType.SCALARS;
@@ -367,14 +363,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
           // The ranked runs would be out of sight.
           this.store.dispatch(sideBarToggled());
         }
-        this.store.dispatch(
-          runsRankedByMetric({
-            tag,
-            order: LOWER_IS_BETTER.test(tag)
-              ? SortingOrder.ASCENDING
-              : SortingOrder.DESCENDING,
-          })
-        );
+        this.store.dispatch(runsRankedByMetric({tag}));
       });
   }
 

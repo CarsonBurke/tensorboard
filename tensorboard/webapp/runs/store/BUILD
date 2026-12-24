@@ -86,6 +86,7 @@ tf_ts_library(
         ":types",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/runs/data_source",
+        "//tensorboard/webapp/types",
         "//tensorboard/webapp/types:ui",
         "//tensorboard/webapp/widgets/data_table:types",
     ],

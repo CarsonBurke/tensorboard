@@ -30,12 +30,7 @@ import {
 } from '../../selectors';
 import {SortingOrder} from '../../widgets/data_table/types';
 import * as runsActions from '../actions';
-import {
-  createRunMetricHeader,
-  GroupByKey,
-  Run,
-  RUN_METRIC_COLUMN,
-} from '../types';
+import {createRunMetricHeader, GroupByKey, Run} from '../types';
 import {provideMockTbStore} from '../../testing/utils';
 import {
   RunLocalStorageDataSource,
@@ -545,6 +540,7 @@ describe('RunsLocalStorageEffects', () => {
         selection: new Map([['run1', false]]),
         colorOverrides: new Map([['run1', '#abc']]),
         sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+        metricTags: [],
       }
     );
   });
@@ -636,6 +632,7 @@ describe('RunsLocalStorageEffects', () => {
         selection: new Map(),
         colorOverrides: new Map(),
         sortingInfo: {name: '\0runStartTime', order: SortingOrder.DESCENDING},
+        metricTags: [],
       }
     );
   });
@@ -683,16 +680,16 @@ describe('RunsLocalStorageEffects', () => {
     );
   });
 
-  it('restores the metric column before the sorting by it', () => {
+  it('restores the metric columns before the sorting by one', () => {
     const sortingInfo = {
-      name: RUN_METRIC_COLUMN,
+      name: createRunMetricHeader('eval/acc').name,
       order: SortingOrder.DESCENDING,
     };
     spyOn(dataSource, 'getState').and.returnValue({
       selection: new Map([['run1', true]]),
       colorOverrides: new Map([['run1', '#123456']]),
       sortingInfo,
-      metricTag: 'eval/acc',
+      metricTags: ['eval/acc', 'loss'],
     });
     const setStateSpy = spyOn(dataSource, 'setState').and.stub();
     store.overrideSelector(getDashboardRuns, [
@@ -716,13 +713,11 @@ describe('RunsLocalStorageEffects', () => {
     );
 
     expect(dispatchedActions.slice(-2)).toEqual([
-      runsActions.runsTableHeaderAdded({
-        header: createRunMetricHeader('eval/acc'),
-      }),
+      runsActions.runMetricColumnsRestored({tags: ['eval/acc', 'loss']}),
       runsActions.runsTableSortingInfoChanged({sortingInfo}),
     ]);
     expect(setStateSpy.calls.mostRecent().args[2]).toEqual(
-      jasmine.objectContaining({sortingInfo, metricTag: 'eval/acc'})
+      jasmine.objectContaining({sortingInfo, metricTags: ['eval/acc', 'loss']})
     );
   });
 });

@@ -161,7 +161,7 @@ describe('context menu', () => {
       columnType: ColumnHeaderType.HPARAM,
     },
     {
-      testDesc: 'the column is not an hparam',
+      testDesc: 'the column is neither an hparam nor a metric of the runs',
       selectableColumns: [
         {
           type: ColumnHeaderType.HPARAM,
@@ -204,40 +204,42 @@ describe('context menu', () => {
     });
   });
 
-  it('includes add buttons when there are selectable columns, the column is movable, and the column is an hparam', () => {
-    const fixture = createComponent({
-      contextMenuHeader: {
-        name: 'fake_column',
-        type: ColumnHeaderType.HPARAM,
-        displayName: 'Fake Column',
-        enabled: true,
-        removable: true,
-        movable: true,
-      },
-      selectableColumns: [
-        {
-          type: ColumnHeaderType.HPARAM,
-          name: 'lr',
-          displayName: 'Learning Rate',
-          enabled: false,
+  [ColumnHeaderType.HPARAM, ColumnHeaderType.RUN_METRIC].forEach((type) => {
+    it(`includes add buttons when there are selectable columns and a movable ${type} column`, () => {
+      const fixture = createComponent({
+        contextMenuHeader: {
+          name: 'fake_column',
+          type,
+          displayName: 'Fake Column',
+          enabled: true,
+          removable: true,
+          movable: true,
         },
-      ],
-      sortingInfo: {
-        name: 'run',
-        order: SortingOrder.DESCENDING,
-      },
-    });
+        selectableColumns: [
+          {
+            type: ColumnHeaderType.HPARAM,
+            name: 'lr',
+            displayName: 'Learning Rate',
+            enabled: false,
+          },
+        ],
+        sortingInfo: {
+          name: 'run',
+          order: SortingOrder.DESCENDING,
+        },
+      });
 
-    expect(
-      fixture.debugElement
-        .queryAll(By.css('.context-menu button'))
-        .find((element) => element.nativeElement.innerHTML.includes('Left'))!
-    ).toBeDefined();
-    expect(
-      fixture.debugElement
-        .queryAll(By.css('.context-menu button'))
-        .find((element) => element.nativeElement.innerHTML.includes('Right'))!
-    ).toBeDefined();
+      expect(
+        fixture.debugElement
+          .queryAll(By.css('.context-menu button'))
+          .find((element) => element.nativeElement.innerHTML.includes('Left'))!
+      ).toBeDefined();
+      expect(
+        fixture.debugElement
+          .queryAll(By.css('.context-menu button'))
+          .find((element) => element.nativeElement.innerHTML.includes('Right'))!
+      ).toBeDefined();
+    });
   });
 
   [

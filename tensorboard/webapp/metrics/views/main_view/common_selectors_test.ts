@@ -24,6 +24,7 @@ import {
 import {buildRoute} from '../../../app_routing/testing';
 import {buildExperiment} from '../../../experiments/store/testing';
 import {IntervalFilter, DiscreteFilter} from '../../../hparams/types';
+import {createRunMetricHeader} from '../../../runs/types';
 import {DomainType, Run} from '../../../runs/store/runs_types';
 import {
   buildRun,
@@ -1521,18 +1522,42 @@ describe('common selectors', () => {
       ]);
     });
 
-    it('returns only columns that are not displayed', () => {
-      expect(selectors.getSelectableColumns(state)).toEqual([
-        jasmine.objectContaining({
-          type: ColumnHeaderType.HPARAM,
-          name: 'conv_kernel_size',
-          displayName: 'Conv Kernel Size',
-        }),
-        jasmine.objectContaining({
-          type: ColumnHeaderType.HPARAM,
-          name: 'dropout',
-          displayName: 'Dropout',
-        }),
+    it('marks the columns that are displayed as enabled', () => {
+      expect(
+        selectors
+          .getSelectableColumns(state)
+          .map(({name, enabled}) => [name, enabled])
+      ).toEqual([
+        ['conv_layers', true],
+        ['conv_kernel_size', false],
+        ['dense_layers', true],
+        ['dropout', false],
+      ]);
+    });
+  });
+
+  describe('getRunsTableSelectableColumns', () => {
+    it('lists metrics that were found or are in use before the hparams', () => {
+      state.runs!.ui.runMetricOptions = {tags: ['acc', 'loss'], total: 2};
+      state.runs!.ui.runsTableHeaders = [
+        createRunMetricHeader('loss'),
+        createRunMetricHeader('not_found'),
+        createRunMetricHeader('also_not_found'),
+      ];
+
+      expect(
+        selectors
+          .getRunsTableSelectableColumns(state)
+          .map(({fullName, name, enabled}) => [fullName ?? name, enabled])
+      ).toEqual([
+        ['acc', false],
+        ['loss', true],
+        ['also_not_found', true],
+        ['not_found', true],
+        ['conv_layers', true],
+        ['conv_kernel_size', false],
+        ['dense_layers', true],
+        ['dropout', false],
       ]);
     });
   });

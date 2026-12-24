@@ -23,7 +23,7 @@ import {AlertActionModule} from '../alert/alert_action_module';
 import {HparamsModule} from '../hparams/hparams_module';
 import * as actions from './actions';
 import {RunsDataSourceModule} from './data_source/runs_data_source_module';
-import {RunsEffects} from './effects';
+import {RunMetricSearchEffects, RunsEffects} from './effects';
 import {RunGroupsLocalStorageEffects} from './local_storage/run_groups_local_storage_effects';
 import {RunsLocalStorageEffects} from './local_storage/runs_local_storage_effects';
 import {reducers} from './store';
@@ -45,6 +45,7 @@ export function alertActionProvider() {
     StoreModule.forFeature(RUNS_FEATURE_KEY, reducers),
     EffectsModule.forFeature([
       RunsEffects,
+      RunMetricSearchEffects,
       RunsLocalStorageEffects,
       RunGroupsLocalStorageEffects,
     ]),

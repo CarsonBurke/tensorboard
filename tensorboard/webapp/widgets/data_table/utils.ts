@@ -13,7 +13,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 
-import {ColumnHeader, Side, ColumnGroup} from './types';
+import {
+  ColumnGroup,
+  ColumnHeader,
+  Side,
+  SortingInfo,
+  SortingOrder,
+} from './types';
 
 /**
  * Returns a new copy of the column headers with source moved to the index of destination.
@@ -54,6 +60,8 @@ function columnToGroup(column: ColumnHeader): ColumnGroup {
     return ColumnGroup.RUN;
   } else if (column.type === 'CUSTOM' && column.name === 'experimentAlias') {
     return ColumnGroup.EXPERIMENT_ALIAS;
+  } else if (column.type === 'RUN_METRIC') {
+    return ColumnGroup.METRIC;
   } else if (column.type === 'HPARAM') {
     return ColumnGroup.HPARAM;
   } else {
@@ -71,6 +79,7 @@ function groupColumns(columns: ColumnHeader[]): ColumnHeader[] {
   const headerGroups = new Map<ColumnGroup, ColumnHeader[]>([
     [ColumnGroup.RUN, []],
     [ColumnGroup.EXPERIMENT_ALIAS, []],
+    [ColumnGroup.METRIC, []],
     [ColumnGroup.HPARAM, []],
     [ColumnGroup.OTHER, []],
   ]);
@@ -80,8 +89,22 @@ function groupColumns(columns: ColumnHeader[]): ColumnHeader[] {
   return Array.from(headerGroups.values()).flat();
 }
 
+/** The order that sorting by the column would switch the table to. */
+function getNextSortOrder(
+  column: ColumnHeader,
+  sortingInfo: SortingInfo
+): SortingOrder {
+  if (sortingInfo.name !== column.name) {
+    return column.defaultSortOrder ?? SortingOrder.ASCENDING;
+  }
+  return sortingInfo.order === SortingOrder.ASCENDING
+    ? SortingOrder.DESCENDING
+    : SortingOrder.ASCENDING;
+}
+
 export const dataTableUtils = {
   moveColumn,
   groupColumns,
   columnToGroup,
+  getNextSortOrder,
 };
