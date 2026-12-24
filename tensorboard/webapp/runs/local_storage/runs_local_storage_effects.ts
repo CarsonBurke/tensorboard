@@ -23,9 +23,11 @@ import {
   getEnvironment,
   getExperimentIdsFromRoute,
   getRunColorOverride,
-  getRunSelectionMap,
+  getRunMetricTags,
   getRunsTableSortingInfo,
+  getUngroupedRunSelectionMap,
 } from '../../selectors';
+import {NEWEST_RUN_COLOR} from '../../util/colors';
 import * as runsActions from '../actions';
 import {catalogCoversAllRuns, Run} from '../types';
 import {
@@ -33,9 +35,10 @@ import {
   RunLocalStorageState,
 } from './run_local_storage_data_source';
 
-const NEWEST_RUN_COLOR = '#fff';
-
-function getNamespace(dataLocation: string, experimentIds: string[] | null) {
+export function getNamespace(
+  dataLocation: string,
+  experimentIds: string[] | null
+) {
   if (!dataLocation || !experimentIds) {
     return null;
   }
@@ -101,7 +104,7 @@ function getAutoNewestRunId(
 ): string | undefined {
   if (
     previousAutoNewestRunId &&
-    colorOverrides.get(previousAutoNewestRunId) === NEWEST_RUN_COLOR
+    colorOverrides.get(previousAutoNewestRunId) === NEWEST_RUN_COLOR.darkHex
   ) {
     return previousAutoNewestRunId;
   }
@@ -128,7 +131,7 @@ export class RunsLocalStorageEffects {
           withLatestFrom(
             this.store.select(getEnvironment),
             this.store.select(getExperimentIdsFromRoute),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride)
           ),
           tap(
@@ -171,7 +174,7 @@ export class RunsLocalStorageEffects {
           withLatestFrom(
             this.store.select(getExperimentIdsFromRoute),
             this.store.select(getDashboardRuns),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride)
           ),
           tap(
@@ -204,17 +207,26 @@ export class RunsLocalStorageEffects {
             runsActions.runSelectionToggled,
             runsActions.singleRunSelected,
             runsActions.runPageSelectionToggled,
+            runsActions.runGroupActivated,
+            runsActions.runGroupDeleted,
+            // Leaves the active group, and its selection becomes the user's.
+            runsActions.runSelectorRegexFilterChanged,
             runsActions.runColorChanged,
             runsActions.runGroupByChanged,
-            runsActions.runsTableSortingInfoChanged
+            runsActions.runsTableSortingInfoChanged,
+            runsActions.runsTableHeaderAdded,
+            runsActions.runsTableHeaderRemoved,
+            runsActions.runsTableHeaderOrderChanged,
+            runsActions.runsRankedByMetric
           ),
           withLatestFrom(
             this.store.select(getEnvironment),
             this.store.select(getExperimentIdsFromRoute),
             this.store.select(getDashboardRuns),
-            this.store.select(getRunSelectionMap),
+            this.store.select(getUngroupedRunSelectionMap),
             this.store.select(getRunColorOverride),
-            this.store.select(getRunsTableSortingInfo)
+            this.store.select(getRunsTableSortingInfo),
+            this.store.select(getRunMetricTags)
           ),
           tap(
             ([
@@ -225,6 +237,7 @@ export class RunsLocalStorageEffects {
               currentSelection,
               currentColorOverrides,
               sortingInfo,
+              metricTags,
             ]) => {
               const namespace = getNamespace(
                 environment.data_location,
@@ -249,6 +262,7 @@ export class RunsLocalStorageEffects {
                 selection,
                 colorOverrides,
                 sortingInfo,
+                metricTags,
               };
               if (autoNewestRunId) {
                 nextState.newestRunId = autoNewestRunId;
@@ -342,13 +356,13 @@ export class RunsLocalStorageEffects {
       currentRuns.length &&
       storedState.newestRunId &&
       storedState.newestRunId !== newestRunId &&
-      colorOverrides.get(storedState.newestRunId) === NEWEST_RUN_COLOR
+      colorOverrides.get(storedState.newestRunId) === NEWEST_RUN_COLOR.darkHex
     ) {
       colorOverrides.delete(storedState.newestRunId);
       autoNewestRunId = undefined;
     }
     if (!paged && newestRunId && !colorOverrides.get(newestRunId)) {
-      colorOverrides.set(newestRunId, NEWEST_RUN_COLOR);
+      colorOverrides.set(newestRunId, NEWEST_RUN_COLOR.darkHex);
       autoNewestRunId = newestRunId;
     }
 
@@ -363,6 +377,11 @@ export class RunsLocalStorageEffects {
     );
     const restoreSorting = this.hydratedNamespace !== namespace;
     this.hydratedNamespace = namespace;
+    if (storedState.metricTags?.length && restoreSorting) {
+      this.store.dispatch(
+        runsActions.runMetricColumnsRestored({tags: storedState.metricTags})
+      );
+    }
     if (storedState.sortingInfo && restoreSorting) {
       this.store.dispatch(
         runsActions.runsTableSortingInfoChanged({
@@ -385,6 +404,9 @@ export class RunsLocalStorageEffects {
     if (storedState.sortingInfo) {
       nextState.sortingInfo = storedState.sortingInfo;
     }
+    if (storedState.metricTags) {
+      nextState.metricTags = storedState.metricTags;
+    }
     this.dataSource.setState(namespace, currentRuns, nextState);
   }
 }
@@ -393,5 +415,4 @@ export const TEST_ONLY = {
   experimentIdsEqual,
   getNewestRunId,
   getNamespace,
-  NEWEST_RUN_COLOR,
 };

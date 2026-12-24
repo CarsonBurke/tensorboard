@@ -14,7 +14,12 @@ limitations under the License.
 ==============================================================================*/
 import {createFeatureSelector, createSelector} from '@ngrx/store';
 import {DataLoadState, LoadState} from '../../types/data';
-import {GroupBy, RunToHparamMap} from '../types';
+import {
+  getRunMetricTagOfColumn,
+  GroupBy,
+  RunMetricOptions,
+  RunToHparamMap,
+} from '../types';
 import {
   ExperimentId,
   Run,
@@ -357,6 +362,16 @@ export const getDefaultRunColorIdMap = createSelector(
 );
 
 /**
+ * Returns the palette index of each color id that selected runs use.
+ */
+export const getColorIdToPaletteIndex = createSelector(
+  getDataState,
+  (state: RunsDataState): Map<number, number> => {
+    return state.colorIdToPaletteIndex;
+  }
+);
+
+/**
  * Returns Observable that emits color grouping regex string.
  */
 export const getColorGroupRegexString = createSelector(
@@ -386,6 +401,24 @@ export const getRunsTableSortingInfo = createSelector(
   }
 );
 
+/** Scalar tags whose latest values the runs table shows, in column order. */
+export const getRunMetricTags = createSelector(
+  getRunsTableHeaders,
+  (headers): string[] =>
+    headers.flatMap(({name}) => getRunMetricTagOfColumn(name) ?? [])
+);
+
+/** Scalar tags found for the runs table to show. */
+export const getRunMetricOptions = createSelector(
+  getUiState,
+  (state): RunMetricOptions => state.runMetricOptions
+);
+
+export const getRunMetricSearchState = createSelector(
+  getUiState,
+  (state): DataLoadState => state.runMetricSearchState
+);
+
 /**
  * Gets the grouped columns to be displayed by the runs table.
  */
@@ -404,4 +437,40 @@ export const getRunCatalog = createSelector(
 export const getRunCatalogWindow = createSelector(
   getUiState,
   (state) => state.catalogWindow ?? {offset: 0, limit: 100}
+);
+
+export const getSavedRunGroups = createSelector(
+  getUiState,
+  (state) => state.savedRunGroups
+);
+
+export const getActiveRunGroupId = createSelector(
+  getUiState,
+  (state) => state.activeRunGroupId
+);
+
+/** What to return to from a saved group. */
+export const getUngroupedRunView = createSelector(
+  getUiState,
+  (state) => state.ungroupedView
+);
+
+/**
+ * Selection outside of any saved group. The active group only stands in for it.
+ */
+export const getUngroupedRunSelectionMap = createSelector(
+  getRunSelectionMap,
+  getActiveRunGroupId,
+  getUngroupedRunView,
+  (selection, activeRunGroupId, {runIds}): Map<string, boolean> => {
+    if (activeRunGroupId === null) return selection;
+    const ungrouped = new Map<string, boolean>();
+    for (const id of selection.keys()) ungrouped.set(id, false);
+    for (const id of runIds) {
+      // Selected entries iterate in selection order.
+      ungrouped.delete(id);
+      ungrouped.set(id, true);
+    }
+    return ungrouped;
+  }
 );

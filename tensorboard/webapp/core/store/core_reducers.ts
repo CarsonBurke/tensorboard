@@ -20,7 +20,13 @@ import {DataLoadState} from '../../types/data';
 import {composeReducers} from '../../util/ngrx';
 import * as actions from '../actions';
 import {CoreState, initialState} from './core_types';
-import {URLDeserializedState} from '../types';
+import {URLDeserializedState, usesPolymerRuns} from '../types';
+
+function rememberSideBarWidth(state: CoreState): CoreState {
+  return state.sideBarWidthInPercent > 0
+    ? {...state, sideBarRestoredWidthInPercent: state.sideBarWidthInPercent}
+    : state;
+}
 
 const reducer = createReducer(
   initialState,
@@ -70,7 +76,17 @@ const reducer = createReducer(
     const lastLoadedTimeInMs = Date.now();
     let coreDataLoadState = state.coreDataLoadState;
 
-    if (state.polymerRunsLoadState.state === DataLoadState.LOADED) {
+    const polymerRunsState = state.polymerRunsLoadState.state;
+    const isWaitingForRuns =
+      polymerRunsState === DataLoadState.LOADING ||
+      (polymerRunsState === DataLoadState.NOT_LOADED &&
+        activePlugin !== null &&
+        usesPolymerRuns(plugins[activePlugin]));
+    // When the runs fail first, the load as a whole has failed.
+    if (
+      !isWaitingForRuns &&
+      state.coreDataLoadState.state !== DataLoadState.FAILED
+    ) {
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
@@ -110,6 +126,12 @@ const reducer = createReducer(
       coreDataLoadState = {
         state: DataLoadState.LOADED,
         lastLoadedTimeInMs,
+      };
+    } else if (state.pluginsListLoaded.state === DataLoadState.FAILED) {
+      // Nothing else is under way that would end the loading state.
+      coreDataLoadState = {
+        ...state.coreDataLoadState,
+        state: DataLoadState.FAILED,
       };
     }
 
@@ -156,6 +178,21 @@ const reducer = createReducer(
       sideBarWidthInPercent: Math.min(Math.max(0, widthInPercent), 100),
     };
   }),
+  on(actions.sideBarResizeStarted, (state) => rememberSideBarWidth(state)),
+  on(actions.sideBarToggled, (state) => {
+    if (state.sideBarWidthInPercent === 0 && !state.runsTableFullScreen) {
+      return {
+        ...state,
+        sideBarWidthInPercent: state.sideBarRestoredWidthInPercent,
+      };
+    }
+    // A full screen runs table lives in the side bar, so it is hidden too.
+    return {
+      ...rememberSideBarWidth(state),
+      sideBarWidthInPercent: 0,
+      runsTableFullScreen: false,
+    };
+  }),
   on(persistentSettingsLoaded, (state, {partialSettings}) => {
     const nextState = {...state};
 
@@ -166,6 +203,15 @@ const reducer = createReducer(
       sideBarWidthInPercent <= 100
     ) {
       nextState.sideBarWidthInPercent = sideBarWidthInPercent;
+    }
+
+    const restoredWidth = partialSettings.sideBarRestoredWidthInPercent;
+    if (
+      typeof restoredWidth === 'number' &&
+      restoredWidth > 0 &&
+      restoredWidth <= 100
+    ) {
+      nextState.sideBarRestoredWidthInPercent = restoredWidth;
     }
 
     return nextState;

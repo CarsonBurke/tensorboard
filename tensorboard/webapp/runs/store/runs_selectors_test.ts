@@ -26,8 +26,12 @@ import {
 import {buildMockState} from '../../testing/utils';
 import {State} from '../../app_state';
 import {DataLoadState} from '../../types/data';
-import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
-import {GroupByKey} from '../types';
+import {
+  ColumnHeader,
+  ColumnHeaderType,
+  SortingOrder,
+} from '../../widgets/data_table/types';
+import {createRunMetricHeader, GroupByKey} from '../types';
 import * as selectors from './runs_selectors';
 import {buildRun, buildRunsState, buildStateFromRunsState} from './testing';
 
@@ -1177,6 +1181,27 @@ describe('runs_selectors', () => {
         }),
       ]);
     });
+
+    it('keeps metrics between the names and the hparams', () => {
+      const metric = createRunMetricHeader('eval/acc');
+      const headers = selectors.getGroupedRunsTableHeaders({
+        ...state,
+        runs: buildRunsState(
+          {},
+          {
+            runsTableHeaders: [...selectors.getRunsTableHeaders(state), metric],
+          }
+        ),
+      });
+      expect(headers.map(({name}) => name)).toEqual([
+        'run',
+        'experimentAlias',
+        metric.name,
+        'conv_layers',
+        'conv_kernel_size',
+        'color',
+      ]);
+    });
   });
 
   describe('#getRunsTableSortingInfo', () => {
@@ -1196,6 +1221,28 @@ describe('runs_selectors', () => {
         name: 'run',
         order: SortingOrder.ASCENDING,
       });
+    });
+  });
+
+  describe('#getRunMetricTags', () => {
+    it('returns the tags of the metric columns, in order', () => {
+      const withHeaders = (runsTableHeaders: ColumnHeader[]) =>
+        buildMockState({runs: buildRunsState({}, {runsTableHeaders})});
+      expect(selectors.getRunMetricTags(withHeaders([]))).toEqual([]);
+      expect(
+        selectors.getRunMetricTags(
+          withHeaders([
+            createRunMetricHeader('loss'),
+            {
+              type: ColumnHeaderType.RUN,
+              name: 'run',
+              displayName: 'Run',
+              enabled: true,
+            },
+            createRunMetricHeader('eval/acc'),
+          ])
+        )
+      ).toEqual(['loss', 'eval/acc']);
     });
   });
 });

@@ -24,6 +24,7 @@ import {
 import {buildRoute} from '../../../app_routing/testing';
 import {buildExperiment} from '../../../experiments/store/testing';
 import {IntervalFilter, DiscreteFilter} from '../../../hparams/types';
+import {createRunMetricHeader} from '../../../runs/types';
 import {DomainType, Run} from '../../../runs/store/runs_types';
 import {
   buildRun,
@@ -32,6 +33,7 @@ import {
 } from '../../../runs/store/testing';
 import {RunTableItem} from '../../../runs/views/runs_table/types';
 import {buildMockState} from '../../../testing/utils';
+import {DataLoadState} from '../../../types/data';
 import {MetricsState} from '../../store';
 import {
   appStateFromMetricsState,
@@ -272,6 +274,54 @@ describe('common selectors', () => {
         })
       )
     ).not.toBe(scope);
+  });
+
+  describe('getNoCardsReason', () => {
+    const loaded = {state: DataLoadState.LOADED, lastLoadedTimeInMs: 1};
+    const loading = {state: DataLoadState.LOADING, lastLoadedTimeInMs: 1};
+    const {NoCardsReason} = selectors;
+    const reason = (
+      loadState: {state: DataLoadState; lastLoadedTimeInMs: number | null},
+      checkedRuns: Map<string, boolean>,
+      catalogRunIds: string[] | null,
+      pluginTypes: PluginType[] = []
+    ) =>
+      selectors.getNoCardsReason.projector(
+        loadState,
+        checkedRuns,
+        catalogRunIds,
+        new Set(pluginTypes)
+      );
+
+    it('blames the selection, then the filters, then the data', () => {
+      const none = new Map([['run1', false]]);
+      const some = new Map([['run1', true]]);
+      expect(reason(loaded, new Map(), [])).toBe(
+        NoCardsReason.NO_RUNS_SELECTED
+      );
+      expect(reason(loaded, none, [])).toBe(NoCardsReason.NO_RUNS_SELECTED);
+      expect(reason(loaded, some, [])).toBe(
+        NoCardsReason.SELECTED_RUNS_FILTERED_OUT
+      );
+      expect(reason(loaded, some, ['run1'], [PluginType.IMAGES])).toBe(
+        NoCardsReason.NO_DATA_OF_CHOSEN_TYPES
+      );
+      expect(reason(loaded, some, ['run1'])).toBe(NoCardsReason.NO_DATA);
+    });
+
+    it('is unknown until the data it depends on has loaded', () => {
+      const some = new Map([['run1', true]]);
+      expect(
+        reason(
+          {state: DataLoadState.LOADING, lastLoadedTimeInMs: null},
+          new Map(),
+          []
+        )
+      ).toBeNull();
+      expect(reason(loading, some, ['run1'])).toBeNull();
+      // An unfinished regular expression says nothing about its matches.
+      expect(reason(loaded, some, null)).toBeNull();
+    });
   });
 
   describe('getCatalogRunIds', () => {
@@ -1472,18 +1522,42 @@ describe('common selectors', () => {
       ]);
     });
 
-    it('returns only columns that are not displayed', () => {
-      expect(selectors.getSelectableColumns(state)).toEqual([
-        jasmine.objectContaining({
-          type: ColumnHeaderType.HPARAM,
-          name: 'conv_kernel_size',
-          displayName: 'Conv Kernel Size',
-        }),
-        jasmine.objectContaining({
-          type: ColumnHeaderType.HPARAM,
-          name: 'dropout',
-          displayName: 'Dropout',
-        }),
+    it('marks the columns that are displayed as enabled', () => {
+      expect(
+        selectors
+          .getSelectableColumns(state)
+          .map(({name, enabled}) => [name, enabled])
+      ).toEqual([
+        ['conv_layers', true],
+        ['conv_kernel_size', false],
+        ['dense_layers', true],
+        ['dropout', false],
+      ]);
+    });
+  });
+
+  describe('getRunsTableSelectableColumns', () => {
+    it('lists metrics that were found or are in use before the hparams', () => {
+      state.runs!.ui.runMetricOptions = {tags: ['acc', 'loss'], total: 2};
+      state.runs!.ui.runsTableHeaders = [
+        createRunMetricHeader('loss'),
+        createRunMetricHeader('not_found'),
+        createRunMetricHeader('also_not_found'),
+      ];
+
+      expect(
+        selectors
+          .getRunsTableSelectableColumns(state)
+          .map(({fullName, name, enabled}) => [fullName ?? name, enabled])
+      ).toEqual([
+        ['acc', false],
+        ['loss', true],
+        ['also_not_found', true],
+        ['not_found', true],
+        ['conv_layers', true],
+        ['conv_kernel_size', false],
+        ['dense_layers', true],
+        ['dropout', false],
       ]);
     });
   });

@@ -21,9 +21,15 @@ import {
 import {RouteKind} from '../../app_routing/types';
 import {deepFreeze} from '../../testing/lang';
 import {DataLoadState} from '../../types/data';
+import {DEFAULT_PALETTE} from '../../util/colors';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 import * as actions from '../actions';
-import {GroupByKey, URLDeserializedState} from '../types';
+import {
+  createRunMetricHeader,
+  GroupByKey,
+  RunMetricOptions,
+  URLDeserializedState,
+} from '../types';
 import * as runsReducers from './runs_reducers';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT, Run, RunsState} from './runs_types';
 import {buildRun, buildRunsState} from './testing';
@@ -141,6 +147,7 @@ describe('runs_reducers', () => {
           runsForAllExperiments: [first, unselected],
           newRuns: {exp: {runs: [first, unselected]}},
           catalog: {
+            query: '',
             runIds: [first.id, unselected.id],
             totals: {exp: 1000000},
             offset: 0,
@@ -159,7 +166,12 @@ describe('runs_reducers', () => {
           experimentIds: ['exp'],
           runsForAllExperiments: [second, first],
           newRuns: {exp: {runs: [second, first]}},
-          catalog: {runIds: [second.id], totals: {exp: 1000000}, offset: 100},
+          catalog: {
+            query: '',
+            runIds: [second.id],
+            totals: {exp: 1000000},
+            offset: 100,
+          },
         })
       );
       expect(state.ui.selectionState.get(first.id)).toBeTrue();
@@ -185,6 +197,7 @@ describe('runs_reducers', () => {
         runsForAllExperiments: [first, second],
         newRuns: {exp: {runs: [first, second]}},
         catalog: {
+          query: '',
           runIds: [first.id, second.id],
           totals: {exp: 2},
           offset: 0,
@@ -220,6 +233,7 @@ describe('runs_reducers', () => {
           runsForAllExperiments: [paged, chosen],
           newRuns: {exp: {runs: [paged, chosen]}},
           catalog: {
+            query: '',
             runIds: [paged.id, chosen.id],
             totals: {exp: 2},
             offset: 0,
@@ -257,7 +271,7 @@ describe('runs_reducers', () => {
           experimentIds: ['exp'],
           runsForAllExperiments: [first],
           newRuns: {exp: {runs: [first]}},
-          catalog: {runIds: [first.id], totals: {exp: 1}, offset: 0},
+          catalog: {query: '', runIds: [first.id], totals: {exp: 1}, offset: 0},
         })
       );
 
@@ -919,6 +933,45 @@ describe('runs_reducers', () => {
           ['bar', '#fff'],
         ])
       );
+    });
+  });
+
+  describe('selected run colors', () => {
+    it('allocates distinct colors as runs are selected', () => {
+      const paletteSize = DEFAULT_PALETTE.colors.length;
+      const state = buildRunsState({
+        defaultRunColorIdForGroupBy: new Map([
+          ['foo', 0],
+          ['bar', paletteSize],
+        ]),
+      });
+      const fooSelected = runsReducers.reducers(
+        state,
+        actions.runSelectionToggled({runId: 'foo'})
+      );
+      const bothSelected = runsReducers.reducers(
+        fooSelected,
+        actions.runSelectionToggled({runId: 'bar'})
+      );
+
+      expect(bothSelected.data.colorIdToPaletteIndex).toEqual(
+        new Map([
+          [0, 0],
+          [paletteSize, 1],
+        ])
+      );
+    });
+
+    it('keeps the state identity when an action affects no color', () => {
+      const state = runsReducers.reducers(
+        buildRunsState({
+          defaultRunColorIdForGroupBy: new Map([['foo', 0]]),
+        }),
+        actions.runSelectionToggled({runId: 'foo'})
+      );
+      const nextState = runsReducers.reducers(state, {type: 'unrelated'});
+
+      expect(nextState).toBe(state);
     });
   });
 
@@ -2045,6 +2098,104 @@ describe('runs_reducers', () => {
         },
       ]);
     });
+  });
+
+  describe('runsRankedByMetric', () => {
+    const rank = (tag: string) => actions.runsRankedByMetric({tag});
+
+    it('adds a column for the metric and sorts by it, best first', () => {
+      let state = buildRunsState(
+        {},
+        {catalogWindow: {offset: 100, limit: 50}, runsTableHeaders: []}
+      );
+      state = runsReducers.reducers(state, rank('eval/acc'));
+      state = runsReducers.reducers(state, rank('eval/loss'));
+
+      expect(state.ui.runsTableHeaders).toEqual([
+        createRunMetricHeader('eval/acc'),
+        createRunMetricHeader('eval/loss'),
+      ]);
+      expect(state.ui.sortingInfo).toEqual({
+        name: createRunMetricHeader('eval/loss').name,
+        order: SortingOrder.ASCENDING,
+      });
+      expect(state.ui.catalogWindow).toEqual({offset: 0, limit: 50});
+    });
+
+    it('sorts by a column that is there already', () => {
+      const runsTableHeaders = ['eval/acc', 'eval/loss'].map(
+        createRunMetricHeader
+      );
+      const state = runsReducers.reducers(
+        buildRunsState({}, {runsTableHeaders}),
+        rank('eval/acc')
+      );
+      expect(state.ui.runsTableHeaders).toEqual(runsTableHeaders);
+      expect(state.ui.sortingInfo).toEqual({
+        name: runsTableHeaders[0].name,
+        order: SortingOrder.DESCENDING,
+      });
+    });
+
+    it('sorts by name again when the column is removed', () => {
+      let state = runsReducers.reducers(buildRunsState(), rank('acc'));
+      state = runsReducers.reducers(
+        state,
+        actions.runsTableHeaderRemoved({header: createRunMetricHeader('acc')})
+      );
+      expect(state.ui.sortingInfo).toEqual({
+        name: 'run',
+        order: SortingOrder.ASCENDING,
+      });
+    });
+
+    it('keeps the place in the list when another order is in use', () => {
+      const sortingInfo = {name: 'run', order: SortingOrder.DESCENDING};
+      const catalogWindow = {offset: 100, limit: 50};
+      const state = runsReducers.reducers(
+        buildRunsState(
+          {},
+          {
+            runsTableHeaders: [createRunMetricHeader('acc')],
+            sortingInfo,
+            catalogWindow,
+          }
+        ),
+        actions.runsTableHeaderRemoved({header: createRunMetricHeader('acc')})
+      );
+      expect(state.ui.runsTableHeaders).toEqual([]);
+      expect(state.ui.sortingInfo).toEqual(sortingInfo);
+      expect(state.ui.catalogWindow).toEqual(catalogWindow);
+    });
+  });
+
+  it('restores metric columns after the ones that are there', () => {
+    const [acc, loss] = ['acc', 'loss'].map(createRunMetricHeader);
+    const state = runsReducers.reducers(
+      buildRunsState({}, {runsTableHeaders: [loss]}),
+      actions.runMetricColumnsRestored({tags: ['acc', 'loss']})
+    );
+    expect(state.ui.runsTableHeaders).toEqual([loss, acc]);
+  });
+
+  it('keeps the metrics of the last search that succeeded', () => {
+    const options = {tags: ['acc', 'loss'], total: 300};
+    const search = actions.runMetricSearchChanged({query: ''});
+    let state = buildRunsState();
+    for (const [action, searchState, found] of [
+      [search, DataLoadState.LOADING, {tags: [], total: 0}],
+      [
+        actions.runMetricOptionsLoaded({options}),
+        DataLoadState.LOADED,
+        options,
+      ],
+      [search, DataLoadState.LOADING, options],
+      [actions.runMetricSearchFailed(), DataLoadState.FAILED, options],
+    ] as const) {
+      state = runsReducers.reducers(state, action);
+      expect(state.ui.runMetricSearchState).toBe(searchState);
+      expect(state.ui.runMetricOptions).toEqual(found as RunMetricOptions);
+    }
   });
 
   describe('runsTableHeaderOrderChanged', () => {

@@ -51,14 +51,17 @@ import {FilterInputModule} from '../../../widgets/filter_input/filter_input_modu
 import {RangeInputModule} from '../../../widgets/range_input/range_input_module';
 import {DomainType} from '../../data_source/runs_data_source_types';
 import {buildRun} from '../../store/testing';
+import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
 import {RunsTableContainer} from './runs_table_container';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
+import {createRunMetricHeader} from '../../types';
 import {RunTableItem, RunsTableColumn} from './types';
 import {
   ColumnHeaderType,
+  Side,
   SortingOrder,
 } from '../../../widgets/data_table/types';
 import {getFilteredRenderableRuns} from '../../../metrics/views/main_view/common_selectors';
@@ -103,6 +106,7 @@ describe('runs_table', () => {
         ExperimentAliasModule,
       ],
       declarations: [
+        RunNamePartsPipe,
         RunsDataTable,
         RunsGroupMenuButtonComponent,
         RunsGroupMenuButtonContainer,
@@ -247,6 +251,92 @@ describe('runs_table', () => {
     });
   });
 
+  it('scrolls to the top when a group changes the filter', () => {
+    const fixture = createComponent([]);
+    const scrollReset = jasmine.createSpy();
+    fixture.componentInstance.scrollReset.subscribe(scrollReset);
+    expect(scrollReset).not.toHaveBeenCalled();
+
+    store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+    store.refreshState();
+    expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('scrolls to the top when a chart ranks the runs', () => {
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: 'run',
+      order: SortingOrder.ASCENDING,
+    });
+    const fixture = createComponent([]);
+    const scrollReset = jasmine.createSpy();
+    fixture.componentInstance.scrollReset.subscribe(scrollReset);
+    fixture.detectChanges();
+    expect(scrollReset).not.toHaveBeenCalled();
+
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: createRunMetricHeader('eval/acc').name,
+      order: SortingOrder.DESCENDING,
+    });
+    store.refreshState();
+    expect(scrollReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the metric column without touching the hparam columns', () => {
+    const fixture = createComponent([]);
+    fixture.detectChanges();
+    const header = createRunMetricHeader('eval/acc');
+
+    fixture.componentInstance.removeColumn(header);
+
+    expect(dispatchSpy).toHaveBeenCalledOnceWith(
+      runsActions.runsTableHeaderRemoved({header})
+    );
+  });
+
+  it('adds a metric column, next to another if asked', () => {
+    const headers = ['a', 'b'].map(createRunMetricHeader);
+    store.overrideSelector(getRunsTableHeaders, headers);
+    const {componentInstance} = createComponent([]);
+    const header = createRunMetricHeader('c');
+    const column = {...header, enabled: false};
+
+    componentInstance.addColumn({column});
+    componentInstance.addColumn({
+      column,
+      nextTo: headers[0],
+      side: Side.LEFT,
+    });
+    componentInstance.addColumn({
+      column,
+      nextTo: headers[0],
+      side: Side.RIGHT,
+    });
+
+    expect(dispatchSpy.calls.allArgs()).toEqual([
+      [runsActions.runsTableHeaderAdded({header})],
+      [runsActions.runsTableHeaderAdded({header, index: 0})],
+      [runsActions.runsTableHeaderAdded({header, index: 1})],
+    ]);
+  });
+
+  it('reorders metric columns without touching the hparam columns', () => {
+    const headers = ['a', 'b'].map(createRunMetricHeader);
+    store.overrideSelector(getRunsTableHeaders, headers);
+    const {componentInstance} = createComponent([]);
+
+    componentInstance.orderColumns({
+      source: headers[1],
+      destination: headers[0],
+      side: Side.LEFT,
+    });
+
+    expect(dispatchSpy).toHaveBeenCalledOnceWith(
+      runsActions.runsTableHeaderOrderChanged({
+        newHeaderOrder: [headers[1], headers[0]],
+      })
+    );
+  });
+
   describe('select all', () => {
     it('toggles the emitted ids when there is no catalog', () => {
       store.overrideSelector(getRunCatalog, undefined);
@@ -262,6 +352,7 @@ describe('runs_table', () => {
 
     it('resolves the full scope instead of the window when paged', () => {
       store.overrideSelector(getRunCatalog, {
+        query: '',
         runIds: ['a/1'],
         totals: {a: 100},
         offset: 0,
@@ -599,13 +690,13 @@ describe('runs_table', () => {
         const toggleBtn = fixture.debugElement.query(
           By.css('.selected-only-toggle')
         );
-        expect(toggleBtn.nativeElement.textContent.trim()).toBe('Selected (1)');
+        expect(toggleBtn.nativeElement.textContent.trim()).toBe('1 selected');
         toggleBtn.nativeElement.click();
         fixture.detectChanges();
 
-        expect(runsDataTable.componentInstance.data.map((d: any) => d.id)).toEqual([
-          'id1',
-        ]);
+        expect(
+          runsDataTable.componentInstance.data.map((d: any) => d.id)
+        ).toEqual(['id1']);
 
         const clearBtn = fixture.debugElement.query(
           By.css('.clear-selection-button')
@@ -620,6 +711,7 @@ describe('runs_table', () => {
 
       it('disables catalog paging and uses runPageSelectionToggled for Select All while showSelectedOnly is active', () => {
         store.overrideSelector(getRunCatalog, {
+          query: '',
           runIds: ['id1', 'id2'],
           totals: {exp1: 5000},
           offset: 0,

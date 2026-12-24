@@ -72,6 +72,7 @@ export function createCoreState(override?: Partial<CoreState>): CoreState {
     polymerInteropRuns: [],
     polymerInteropRunSelection: new Set(),
     sideBarWidthInPercent: 0,
+    sideBarRestoredWidthInPercent: 20,
     runsTableFullScreen: false,
     unknownQueryParams: {},
     ...override,

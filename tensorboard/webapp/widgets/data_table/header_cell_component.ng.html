@@ -22,40 +22,30 @@ limitations under the License.
   [ngClass]="highlightStyle$ | async"
 >
   <ng-content></ng-content>
-  <tb-data-table-header [header]="header"></tb-data-table-header>
-  <button
-    mat-icon-button
-    *ngIf="header.sortable"
-    class="sorting-icon-container"
-    (click)="$event.stopPropagation(); headerClickedHandler()"
-  >
-    <mat-icon
-      *ngIf="
-            sortingInfo.order === SortingOrder.ASCENDING ||
-            header.name !== sortingInfo.name
-          "
-      [ngClass]="
-            header.name === sortingInfo.name ? 'show' : 'show-on-hover'
-          "
-      svgIcon="arrow_upward_24px"
-    ></mat-icon>
-    <mat-icon
-      *ngIf="
-            sortingInfo.order === SortingOrder.DESCENDING &&
-            header.name === sortingInfo.name
-          "
-      [ngClass]="
-            header.name === sortingInfo.name ? 'show' : 'show-on-hover'
-          "
-      svgIcon="arrow_downward_24px"
-    ></mat-icon>
-  </button>
-  <button
-    mat-icon-button
-    *ngIf="(header.removable || header.sortable) && !disableContextMenu"
-    class="context-menu-container show-on-hover"
-    (click)="onContextMenuOpened($event)"
-  >
-    <mat-icon svgIcon="more_vert_24px"></mat-icon>
-  </button>
+  <ng-container *ngIf="!hasCustomContent">
+    <tb-data-table-header [header]="header"></tb-data-table-header>
+    <button
+      mat-icon-button
+      *ngIf="header.sortable"
+      class="sorting-icon-container"
+      (click)="$event.stopPropagation(); headerClickedHandler()"
+    >
+      <mat-icon
+        [ngClass]="header.name === sortingInfo.name ? 'show' : 'show-on-hover'"
+        [svgIcon]="
+          getDisplayedSortOrder() === SortingOrder.ASCENDING
+            ? 'arrow_upward_24px'
+            : 'arrow_downward_24px'
+        "
+      ></mat-icon>
+    </button>
+    <button
+      mat-icon-button
+      *ngIf="(header.removable || header.sortable) && !disableContextMenu"
+      class="context-menu-container show-on-hover"
+      (click)="onContextMenuOpened($event)"
+    >
+      <mat-icon svgIcon="more_vert_24px"></mat-icon>
+    </button>
+  </ng-container>
 </div>

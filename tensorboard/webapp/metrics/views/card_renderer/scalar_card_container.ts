@@ -33,9 +33,12 @@ import {
   shareReplay,
   startWith,
   switchMap,
+  take,
   takeUntil,
+  withLatestFrom,
 } from 'rxjs/operators';
 import {State} from '../../../app_state';
+import {sideBarToggled} from '../../../core/actions';
 import {ExperimentAlias} from '../../../experiments/types';
 import {
   actions as hparamsActions,
@@ -59,8 +62,10 @@ import {
   getMetricsLinkedTimeSelection,
   getMetricsCardRangeSelectionEnabled,
   getRun,
+  getRunCatalog,
   getRunColorMap,
   getSelectedRunOrderMap,
+  getSideBarWidthInPercent,
   getCurrentRouteRunSelection,
   getGroupedHeadersForCard,
   getMultiRunCardLoadState,
@@ -108,12 +113,14 @@ import {
   HeaderToggleInfo,
   XAxisType,
 } from '../../types';
+import {runsRankedByMetric} from '../../../runs/actions';
 import {RunToHparamMap} from '../../../runs/types';
 import {
   getFilteredRenderableRunsIds,
   getCurrentColumnFilters,
   getSelectableColumns,
 } from '../main_view/common_selectors';
+import {getDistinguishingNames} from '../../../util/run_names';
 import {CardRenderer} from '../metrics_view_types';
 import {getTagDisplayName} from '../utils';
 import {DataDownloadDialogContainer} from './data_download_dialog_container';
@@ -186,6 +193,7 @@ function areSeriesEqual(
       [xAxisType]="xAxisType$ | async"
       [xScaleType]="xScaleType$ | async"
       [useDarkMode]="useDarkMode$ | async"
+      [linkedTimeEnabled]="(linkedTimeEnabled$ | async) ?? false"
       [linkedTimeSelection]="linkedTimeSelection$ | async"
       [stepOrLinkedTimeSelection]="stepOrLinkedTimeSelection$ | async"
       [forceSvg]="forceSvg$ | async"
@@ -200,6 +208,8 @@ function areSeriesEqual(
       [selectableColumns]="selectableColumns$ | async"
       [numColumnsLoaded]="numColumnsLoaded$ | async"
       [numColumnsToLoad]="numColumnsToLoad$ | async"
+      [canRankRuns]="(canRankRuns$ | async) ?? false"
+      (onRunsRanked)="onRunsRanked()"
       (onFullSizeToggle)="onFullSizeToggle()"
       (onPinClicked)="pinStateChanged.emit($event)"
       (onTimeSelectionChanged)="onTimeSelectionChanged($event)"
@@ -241,7 +251,10 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
     );
     this.tooltipRowsLimit$ = this.store.select(getMetricsTooltipRowsLimit);
     this.tooltipSort$ = this.store.select(getMetricsTooltipSort);
+    this.linkedTimeEnabled$ = this.store.select(getMetricsLinkedTimeEnabled);
     this.xAxisType$ = this.store.select(getMetricsXAxisType);
+    // Only a server that pages runs can order all of them by a metric.
+    this.canRankRuns$ = this.store.select(getRunCatalog).pipe(map(Boolean));
     this.forceSvg$ = this.store.select(getForceSvgFeatureFlag);
     this.columnCustomizationEnabled$ = this.store.select(
       getIsScalarColumnCustomizationEnabled
@@ -293,6 +306,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   isPinned$?: Observable<boolean>;
   dataSeries$?: Observable<ScalarCardDataSeries[]>;
   chartMetadataMap$?: Observable<ScalarCardSeriesMetadataMap>;
+  readonly linkedTimeEnabled$: Observable<boolean>;
   linkedTimeSelection$?: Observable<TimeSelectionView | null>;
   columnHeaders$?: Observable<ColumnHeader[]>;
   minMaxSteps$?: Observable<MinMaxStep | undefined>;
@@ -323,6 +337,8 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
 
   readonly showFullWidth$;
 
+  readonly canRankRuns$;
+
   private readonly ngUnsubscribe = new Subject<void>();
   private readonly viewBoxCoalescer;
 
@@ -331,6 +347,24 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   ): cardMetadata is ScalarCardMetadata {
     const {plugin} = cardMetadata;
     return plugin === PluginType.SCALARS;
+  }
+
+  onRunsRanked() {
+    this.store
+      .select(getCardMetadata, this.cardId)
+      .pipe(
+        take(1),
+        withLatestFrom(this.store.select(getSideBarWidthInPercent))
+      )
+      .subscribe(([metadata, sideBarWidth]) => {
+        if (!metadata) return;
+        const {tag} = metadata;
+        if (sideBarWidth === 0) {
+          // The ranked runs would be out of sight.
+          this.store.dispatch(sideBarToggled());
+        }
+        this.store.dispatch(runsRankedByMetric({tag}));
+      });
   }
 
   onFullSizeToggle() {
@@ -568,6 +602,13 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
         ]) => {
           const metadataMap: ScalarCardSeriesMetadataMap = {};
           const shouldSmooth = smoothing > 0;
+          const isVisible = (runId: string) =>
+            Boolean(runSelectionMap?.get(runId) && renderableRuns.has(runId));
+          const shortNames = getDistinguishingNames(
+            namedPartitionedSeries
+              .filter(({runId}) => isVisible(runId))
+              .map(({displayName}) => displayName)
+          );
 
           for (const partitioned of namedPartitionedSeries) {
             const {
@@ -579,19 +620,16 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
               partitionSize,
             } = partitioned;
 
+            const shortName = shortNames.get(displayName) ?? displayName;
             metadataMap[seriesId] = {
               type: SeriesType.ORIGINAL,
               id: seriesId,
               alias,
               displayName:
                 partitionSize > 1
-                  ? `${displayName}: ${partitionIndex}`
-                  : displayName,
-              visible: Boolean(
-                runSelectionMap &&
-                  runSelectionMap.get(runId) &&
-                  renderableRuns.has(runId)
-              ),
+                  ? `${shortName}: ${partitionIndex}`
+                  : shortName,
+              visible: isVisible(runId),
               color: colorMap[runId] ?? '#fff',
               aux: false,
               opacity: 1,

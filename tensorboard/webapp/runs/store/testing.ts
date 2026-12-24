@@ -16,6 +16,7 @@ limitations under the License.
  * @fileoverview Testing utility for testing runs.
  */
 
+import {DataLoadState} from '../../types/data';
 import {SortingOrder} from '../../widgets/data_table/types';
 import {GroupByKey} from '../types';
 import {
@@ -58,6 +59,7 @@ export function buildRunsState(
       runColorOverrideForGroupBy: new Map(),
       defaultRunColorIdForGroupBy: new Map(),
       groupKeyToColorId: new Map(),
+      colorIdToPaletteIndex: new Map(),
       initialGroupBy: {key: GroupByKey.RUN},
       userSetGroupByKey: null,
       colorGroupRegexString: '',
@@ -73,6 +75,11 @@ export function buildRunsState(
         name: 'run',
         order: SortingOrder.DESCENDING,
       },
+      savedRunGroups: [],
+      activeRunGroupId: null,
+      ungroupedView: {regex: '', runIds: []},
+      runMetricOptions: {tags: [], total: 0},
+      runMetricSearchState: DataLoadState.NOT_LOADED,
       ...uiOverride,
     },
   };

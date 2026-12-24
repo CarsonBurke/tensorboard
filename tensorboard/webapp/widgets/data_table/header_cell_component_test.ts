@@ -185,11 +185,11 @@ describe('header cell', () => {
       expect(
         fixture.debugElement
           .query(By.css('.sorting-icon-container mat-icon'))
-          .nativeElement.getAttribute('svgIcon')
+          .nativeElement.getAttribute('data-mat-icon-name')
       ).toBe('arrow_downward_24px');
     });
 
-    it('renders downward arrow if order is DESCENDING', () => {
+    it('renders upward arrow if order is ASCENDING', () => {
       const fixture = createComponent({
         sortingInfo: {
           name: 'run',
@@ -200,8 +200,28 @@ describe('header cell', () => {
       expect(
         fixture.debugElement
           .query(By.css('.sorting-icon-container mat-icon'))
-          .nativeElement.getAttribute('svgIcon')
+          .nativeElement.getAttribute('data-mat-icon-name')
       ).toBe('arrow_upward_24px');
+    });
+
+    it('renders the order that a click would sort by', () => {
+      const fixture = createComponent({
+        header: {
+          name: 'acc',
+          displayName: 'acc',
+          type: ColumnHeaderType.RUN_METRIC,
+          enabled: true,
+          sortable: true,
+          defaultSortOrder: SortingOrder.DESCENDING,
+        },
+        sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+      });
+
+      expect(
+        fixture.debugElement
+          .query(By.css('.sorting-icon-container mat-icon'))
+          .nativeElement.getAttribute('data-mat-icon-name')
+      ).toBe('arrow_downward_24px');
     });
 
     it('does not render sorting icon when sortable is false', () => {

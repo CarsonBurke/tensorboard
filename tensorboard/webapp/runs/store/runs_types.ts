@@ -17,10 +17,17 @@ limitations under the License.
  */
 
 import {NamespaceContextedState} from '../../app_routing/namespaced_state_reducer_helper';
-import {LoadState} from '../../types/data';
+import {DataLoadState, LoadState} from '../../types/data';
 import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 import {HparamValue} from '../data_source/runs_data_source_types';
-import {GroupBy, GroupByKey, RunCatalog} from '../types';
+import {
+  GroupBy,
+  GroupByKey,
+  RunCatalog,
+  RunMetricOptions,
+  SavedRunGroup,
+  UngroupedRunView,
+} from '../types';
 
 export {Domain, DomainType} from '../data_source/runs_data_source_types';
 
@@ -33,6 +40,8 @@ export interface Run {
   startTime: number | undefined;
   hparams: null | HparamValue[];
   metrics: null | Array<{tag: string; value: number}>;
+  /** Latest values of the scalar tags that the runs table shows, by tag. */
+  latestValues?: Record<string, number>;
 }
 
 /**
@@ -49,6 +58,13 @@ export interface RunsDataNamespacedState {
   // be used as an index, starting from 0. -1 is a reversed to denote no matches
   // or colorless entries.
   groupKeyToColorId: Map<string, number>;
+  /**
+   * Palette index per color id, for the color ids that selected runs use. Color
+   * ids outnumber palette entries, so on their own two selected runs can draw
+   * in one color while other colors go unused. Color ids without an entry fall
+   * back to wrapping around the palette.
+   */
+  colorIdToPaletteIndex: Map<number, number>;
   // Hex color string user has picked for a run.
   runColorOverrideForGroupBy: Map<RunId, string>;
   initialGroupBy: GroupBy;
@@ -93,9 +109,17 @@ export interface RunsUiNamespacedState {
   runsTableHeaders: ColumnHeader[];
   sortingInfo: SortingInfo;
   catalogWindow?: {offset: number; limit: number};
+  savedRunGroups: SavedRunGroup[];
+  activeRunGroupId: string | null;
+  /** What to return to from a group. */
+  ungroupedView: UngroupedRunView;
 }
 
-export interface RunsUiNonNamespacedState {}
+export interface RunsUiNonNamespacedState {
+  runMetricOptions: RunMetricOptions;
+  /** Of the latest search, whose results replace the options. */
+  runMetricSearchState: DataLoadState;
+}
 
 /**
  * Interface that describes shape of the `ui` state in the runs feature.

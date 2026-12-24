@@ -17,13 +17,12 @@ import {
   FeatureFlagMetadataMapType,
   FeatureFlagType,
 } from '../feature_flag/store/feature_flag_metadata';
-import {FeatureFlags} from '../feature_flag/types';
+import {FEATURE_FLAG_STORAGE_KEY, FeatureFlags} from '../feature_flag/types';
 import {getOverriddenFeatureFlagValuesFromSearchParams} from '../routes/feature_flag_serializer';
 import {QueryParams} from './query_params';
 import {TBFeatureFlagDataSource} from './tb_feature_flag_data_source_types';
 
 const DARK_MODE_MEDIA_QUERY = '(prefers-color-scheme: dark)';
-const FEATURE_FLAG_STORAGE_KEY = 'tb_feature_flag_storage_key';
 
 @Injectable()
 export class FeatureFlagOverrideDataSource implements TBFeatureFlagDataSource {

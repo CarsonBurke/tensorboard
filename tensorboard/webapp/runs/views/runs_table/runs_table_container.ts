@@ -22,12 +22,20 @@ import {
   Output,
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
-import {BehaviorSubject, combineLatest, Observable, of, Subject} from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  merge,
+  Observable,
+  of,
+  Subject,
+} from 'rxjs';
 import {
   distinctUntilChanged,
   filter,
   map,
   pairwise,
+  skip,
   switchMap,
   take,
   takeUntil,
@@ -43,7 +51,7 @@ import {
   getCurrentColumnFilters,
   getRenderableRuns,
   getFilteredRenderableRuns,
-  getSelectableColumns,
+  getRunsTableSelectableColumns,
 } from '../../../metrics/views/main_view/common_selectors';
 import {
   getActiveRoute,
@@ -61,23 +69,37 @@ import {DataLoadState, LoadState} from '../../../types/data';
 import {
   AddColumnEvent,
   ColumnHeader,
+  ColumnHeaderType,
   FilterAddedEvent,
   ReorderColumnEvent,
+  Side,
   SortingInfo,
   TableData,
 } from '../../../widgets/data_table/types';
+import {dataTableUtils} from '../../../widgets/data_table/utils';
 import {
   runColorChanged,
   runPageSelectionToggled,
   runSelectionToggled,
   runSelectorRegexFilterChanged,
+  runMetricSearchChanged,
+  runsTableHeaderAdded,
+  runsTableHeaderOrderChanged,
+  runsTableHeaderRemoved,
   runsTableSortingInfoChanged,
   selectAllRuns,
   singleRunSelected,
   runCatalogWindowChanged,
 } from '../../actions';
-import {getRunCatalog, getRunCatalogWindow} from '../../store/runs_selectors';
+import {
+  getRunCatalog,
+  getRunCatalogWindow,
+  getRunMetricOptions,
+  getRunMetricSearchState,
+  getRunsTableHeaders,
+} from '../../store/runs_selectors';
 import {MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT} from '../../store/runs_types';
+import {createRunMetricHeader} from '../../types';
 import {
   addRunStartTimeSortingMetadata,
   sortTableDataItems,
@@ -105,6 +127,8 @@ const getRunsLoading = createSelector<
       [headers]="runsColumns$ | async"
       [data]="sortedRunsTableData$ | async"
       [selectableColumns]="selectableColumns$ | async"
+      [numMetricsFound]="(runMetricOptions$ | async)!.total"
+      [metricSearchState]="(metricSearchState$ | async)!"
       [numColumnsLoaded]="numColumnsLoaded$ | async"
       [numColumnsToLoad]="numColumnsToLoad$ | async"
       [columnFilters]="columnFilters$ | async"
@@ -127,10 +151,11 @@ const getRunsLoading = createSelector<
       (onClearSelection)="onClearSelection()"
       (onRunColorChange)="onRunColorChange($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
-      (onSelectionDblClick)="onRunSelectionDblClick($event)"
+      (onOnlyRunSelected)="onOnlyRunSelected($event)"
       (addColumn)="addColumn($event)"
       (removeColumn)="removeColumn($event)"
       (addFilter)="addHparamFilter($event)"
+      (columnSearchChanged)="onColumnSearchChanged($event)"
       (loadAllColumns)="loadAllColumns()"
     ></runs-data-table>
   `,
@@ -171,6 +196,8 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   regexFilter$;
   runsColumns$;
   selectableColumns$;
+  runMetricOptions$;
+  metricSearchState$;
   numColumnsLoaded$;
   numColumnsToLoad$;
 
@@ -197,7 +224,9 @@ export class RunsTableContainer implements OnInit, OnDestroy {
     this.columns = [RunsTableColumn.RUN_NAME];
     this.regexFilter$ = this.store.select(getRunSelectorRegexFilter);
     this.runsColumns$ = this.store.select(getGroupedRunsTableHeaders);
-    this.selectableColumns$ = this.store.select(getSelectableColumns);
+    this.selectableColumns$ = this.store.select(getRunsTableSelectableColumns);
+    this.runMetricOptions$ = this.store.select(getRunMetricOptions);
+    this.metricSearchState$ = this.store.select(getRunMetricSearchState);
     this.numColumnsLoaded$ = this.store.select(
       hparamsSelectors.getNumDashboardHparamsLoaded
     );
@@ -205,9 +234,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       hparamsSelectors.getNumDashboardHparamsToLoad
     );
     this.columnFilters$ = this.store.select(getCurrentColumnFilters);
-    const mapRunItemsToTableData = (
-      items: RunTableItem[]
-    ): TableData[] =>
+    const mapRunItemsToTableData = (items: RunTableItem[]): TableData[] =>
       items.map((runTableItem) => {
         const tableData: TableData = {
           ...Object.fromEntries(runTableItem.hparams.entries()),
@@ -218,6 +245,11 @@ export class RunsTableContainer implements OnInit, OnDestroy {
           selected: runTableItem.selected,
           color: runTableItem.runColor,
         };
+        for (const [tag, value] of Object.entries(
+          runTableItem.run.latestValues ?? {}
+        )) {
+          tableData[createRunMetricHeader(tag).name] = value;
+        }
         return addRunStartTimeSortingMetadata(
           tableData,
           runTableItem.run.startTime
@@ -248,6 +280,14 @@ export class RunsTableContainer implements OnInit, OnDestroy {
         ),
         takeUntil(this.ngUnsubscribe)
       )
+      .subscribe(() => this.scrollReset.emit());
+    // Whatever changes the filter or the order, such as a group chosen by key or
+    // a chart ranking the runs, the user wants to see what comes first.
+    merge(
+      this.store.select(getRunSelectorRegexFilter).pipe(skip(1)),
+      this.sortingInfo$.pipe(skip(1))
+    )
+      .pipe(takeUntil(this.ngUnsubscribe))
       .subscribe(() => this.scrollReset.emit());
   }
 
@@ -371,7 +411,6 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   sortDataBy(sortingInfo: SortingInfo) {
-    this.scrollReset.emit();
     this.store.dispatch(runsTableSortingInfoChanged({sortingInfo}));
   }
 
@@ -447,7 +486,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
       });
   }
 
-  onRunSelectionDblClick(runId: string) {
+  onOnlyRunSelected(runId: string) {
     this.store.dispatch(
       singleRunSelected({
         runId,
@@ -474,7 +513,6 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   onRegexFilterChange(regexString: string) {
-    this.scrollReset.emit();
     this.store.dispatch(runSelectorRegexFilterChanged({regexString}));
   }
 
@@ -483,6 +521,27 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   addColumn({column, nextTo, side}: AddColumnEvent) {
+    if (column.type === ColumnHeaderType.RUN_METRIC) {
+      this.store
+        .select(getRunsTableHeaders)
+        .pipe(take(1))
+        .subscribe((headers) => {
+          const nextToIndex = headers.findIndex(
+            ({name}) => name === nextTo?.name
+          );
+          this.store.dispatch(
+            runsTableHeaderAdded({
+              header: {...column, enabled: true},
+              ...(nextToIndex === -1
+                ? {}
+                : {
+                    index: side === Side.RIGHT ? nextToIndex + 1 : nextToIndex,
+                  }),
+            })
+          );
+        });
+      return;
+    }
     this.store.dispatch(
       hparamsActions.dashboardHparamColumnAdded({
         column,
@@ -493,12 +552,35 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   }
 
   removeColumn(header: ColumnHeader) {
+    if (header.type === ColumnHeaderType.RUN_METRIC) {
+      this.store.dispatch(runsTableHeaderRemoved({header}));
+      return;
+    }
     this.store.dispatch(
       hparamsActions.dashboardHparamColumnRemoved({column: header})
     );
   }
 
   orderColumns(event: ReorderColumnEvent) {
+    const {source, destination, side} = event;
+    if (source.type === ColumnHeaderType.RUN_METRIC) {
+      this.store
+        .select(getRunsTableHeaders)
+        .pipe(take(1))
+        .subscribe((headers) => {
+          this.store.dispatch(
+            runsTableHeaderOrderChanged({
+              newHeaderOrder: dataTableUtils.moveColumn(
+                headers,
+                source,
+                destination,
+                side
+              ),
+            })
+          );
+        });
+      return;
+    }
     this.store.dispatch(
       hparamsActions.dashboardHparamColumnOrderChanged(event)
     );
@@ -511,6 +593,10 @@ export class RunsTableContainer implements OnInit, OnDestroy {
         filter: event.value,
       })
     );
+  }
+
+  onColumnSearchChanged(query: string) {
+    this.store.dispatch(runMetricSearchChanged({query}));
   }
 
   loadAllColumns() {

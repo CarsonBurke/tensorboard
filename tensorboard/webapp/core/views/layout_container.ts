@@ -13,16 +13,23 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnDestroy,
 } from '@angular/core';
 import {Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
 import {combineLatestWith, filter, map, takeUntil} from 'rxjs/operators';
 import {MouseEventButtons} from '../../util/dom';
-import {runsTableFullScreenToggled, sideBarWidthChanged} from '../actions';
+import {
+  runsTableFullScreenToggled,
+  sideBarResizeStarted,
+  sideBarToggled,
+  sideBarWidthChanged,
+} from '../actions';
 import {State} from '../state';
 import {
   getRunsTableFullScreen,
@@ -36,7 +43,9 @@ import {
     <button
       *ngIf="(width$ | async) === 0"
       class="expand-collapsed-sidebar"
-      (click)="expandSidebar()"
+      aria-label="Show sidebar"
+      title="Show sidebar ([)"
+      (click)="toggleSidebar()"
     >
       <mat-icon svgIcon="expand_more_24px"></mat-icon>
     </button>
@@ -53,9 +62,32 @@ import {
         [ngClass]="{'full-screen': (runsTableFullScreen$ | async)}"
       >
         <button
+          *ngIf="(runsTableFullScreen$ | async) === false"
           mat-button
-          class="full-screen-btn"
+          class="full-screen-btn expand hide-sidebar"
+          aria-label="Hide sidebar"
+          title="Hide sidebar ([)"
+          (click)="toggleSidebar()"
+        >
+          <mat-icon
+            class="expand-collapse-icon"
+            svgIcon="arrow_back_24px"
+          ></mat-icon>
+        </button>
+        <button
+          mat-button
+          class="full-screen-btn toggle-full-screen"
           [ngClass]="(runsTableFullScreen$ | async) ? 'collapse' : 'expand'"
+          [attr.aria-label]="
+            (runsTableFullScreen$ | async)
+              ? 'Shrink sidebar'
+              : 'Expand sidebar to the full page'
+          "
+          [title]="
+            (runsTableFullScreen$ | async)
+              ? 'Shrink sidebar'
+              : 'Expand sidebar to the full page'
+          "
           (click)="toggleFullScreen()"
         >
           <mat-icon
@@ -87,7 +119,11 @@ export class LayoutContainer implements OnDestroy {
 
   readonly MINIMUM_SIDEBAR_WIDTH_IN_PX = 75;
 
-  constructor(private readonly store: Store<State>, hostElRef: ElementRef) {
+  constructor(
+    private readonly store: Store<State>,
+    private readonly hostElRef: ElementRef<HTMLElement>,
+    private readonly injector: Injector
+  ) {
     this.runsTableFullScreen$ = this.store.select(getRunsTableFullScreen);
     this.width$ = this.store.select(getSideBarWidthInPercent).pipe(
       combineLatestWith(this.runsTableFullScreen$),
@@ -138,13 +174,21 @@ export class LayoutContainer implements OnDestroy {
 
   resizeGrabbed() {
     this.resizing = true;
+    this.store.dispatch(sideBarResizeStarted());
   }
 
-  expandSidebar() {
-    this.store.dispatch(
-      sideBarWidthChanged({
-        widthInPercent: 20,
-      })
+  toggleSidebar() {
+    this.store.dispatch(sideBarToggled());
+    // The button is gone with what it toggled. Its counterpart takes the focus.
+    afterNextRender(
+      () => {
+        this.hostElRef.nativeElement
+          .querySelector<HTMLElement>(
+            '.expand-collapsed-sidebar, .hide-sidebar'
+          )
+          ?.focus();
+      },
+      {injector: this.injector}
     );
   }
 

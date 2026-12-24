@@ -85,6 +85,27 @@ limitations under the License.
           <span>Toggle Y-axis log scale</span>
         </button>
         <button
+          *ngIf="canToggleDataTable()"
+          mat-menu-item
+          class="toggle-data-table"
+          (click)="toggleDataTable()"
+        >
+          <mat-icon
+            [svgIcon]="showDataTable() ? 'expand_less_24px' : 'expand_more_24px'"
+          ></mat-icon>
+          <span>{{ showDataTable() ? 'Hide' : 'Show' }} data table</span>
+        </button>
+        <button
+          *ngIf="canRankRuns"
+          mat-menu-item
+          class="rank-runs"
+          (click)="onRunsRanked.emit()"
+          title="Sort the runs table by the latest value of this metric"
+        >
+          <mat-icon svgIcon="filter_list_24px"></mat-icon>
+          <span>Rank all runs by this</span>
+        </button>
+        <button
           mat-menu-item
           (click)="openDataDownloadDialog()"
           aria-label="Open dialog to download data"
@@ -137,59 +158,78 @@ limitations under the License.
       let-cursorLocationInDataCoord="cursorLocationInDataCoord"
       let-cursorLocation="cursorLocation"
     >
-      <table class="tooltip">
+      <table
+        *ngIf="getTooltipView(tooltipData, cursorLocationInDataCoord, cursorLocation) as view"
+        class="tooltip"
+      >
         <thead>
           <tr>
             <th class="circle-header"></th>
-            <th>Run</th>
+            <!-- Runs usually log at the same steps, so say it once. -->
+            <th class="name">
+              {{ view.sharedStep === null ? 'Run' : 'Step ' +
+              stepFormatter.formatShort(view.sharedStep) }}
+            </th>
             <th *ngIf="smoothingEnabled">Smoothed</th>
             <th>Value</th>
-            <th>Step</th>
-            <th>Time</th>
-            <th>Relative</th>
+            <th *ngIf="view.sharedStep === null">Step</th>
+            <th *ngIf="xAxisType === XAxisType.WALL_TIME">Time</th>
+            <th *ngIf="xAxisType === XAxisType.RELATIVE">Relative</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container
-            *ngFor="
-              let datum of getCursorAwareTooltipData(tooltipData,
-                cursorLocationInDataCoord, cursorLocation);
-              trackBy: trackByTooltipDatum
-            "
+          <tr
+            *ngFor="let datum of view.rows; trackBy: trackByTooltipDatum"
+            class="tooltip-row"
+            [class.closest]="datum.metadata.closest"
           >
-            <tr class="tooltip-row" [class.closest]="datum.metadata.closest">
-              <td class="tooltip-row-circle">
-                <span [style.backgroundColor]="datum.metadata.color"></span>
-              </td>
-              <td class="name">
-                <ng-container *ngIf="datum.metadata.alias"
-                  ><tb-experiment-alias
-                    [alias]="datum.metadata.alias"
-                  ></tb-experiment-alias
-                  >/</ng-container
-                >{{ datum.metadata.displayName }}
-              </td>
-              <td *ngIf="smoothingEnabled">
-                {{ valueFormatter.formatShort(datum.dataPoint.y) }}
-              </td>
-              <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
-              <!-- Print the step with comma for readability. -->
-              <td>{{ stepFormatter.formatShort(datum.dataPoint.step) }}</td>
-              <td>{{ datum.dataPoint.wallTime | date: 'short' }}</td>
-              <td>
-                {{
-                relativeXFormatter.formatReadable(datum.dataPoint.relativeTimeInMs)
-                }}
-              </td>
-            </tr>
-          </ng-container>
-          <tr class="legend" *ngIf="additionalItemsCount > 0">
+            <td class="tooltip-row-circle">
+              <span [style.backgroundColor]="datum.metadata.color"></span>
+            </td>
+            <td class="name">
+              <ng-container *ngIf="datum.metadata.alias"
+                ><tb-experiment-alias
+                  [alias]="datum.metadata.alias"
+                ></tb-experiment-alias
+                >/</ng-container
+              >{{ datum.metadata.displayName }}
+            </td>
+            <td *ngIf="smoothingEnabled">
+              {{ valueFormatter.formatShort(datum.dataPoint.y) }}
+            </td>
+            <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
+            <!-- Print the step with comma for readability. -->
+            <td *ngIf="view.sharedStep === null">
+              {{ stepFormatter.formatShort(datum.dataPoint.step) }}
+            </td>
+            <td *ngIf="xAxisType === XAxisType.WALL_TIME">
+              {{ datum.dataPoint.wallTime | date: 'short' }}
+            </td>
+            <td *ngIf="xAxisType === XAxisType.RELATIVE">
+              {{
+              relativeXFormatter.formatReadable(datum.dataPoint.relativeTimeInMs)
+              }}
+            </td>
+          </tr>
+          <tr class="legend" *ngIf="view.additionalItemsCount > 0">
             <td colspan="100">
-              {{ additionalItemsCount }} additional {{ additionalItemsCount ===
-              1 ? 'item' : 'items' }}
+              {{ view.additionalItemsCount }} additional {{
+              view.additionalItemsCount === 1 ? 'item' : 'items' }}
             </td>
           </tr>
         </tbody>
+        <tfoot *ngIf="view.closest as closest">
+          <tr class="closest-details">
+            <td class="tooltip-row-circle">
+              <span [style.backgroundColor]="closest.metadata.color"></span>
+            </td>
+            <td colspan="100">
+              {{
+              relativeXFormatter.formatReadable(closest.dataPoint.relativeTimeInMs)
+              }} in, {{ closest.dataPoint.wallTime | date: 'short' }}
+            </td>
+          </tr>
+        </tfoot>
       </table>
     </ng-template>
   </div>

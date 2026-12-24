@@ -334,6 +334,18 @@ describe('RunLocalStorageDataSource', () => {
     });
   });
 
+  it('persists and restores the metrics that have a column', () => {
+    dataSource.setState('namespace', [createRun('run1')], {
+      selection: new Map([['run1', true]]),
+      colorOverrides: new Map(),
+      metricTags: ['eval/acc', 'loss'],
+    });
+
+    const state = dataSource.getState('namespace', [createRun('run1')]);
+
+    expect(state.metricTags).toEqual(['eval/acc', 'loss']);
+  });
+
   it('ignores malformed stored sorting selection', () => {
     window.localStorage.setItem(
       TEST_ONLY.RUN_LOCAL_STORAGE_KEY,

@@ -28,7 +28,12 @@ import {DataLoadState} from '../../types/data';
 import {hasOwn} from '../../util/lang';
 import {composeReducers} from '../../util/ngrx';
 import * as runsActions from '../actions';
-import {catalogCoversAllRuns, GroupByKey, URLDeserializedState} from '../types';
+import {
+  catalogCoversAllRuns,
+  createRunMetricHeader,
+  GroupByKey,
+  URLDeserializedState,
+} from '../types';
 import {
   MAX_NUM_RUNS_TO_ENABLE_BY_DEFAULT,
   RunsDataNamespacedState,
@@ -39,7 +44,9 @@ import {
   RunsUiNonNamespacedState,
   RunsUiState,
 } from './runs_types';
-import {createGroupBy, groupRuns} from './utils';
+import {DEFAULT_PALETTE} from '../../util/colors';
+import {reduceRunGroups} from './run_groups_reducer';
+import {allocatePaletteIndices, createGroupBy, groupRuns} from './utils';
 import {ColumnHeaderType, SortingOrder} from '../../widgets/data_table/types';
 
 /** Assign a stable palette index without keeping a visited-group catalog. */
@@ -62,6 +69,7 @@ const {
     runColorOverrideForGroupBy: new Map(),
     defaultRunColorIdForGroupBy: new Map(),
     groupKeyToColorId: new Map(),
+    colorIdToPaletteIndex: new Map(),
     initialGroupBy: {key: GroupByKey.RUN},
     userSetGroupByKey: null,
     colorGroupRegexString: '',
@@ -324,6 +332,9 @@ const dataReducer: ActionReducer<RunsDataState, Action> = createReducer(
         userSetGroupByKey: groupBy.key,
         defaultRunColorIdForGroupBy,
         groupKeyToColorId,
+        // The new groups reuse the ids of the old ones. Start over so that they
+        // get the colors the grouping dialog previewed.
+        colorIdToPaletteIndex: new Map(),
         // Resets the color override when the groupBy changes.
         runColorOverrideForGroupBy: new Map(),
       };
@@ -385,8 +396,14 @@ const {initialState: uiInitialState, reducers: uiNamespaceContextedReducers} =
         name: 'run',
         order: SortingOrder.ASCENDING,
       },
+      savedRunGroups: [],
+      activeRunGroupId: null,
+      ungroupedView: {regex: '', runIds: []},
     },
-    {},
+    {
+      runMetricOptions: {tags: [], total: 0},
+      runMetricSearchState: DataLoadState.NOT_LOADED,
+    },
     /* onNavigated() */
     (state, oldRoute, newRoute) => {
       if (!areSameRouteKindAndExperiments(oldRoute, newRoute)) {
@@ -440,6 +457,7 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
   on(
     runsActions.runSelectorRegexFilterChanged,
     runsActions.runsTableSortingInfoChanged,
+    runsActions.runsRankedByMetric,
     stateRehydratedFromUrl,
     hparamsActions.dashboardHparamFilterAdded,
     hparamsActions.dashboardHparamFilterRemoved,
@@ -587,7 +605,9 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
     }
   ),
   on(runsActions.runsTableHeaderAdded, (state, {header, index}) => {
-    const newRunsTableHeaders = [...state.runsTableHeaders];
+    const newRunsTableHeaders = state.runsTableHeaders.filter(
+      ({name}) => name !== header.name
+    );
     if (index === undefined) {
       newRunsTableHeaders.push(header);
     } else {
@@ -604,11 +624,53 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
       ({name}) => name !== header.name
     );
 
+    if (state.sortingInfo.name !== header.name) {
+      return {...state, runsTableHeaders: newRunsTableHeaders};
+    }
+    // Nothing would show or undo an order by a column that is gone.
     return {
       ...state,
       runsTableHeaders: newRunsTableHeaders,
+      sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+      catalogWindow: {...(state.catalogWindow ?? {limit: 100}), offset: 0},
     };
   }),
+  on(runsActions.runsRankedByMetric, (state, {tag}) => {
+    const header = createRunMetricHeader(tag);
+    const {name, defaultSortOrder} = header;
+    return {
+      ...state,
+      runsTableHeaders: state.runsTableHeaders.some(
+        (existing) => existing.name === name
+      )
+        ? state.runsTableHeaders
+        : [...state.runsTableHeaders, header],
+      sortingInfo: {name, order: defaultSortOrder!},
+    };
+  }),
+  on(runsActions.runMetricColumnsRestored, (state, {tags}) => {
+    const names = new Set(state.runsTableHeaders.map(({name}) => name));
+    return {
+      ...state,
+      runsTableHeaders: [
+        ...state.runsTableHeaders,
+        ...tags.map(createRunMetricHeader).filter(({name}) => !names.has(name)),
+      ],
+    };
+  }),
+  on(runsActions.runMetricSearchChanged, (state) => ({
+    ...state,
+    runMetricSearchState: DataLoadState.LOADING,
+  })),
+  on(runsActions.runMetricOptionsLoaded, (state, {options}) => ({
+    ...state,
+    runMetricOptions: options,
+    runMetricSearchState: DataLoadState.LOADED,
+  })),
+  on(runsActions.runMetricSearchFailed, (state) => ({
+    ...state,
+    runMetricSearchState: DataLoadState.FAILED,
+  })),
   on(runsActions.runsTableHeaderOrderChanged, (state, {newHeaderOrder}) => {
     return {
       ...state,
@@ -625,12 +687,39 @@ const uiReducer: ActionReducer<RunsUiState, Action> = createReducer(
 
 const uiReducers = composeReducers(uiReducer, uiNamespaceContextedReducers);
 
+const combinedReducers = combineReducers<RunsState>({
+  data: dataReducers,
+  ui: uiReducers,
+});
+
 /**
  * Reducers for the experiments.
  */
-export function reducers(state: RunsState | undefined, action: Action) {
-  return combineReducers({
-    data: dataReducers,
-    ui: uiReducers,
-  })(state, action);
+export function reducers(
+  state: RunsState | undefined,
+  action: Action
+): RunsState {
+  const nextState = reduceRunGroups(
+    state,
+    combinedReducers(state, action),
+    action
+  );
+  const {data, ui} = nextState;
+  if (
+    state?.data.defaultRunColorIdForGroupBy ===
+      data.defaultRunColorIdForGroupBy &&
+    state?.data.colorIdToPaletteIndex === data.colorIdToPaletteIndex &&
+    state?.ui.selectionState === ui.selectionState
+  ) {
+    return nextState;
+  }
+  const colorIdToPaletteIndex = allocatePaletteIndices(
+    data.colorIdToPaletteIndex,
+    data.defaultRunColorIdForGroupBy,
+    ui.selectionState,
+    DEFAULT_PALETTE.colors.length
+  );
+  return colorIdToPaletteIndex === data.colorIdToPaletteIndex
+    ? nextState
+    : {...nextState, data: {...data, colorIdToPaletteIndex}};
 }

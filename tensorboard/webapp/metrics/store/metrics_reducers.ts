@@ -368,7 +368,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       tagGroupPageIndex: new Map<string, number>(),
       linkedTimeSelection: null,
       linkedTimeEnabled: false,
-      stepSelectorEnabled: true,
+      stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
       singleSelectionHeaders: [
         {
@@ -749,12 +749,16 @@ const reducer = createReducer(
 
     const isSettingsPaneOpen =
       partialSettings.timeSeriesSettingsPaneOpened ?? state.isSettingsPaneOpen;
-    const stepSelectorEnabled =
-      partialSettings.stepSelectorEnabled ?? state.stepSelectorEnabled;
     const rangeSelectionEnabled =
       partialSettings.rangeSelectionEnabled ?? state.rangeSelectionEnabled;
     const linkedTimeEnabled =
       partialSettings.linkedTimeEnabled ?? state.linkedTimeEnabled;
+    // Range selection and linked time build on the step selector. Settings are
+    // only saved once changed, so either can be saved on its own from when the
+    // step selector was on by default.
+    const stepSelectorEnabled =
+      partialSettings.stepSelectorEnabled ??
+      (state.stepSelectorEnabled || rangeSelectionEnabled || linkedTimeEnabled);
     const singleSelectionHeaders =
       partialSettings.singleSelectionHeaders ?? state.singleSelectionHeaders;
     const rangeSelectionHeaders =
@@ -907,20 +911,35 @@ const reducer = createReducer(
         nextCardList.push(cardId);
       }
 
+      // Open the first groups unless the user already chose what to open here.
+      // Choices persist across log directories, so only those about the groups
+      // at hand count: otherwise a new project starts fully collapsed. A catalog
+      // window reached by scrolling, or narrowed by a tag or plugin filter, does
+      // not start at the first group and must not open anything.
       let tagGroupExpanded = state.tagGroupExpanded;
-      if (state.tagGroupExpanded.size === 0) {
-        const cardListWithMetadata = nextCardList
-          .map((cardId) => {
-            return {...newCardMetadataMap[cardId], cardId};
-          })
-          .filter(Boolean);
-        const cardGroups = tagMetadata.catalog
-          ? tagMetadata.catalog.groups.map(({name}) => ({groupName: name}))
-          : groupCardIdWithMetdata(cardListWithMetadata);
+      const isFromFirstGroup =
+        !tagMetadata.catalog ||
+        (tagMetadata.catalog.groupOffset === 0 &&
+          !state.tagFilter &&
+          state.filteredPluginTypes.size === 0);
+      if (isFromFirstGroup) {
+        const groupNames = tagMetadata.catalog
+          ? tagMetadata.catalog.groups.map(({name}) => name)
+          : groupCardIdWithMetdata(
+              nextCardList.map((cardId) => ({
+                ...newCardMetadataMap[cardId],
+                cardId,
+              }))
+            ).map(({groupName}) => groupName);
 
-        tagGroupExpanded = new Map(state.tagGroupExpanded);
-        for (const group of cardGroups.slice(0, 2)) {
-          tagGroupExpanded.set(group.groupName, true);
+        if (
+          groupNames.length > 0 &&
+          !groupNames.some((name) => state.tagGroupExpanded.has(name))
+        ) {
+          tagGroupExpanded = new Map(state.tagGroupExpanded);
+          for (const name of groupNames.slice(0, 2)) {
+            tagGroupExpanded.set(name, true);
+          }
         }
       }
 

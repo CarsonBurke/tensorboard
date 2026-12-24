@@ -42,8 +42,10 @@ import {Observable, of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
 import {ExperimentAlias} from '../../../experiments/types';
 import * as hparamsActions from '../../../hparams/_redux/hparams_actions';
+import {sideBarToggled} from '../../../core/actions';
 import * as hparamsSelectors from '../../../hparams/_redux/hparams_selectors';
 import {HparamFilter} from '../../../hparams/_redux/types';
+import {runsRankedByMetric} from '../../../runs/actions';
 import * as runsSelectors from '../../../runs/store/runs_selectors';
 import {Run} from '../../../runs/store/runs_types';
 import {buildRun} from '../../../runs/store/testing';
@@ -109,6 +111,7 @@ import {
 } from '../../actions';
 import {PluginType} from '../../data_source';
 import {
+  CardFeatureOverride,
   getCardStateMap,
   getMetricsCardDataMinMax,
   getMetricsCardTimeSelection,
@@ -1045,6 +1048,72 @@ describe('scalar card', () => {
       flush();
     }));
 
+    it('ranks runs when the server can order all of them', fakeAsync(() => {
+      store.overrideSelector(selectors.getRunCatalog, {
+        query: '',
+        runIds: ['run1'],
+        totals: {exp: 1},
+        offset: 0,
+      });
+      provideMockCardRunToSeriesData(
+        selectSpy,
+        PluginType.SCALARS,
+        'card1',
+        {tag: 'eval/acc'} as any,
+        {run1: [{wallTime: 100, value: 1, step: 333}]}
+      );
+      const fixture = createComponent('card1');
+      openOverflowMenu(fixture);
+      overlayContainer
+        .getContainerElement()
+        .querySelector<HTMLButtonElement>('.rank-runs')!
+        .click();
+      flush();
+      expect(dispatchedActions).toContain(
+        runsRankedByMetric({tag: 'eval/acc'})
+      );
+    }));
+
+    it('shows a hidden side bar when it ranks the runs in it', fakeAsync(() => {
+      store.overrideSelector(selectors.getRunCatalog, {
+        query: '',
+        runIds: ['run1'],
+        totals: {exp: 1},
+        offset: 0,
+      });
+      provideMockCardRunToSeriesData(
+        selectSpy,
+        PluginType.SCALARS,
+        'card1',
+        {tag: 'acc'} as any,
+        {run1: [{wallTime: 100, value: 1, step: 333}]}
+      );
+      for (const width of [20, 0]) {
+        store.overrideSelector(selectors.getSideBarWidthInPercent, width);
+        dispatchedActions = [];
+        const fixture = createComponent('card1');
+        openOverflowMenu(fixture);
+        overlayContainer
+          .getContainerElement()
+          .querySelector<HTMLButtonElement>('.rank-runs')!
+          .click();
+        flush();
+        expect(
+          dispatchedActions.filter(({type}) => type === sideBarToggled.type)
+        ).toEqual(width ? [] : [sideBarToggled()]);
+        fixture.destroy();
+      }
+    }));
+
+    it('does not offer to rank runs that the server does not page', fakeAsync(() => {
+      store.overrideSelector(selectors.getRunCatalog, undefined);
+      openOverflowMenu(createComponent('card1'));
+      expect(
+        overlayContainer.getContainerElement().querySelector('.rank-runs')
+      ).toBeNull();
+      flush();
+    }));
+
     it('dispatches metricsSlideoutMenuOpened with mode SINGLE when range disabled for card', fakeAsync(() => {
       store.overrideSelector(
         selectors.getIsScalarColumnCustomizationEnabled,
@@ -1528,19 +1597,14 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Value', 'Step']);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '3 yr'],
-        ['', 'Row 2', '-1000', '1,000', '12/31/20, 12:00 AM', '0'],
+        ['', 'Row 1', '1000', '10'],
+        ['', 'Row 2', '-1000', '1,000'],
       ]);
     }));
 
@@ -1594,30 +1658,16 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Smoothed',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Smoothed', 'Value', 'Step']);
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1e+7', '1e+7', '10', '1/1/20, 12:00 AM', '10 ms'],
+        ['', 'Row 1', '1e+7', '1e+7', '10'],
         // Print the step with comma for readability. The value is yet optimize for
         // readability (we may use the scientific formatting).
-        [
-          '',
-          'Row 2',
-          '-5e-4',
-          '-0.9312',
-          '1,000',
-          '12/31/20, 12:00 AM',
-          '5 sec',
-        ],
+        ['', 'Row 2', '-5e-4', '-0.9312', '1,000'],
       ]);
     }));
 
@@ -1672,15 +1722,10 @@ describe('scalar card', () => {
       const headerCols = fixture.debugElement.queryAll(
         Selector.TOOLTIP_HEADER_COLUMN
       );
-      const headerText = headerCols.map((col) => col.nativeElement.textContent);
-      expect(headerText).toEqual([
-        '',
-        'Run',
-        'Value',
-        'Step',
-        'Time',
-        'Relative',
-      ]);
+      const headerText = headerCols.map((col) =>
+        col.nativeElement.textContent.trim()
+      );
+      expect(headerText).toEqual(['', 'Run', 'Value', 'Step', 'Relative']);
 
       const rows = fixture.debugElement.queryAll(Selector.TOOLTIP_ROW);
       const tableContent = rows.map((row) => {
@@ -1690,9 +1735,53 @@ describe('scalar card', () => {
       });
 
       expect(tableContent).toEqual([
-        ['', 'Row 1', '1000', '10', '1/1/20, 12:00 AM', '10 ms'],
-        ['', 'Row 2', '-1000', '1,000', '1/5/20, 12:00 AM', '5 day'],
+        ['', 'Row 1', '1000', '10', '10 ms'],
+        ['', 'Row 2', '-1000', '1,000', '5 day'],
       ]);
+    }));
+
+    it('states a step all rows share once, and times of the closest row', fakeAsync(() => {
+      store.overrideSelector(selectors.getMetricsScalarSmoothing, 0);
+      const fixture = createComponent('card1');
+      const row = (id: string, wallTime: string, domY: number) =>
+        buildTooltipDatum(
+          {
+            id,
+            type: SeriesType.ORIGINAL,
+            displayName: id,
+            alias: null,
+            visible: true,
+            color: '#00f',
+          },
+          {
+            step: 1000,
+            value: 5,
+            wallTime: new Date(wallTime).getTime(),
+            relativeTimeInMs: 2 * 60 * 60 * 1000,
+          },
+          {x: 0, y: domY}
+        );
+      setTooltipData(fixture, [
+        row('far', '2020-01-01', 90),
+        row('near', '2020-12-31', 10),
+      ]);
+      setCursorLocation(fixture, {x: 0, y: 0}, {x: 0, y: 0});
+      fixture.detectChanges();
+
+      expect(
+        fixture.debugElement
+          .queryAll(Selector.TOOLTIP_HEADER_COLUMN)
+          .map((col) => col.nativeElement.textContent.trim())
+      ).toEqual(['', 'Step 1,000', 'Value']);
+      assertTooltipRows(fixture, [
+        ['', 'far', '5'],
+        ['', 'near', '5'],
+      ]);
+      expect(
+        fixture.debugElement
+          .query(By.css('table.tooltip .closest-details'))
+          .nativeElement.textContent.trim()
+      ).toBe('2 hr in, 12/31/20, 12:00\u202fAM');
     }));
 
     it('renders alias when alias is non-null', fakeAsync(() => {
@@ -1721,8 +1810,8 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', anyString, anyString, anyString, anyString],
-        ['', '50myAlias/Row 2', anyString, anyString, anyString, anyString],
+        ['', 'Row 1', anyString],
+        ['', '50myAlias/Row 2', anyString],
       ]);
     }));
 
@@ -1792,9 +1881,9 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 1', '1000', '10', anyString, anyString],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 1', '1000', '10'],
       ]);
     }));
 
@@ -1864,9 +1953,9 @@ describe('scalar card', () => {
       fixture.detectChanges();
 
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '10', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
+        ['', 'Row 1', '1000', '10'],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 2', '-500', '1,000'],
       ]);
     }));
 
@@ -1948,34 +2037,34 @@ describe('scalar card', () => {
       setCursorLocation(fixture, {x: 500, y: -100}, {x: 50, y: 0});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
 
       setCursorLocation(fixture, {x: 500, y: 600}, {x: 50, y: 80});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
 
       setCursorLocation(fixture, {x: 10000, y: -100}, {x: 1000, y: 20});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 1', '1000', '0', anyString, anyString],
+        ['', 'Row 3', '3', '10,000'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 1', '1000', '0'],
       ]);
 
       // Right between row 1 and row 2. When tied, original order is used.
       setCursorLocation(fixture, {x: 500, y: 250}, {x: 25, y: 50});
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'Row 1', '1000', '0', anyString, anyString],
-        ['', 'Row 2', '-500', '1,000', anyString, anyString],
-        ['', 'Row 3', '3', '10,000', anyString, anyString],
+        ['', 'Row 1', '1000', '0'],
+        ['', 'Row 2', '-500', '1,000'],
+        ['', 'Row 3', '3', '10,000'],
       ]);
     }));
 
@@ -2044,9 +2133,9 @@ describe('scalar card', () => {
       ]);
       fixture.detectChanges();
       assertTooltipRows(fixture, [
-        ['', 'cat', '3', '10,000', anyString, anyString],
-        ['', 'hello', '1000', '0', anyString, anyString],
-        ['', 'world', '-500', '1,000', anyString, anyString],
+        ['', 'cat', '3', '10,000'],
+        ['', 'hello', '1000', '0'],
+        ['', 'world', '-500', '1,000'],
       ]);
     }));
 
@@ -2125,6 +2214,42 @@ describe('scalar card', () => {
         expect(legendRow.nativeElement.textContent.trim()).toBe(
           `${additionalItemsCount} additional items`
         );
+      }));
+
+      it('keeps the closest row, among its neighbors, when limiting rows', fakeAsync(() => {
+        store.overrideSelector(
+          selectors.getMetricsTooltipSort,
+          TooltipSort.ASCENDING
+        );
+        const fixture = createComponent('card1');
+        setTooltipData(
+          fixture,
+          buildTooltipData(TOTAL_TOOLTIP_ITEMS_FOR_TEST).map((datum, i) => ({
+            ...datum,
+            dataPoint: {...datum.dataPoint, y: i},
+            domPoint: {x: 0, y: 10 * i},
+          }))
+        );
+        const namesNear = (y: number) => {
+          setCursorLocation(fixture, {x: 0, y: 0}, {x: 0, y});
+          fixture.detectChanges();
+          expect(
+            fixture.debugElement.queryAll(By.css('.tooltip-row.closest')).length
+          ).toBe(1);
+          return fixture.debugElement
+            .queryAll(By.css('.tooltip-row .name'))
+            .map((name) => name.nativeElement.textContent.trim());
+        };
+
+        expect(namesNear(70)).toEqual([
+          'Row 6',
+          'Row 7',
+          'Row 8',
+          'Row 9',
+          'Row 10',
+        ]);
+        expect(namesNear(0)[0]).toBe('Row 1');
+        expect(namesNear(110)[4]).toBe('Row 12');
       }));
 
       it('shows legend with singular text for 1 additional item', fakeAsync(() => {
@@ -3038,7 +3163,10 @@ describe('scalar card', () => {
 
         expect(
           firstRowContentCells.map((cell) => cell.componentInstance.datum)
-        ).toEqual([data[0].color, data[0].run, data[0].step]);
+        ).toEqual([data[0].color, undefined, data[0].step]);
+        const firstRunName = firstRowContentCells[1].query(By.css('.run'));
+        expect(firstRunName.nativeElement.textContent.trim()).toBe(data[0].run);
+        expect(firstRunName.properties['title']).toBe(data[0].run);
 
         const secondRowContentCells = contentRowComponents[1].queryAll(
           By.directive(ContentCellComponent)
@@ -3048,7 +3176,34 @@ describe('scalar card', () => {
 
         expect(
           secondRowContentCells.map((cell) => cell.componentInstance.datum)
-        ).toEqual([data[1].color, data[1].run, data[1].step]);
+        ).toEqual([data[1].color, undefined, data[1].step]);
+        const secondRunName = secondRowContentCells[1].query(By.css('.run'));
+        expect(secondRunName.nativeElement.textContent.trim()).toBe(
+          data[1].run
+        );
+        expect(secondRunName.properties['title']).toBe(data[1].run);
+      }));
+
+      it('keeps the experiment alias apart from the shortened run name', fakeAsync(() => {
+        selectSpy
+          .withArgs(selectors.getExperimentIdForRunId, {runId: 'run1'})
+          .and.returnValue(of('eid1'));
+        selectSpy
+          .withArgs(selectors.getRun, {runId: 'run1'})
+          .and.returnValue(of(buildRun({name: 'Run1 name'})));
+        store.overrideSelector(selectors.getExperimentIdToExperimentAliasMap, {
+          eid1: {aliasText: 'existing_exp', aliasNumber: 1},
+        });
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+
+        const run = fixture.debugElement.query(
+          By.css('scalar-card-data-table .run')
+        );
+        expect(run.nativeElement.textContent).toBe('1existing_exp/Run1 name');
+        expect(run.query(By.css('.run-name')).nativeElement.textContent).toBe(
+          'Run1 name'
+        );
       }));
 
       it('does not project smoothed column when smoothing is disabled', fakeAsync(() => {
@@ -4887,6 +5042,62 @@ describe('scalar card', () => {
         expect(prospectiveFob).toBeDefined();
         expect(cardFobController.prospectiveFobWrapper).toBeDefined();
         expect(cardFobController.prospectiveStep).toEqual(1);
+      }));
+
+      it('shows and hides the data table from the overflow menu', fakeAsync(() => {
+        store.overrideSelector(getMetricsCardTimeSelection, undefined);
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+        const clickMenuItem = () => {
+          openOverflowMenu(fixture);
+          const item = overlayContainer
+            .getContainerElement()
+            .querySelector<HTMLButtonElement>('.toggle-data-table')!;
+          const label = item.querySelector('span')!.textContent!.trim();
+          item.click();
+          fixture.detectChanges();
+          flush();
+          return label;
+        };
+
+        expect(clickMenuItem()).toBe('Show data table');
+        expect(dispatchedActions).toEqual([
+          metricsCardStateUpdated({
+            cardId: 'card1',
+            settings: {
+              stepSelectionOverride: CardFeatureOverride.OVERRIDE_AS_ENABLED,
+            },
+          }),
+        ]);
+
+        store.overrideSelector(getMetricsCardTimeSelection, {
+          start: {step: 30},
+          end: null,
+        });
+        store.refreshState();
+        fixture.detectChanges();
+        expect(clickMenuItem()).toBe('Hide data table');
+        expect(dispatchedActions).toContain(
+          stepSelectorToggled({
+            cardId: 'card1',
+            affordance: TimeSelectionToggleAffordance.FOB_DESELECT,
+          })
+        );
+      }));
+
+      it('leaves the data table to the settings while linked time is on', fakeAsync(() => {
+        store.overrideSelector(getMetricsLinkedTimeEnabled, true);
+        // No step has been picked yet, as after a reload.
+        store.overrideSelector(getMetricsLinkedTimeSelection, null);
+        const fixture = createComponent('card1');
+        fixture.detectChanges();
+        openOverflowMenu(fixture);
+
+        expect(
+          overlayContainer
+            .getContainerElement()
+            .querySelector('.toggle-data-table')
+        ).toBeNull();
       }));
 
       it('dispatches timeSelectionChanged actions when fob is added by clicking prospective fob', fakeAsync(() => {

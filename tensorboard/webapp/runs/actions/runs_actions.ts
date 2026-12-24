@@ -18,7 +18,14 @@ limitations under the License.
 
 import {createAction, props} from '@ngrx/store';
 import {Run} from '../data_source/runs_data_source_types';
-import {ExperimentIdToRuns, GroupBy, RunCatalog} from '../types';
+import {
+  ExperimentIdToRuns,
+  GroupBy,
+  RunCatalog,
+  RunMetricOptions,
+  SavedRunGroup,
+  UngroupedRunView,
+} from '../types';
 import {ColumnHeader, SortingInfo} from '../../widgets/data_table/types';
 
 /**
@@ -143,7 +150,71 @@ export const runsTableSortingInfoChanged = createAction(
   props<{sortingInfo: SortingInfo}>()
 );
 
+/** Shows the latest value of a scalar tag for every run, best first. */
+export const runsRankedByMetric = createAction(
+  '[Runs] Runs Ranked By Metric',
+  props<{tag: string}>()
+);
+
+/** Looks for scalar tags whose values the runs table could show. */
+export const runMetricSearchChanged = createAction(
+  '[Runs] Run Metric Search Changed',
+  props<{query: string}>()
+);
+
+export const runMetricOptionsLoaded = createAction(
+  '[Runs] Run Metric Options Loaded',
+  props<{options: RunMetricOptions}>()
+);
+
+export const runMetricSearchFailed = createAction(
+  '[Runs] Run Metric Search Failed'
+);
+
+/** Puts back the metric columns of an earlier visit. */
+export const runMetricColumnsRestored = createAction(
+  '[Runs] Run Metric Columns Restored',
+  props<{tags: string[]}>()
+);
+
 export const runCatalogWindowChanged = createAction(
   '[Runs] Catalog Window Changed',
   props<{offset: number; limit: number}>()
+);
+
+/** Saves the current run filter as a group and switches to it. */
+export const runGroupSaved = createAction('[Runs] Run Group Saved');
+
+/** Switches to a saved group, or back to the ungrouped view. */
+export const runGroupActivated = createAction(
+  '[Runs] Run Group Activated',
+  props<{groupId: string | null}>()
+);
+
+export const runGroupEdited = createAction(
+  '[Runs] Run Group Edited',
+  props<{groupId: string; name: string; regex: string}>()
+);
+
+export const runGroupDeleted = createAction(
+  '[Runs] Run Group Deleted',
+  props<{groupId: string}>()
+);
+
+/** Every run that matches `regex`, the filter of a group, is known. */
+export const runGroupMatchesLoaded = createAction(
+  '[Runs] Run Group Matches Loaded',
+  props<{groupId: string; regex: string; runIds: string[]}>()
+);
+
+export const runGroupsHydrated = createAction(
+  '[Runs] Run Groups Hydrated',
+  props<{
+    groups: SavedRunGroup[];
+    activeGroupId: string | null;
+    /** What to return to from the active group, if it was stored. */
+    ungroupedView?: UngroupedRunView;
+    /** Whether they changed in another tab, instead of being restored here. */
+    isFromAnotherTab: boolean;
+  }>()
 );

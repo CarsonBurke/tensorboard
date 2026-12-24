@@ -38,7 +38,6 @@ import {Action, Store} from '@ngrx/store';
 import {MockStore, provideMockStore} from '@ngrx/store/testing';
 import {of, ReplaySubject} from 'rxjs';
 import {State} from '../../../app_state';
-import {manualReload} from '../../../core/actions';
 import {CustomizationModule} from '../../../customization/customization_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import * as selectors from '../../../selectors';
@@ -923,6 +922,43 @@ describe('metrics main view', () => {
           ]
         ).toBe('');
       });
+    });
+  });
+
+  describe('without any cards', () => {
+    const byCss = By.css('metrics-card-groups .no-cards');
+
+    beforeEach(() => {
+      store.overrideSelector(selectors.getNonEmptyCardIdsWithMetadata, []);
+    });
+
+    it('says why there is nothing to show', () => {
+      store.overrideSelector(
+        common_selectors.getNoCardsReason,
+        common_selectors.NoCardsReason.NO_RUNS_SELECTED
+      );
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(byCss).nativeElement.textContent
+      ).toContain('No runs selected');
+
+      store.overrideSelector(
+        common_selectors.getNoCardsReason,
+        common_selectors.NoCardsReason.SELECTED_RUNS_FILTERED_OUT
+      );
+      store.refreshState();
+      fixture.detectChanges();
+      expect(
+        fixture.debugElement.query(byCss).nativeElement.textContent
+      ).toContain('hide every selected run');
+    });
+
+    it('says nothing while the reason is unknown', () => {
+      store.overrideSelector(common_selectors.getNoCardsReason, null);
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+      expect(fixture.debugElement.query(byCss)).toBeNull();
     });
   });
 
@@ -1839,16 +1875,13 @@ describe('metrics main view', () => {
       return fixture.debugElement.query(By.directive(directive));
     }
 
-    it('shows an empty message only when there are no pinned cards', () => {
+    it('takes no space until a card is pinned', () => {
       store.overrideSelector(common_selectors.getRenderablePinnedCards, []);
       const fixture = TestBed.createComponent(MainViewContainer);
       fixture.detectChanges();
 
-      const emptyMessage = 'Pin cards for a quick view and comparison';
       const pinnedViewDebugEl = queryDirective(fixture, PinnedViewContainer);
-      expect(pinnedViewDebugEl.nativeElement.textContent).toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.nativeElement.textContent.trim()).toBe('');
 
       store.overrideSelector(common_selectors.getRenderablePinnedCards, [
         {cardId: 'card1', ...createCardMetadata()},
@@ -1856,9 +1889,7 @@ describe('metrics main view', () => {
       store.refreshState();
       fixture.detectChanges();
 
-      expect(pinnedViewDebugEl.nativeElement.textContent).not.toContain(
-        emptyMessage
-      );
+      expect(pinnedViewDebugEl.nativeElement.textContent).toContain('Pinned');
     });
 
     it('shows pinned card copies', () => {
@@ -1961,6 +1992,9 @@ describe('metrics main view', () => {
         fixture.detectChanges();
 
         store.overrideSelector(selectors.getLastPinnedCardTime, 100);
+        store.overrideSelector(common_selectors.getRenderablePinnedCards, [
+          {cardId: 'card1', ...createCardMetadata()},
+        ]);
         store.refreshState();
         fixture.detectChanges();
 
@@ -2517,12 +2551,9 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(chartSync.isSyncZoomEnabled()).toBeTrue();
     expect(syncBtn.attributes['aria-pressed']).toBe('true');
 
-    // Keyboard shortcuts: x toggles sync zoom, r reloads, l toggles log scale, z resets card, Shift+Z resets all.
+    // Keyboard shortcuts: x toggles sync zoom, l toggles log scale, z resets card, Shift+Z resets all.
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'x'}));
     expect(chartSync.isSyncZoomEnabled()).toBeFalse();
-
-    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'r'}));
-    expect(dispatchedActions).toContain(manualReload());
 
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'l'}));
     expect(toggleLogSpy).toHaveBeenCalledTimes(1);
@@ -2530,31 +2561,18 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'z'}));
     expect(resetZoomSpy).toHaveBeenCalledTimes(1);
 
-    // '/' focuses tag filter input inside the view, 'f' focuses run filter input.
-    const tagFilterHost = fixture.nativeElement.querySelector(
-      'metrics-tag-filter'
-    ) as HTMLElement;
-    const tagInput = document.createElement('input');
-    tagFilterHost.appendChild(tagInput);
-    const runTable = document.createElement('runs-data-table');
-    const runFilterWrap = document.createElement('div');
-    runFilterWrap.className = 'run-filter';
-    const runInput = document.createElement('input');
-    runFilterWrap.appendChild(runInput);
-    runTable.appendChild(runFilterWrap);
-    document.body.appendChild(runTable);
-    try {
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
-      expect(document.activeElement).toBe(tagInput);
-      tagInput.blur();
+    // ']' toggles the settings pane.
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: ']'}));
+    expect(dispatchedActions).toContain(actions.metricsSettingsPaneToggled());
 
-      document.dispatchEvent(new KeyboardEvent('keydown', {key: 'f'}));
-      expect(document.activeElement).toBe(runInput);
-      runInput.blur();
-    } finally {
-      tagInput.remove();
-      runTable.remove();
-    }
+    // '/' focuses tag filter input inside the view.
+    const tagInput = document.createElement('input');
+    fixture.nativeElement
+      .querySelector('metrics-tag-filter')
+      .appendChild(tagInput);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: '/'}));
+    expect(document.activeElement).toBe(tagInput);
+    tagInput.remove();
 
     document.dispatchEvent(
       new KeyboardEvent('keydown', {key: 'Z', shiftKey: true})
@@ -2563,18 +2581,13 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     expect(dispatchedActions).toContain(actions.allCardViewBoxesReset());
 
     // Modifier keys and key repeat are ignored.
-    const reloadCountBefore = dispatchedActions.filter(
-      (a) => a.type === manualReload.type
-    ).length;
     document.dispatchEvent(
-      new KeyboardEvent('keydown', {key: 'r', ctrlKey: true})
+      new KeyboardEvent('keydown', {key: 'x', ctrlKey: true})
     );
     document.dispatchEvent(
-      new KeyboardEvent('keydown', {key: 'r', repeat: true})
+      new KeyboardEvent('keydown', {key: 'x', repeat: true})
     );
-    expect(
-      dispatchedActions.filter((a) => a.type === manualReload.type).length
-    ).toBe(reloadCountBefore);
+    expect(chartSync.isSyncZoomEnabled()).toBeFalse();
 
     // Shortcuts are ignored when a dialog backdrop is open.
     const dialog = document.createElement('div');

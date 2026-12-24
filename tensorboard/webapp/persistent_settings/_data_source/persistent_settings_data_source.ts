@@ -16,10 +16,14 @@ import {Injectable} from '@angular/core';
 import {EMPTY, Observable, of} from 'rxjs';
 import {map, tap} from 'rxjs/operators';
 import {ColumnHeader} from '../../widgets/data_table/types';
-import {BackendSettings, PersistableSettings, ThemeValue} from './types';
+import {
+  BackendSettings,
+  GLOBAL_LOCAL_STORAGE_KEY,
+  PersistableSettings,
+  ThemeValue,
+} from './types';
 
 const LEGACY_METRICS_LOCAL_STORAGE_KEY = '_tb_global_settings.timeseries';
-const GLOBAL_LOCAL_STORAGE_KEY = '_tb_global_settings';
 const NOTIFICATION_LAST_READ_TIME_KEY = 'notificationLastReadTimestamp';
 
 /** Updates context menu related properties for given headers.
@@ -97,6 +101,10 @@ export class OSSSettingsConverter extends SettingsConverter<
     if (settings.sideBarWidthInPercent !== undefined) {
       serializableSettings.sideBarWidthInPercent =
         settings.sideBarWidthInPercent;
+    }
+    if (settings.sideBarRestoredWidthInPercent !== undefined) {
+      serializableSettings.sideBarRestoredWidthInPercent =
+        settings.sideBarRestoredWidthInPercent;
     }
     if (settings.timeSeriesSettingsPaneOpened !== undefined) {
       serializableSettings.timeSeriesSettingsPaneOpened =
@@ -213,6 +221,14 @@ export class OSSSettingsConverter extends SettingsConverter<
       typeof backendSettings.sideBarWidthInPercent === 'number'
     ) {
       settings.sideBarWidthInPercent = backendSettings.sideBarWidthInPercent;
+    }
+
+    if (
+      backendSettings.hasOwnProperty('sideBarRestoredWidthInPercent') &&
+      typeof backendSettings.sideBarRestoredWidthInPercent === 'number'
+    ) {
+      settings.sideBarRestoredWidthInPercent =
+        backendSettings.sideBarRestoredWidthInPercent;
     }
 
     if (

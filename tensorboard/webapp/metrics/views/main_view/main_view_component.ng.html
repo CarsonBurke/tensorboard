@@ -16,7 +16,7 @@ limitations under the License.
 -->
 <div class="toolbar">
   <metrics-tag-filter></metrics-tag-filter>
-  <mat-button-toggle-group class="filter-view" multiple appearance="standard">
+  <div class="filter-view" role="group" aria-label="Card types">
     <button
       mat-button
       class="filter-view-button"
@@ -45,7 +45,7 @@ limitations under the License.
       [attr.aria-checked]="filteredPluginTypes.has(PluginType.IMAGES)"
       (click)="onPluginTypeToggled.emit(PluginType.IMAGES)"
     >
-      Image
+      Images
     </button>
     <button
       mat-button
@@ -55,49 +55,42 @@ limitations under the License.
       [attr.aria-checked]="filteredPluginTypes.has(PluginType.HISTOGRAMS)"
       (click)="onPluginTypeToggled.emit(PluginType.HISTOGRAMS)"
     >
-      Histogram
-    </button>
-  </mat-button-toggle-group>
-  <div class="chart-sync-controls">
-    <button
-      mat-button
-      class="chart-sync-button sync-zoom-button"
-      [class.active]="syncZoomEnabled"
-      [attr.aria-pressed]="syncZoomEnabled"
-      aria-label="Sync X-axis zoom across charts"
-      title="Sync X-axis zoom across charts (x)"
-      (click)="onSyncZoomToggled.emit()"
-    >
-      Sync X
-    </button>
-    <button
-      mat-button
-      class="chart-sync-button reset-zoom-button"
-      aria-label="Reset zoom on all charts"
-      title="Reset zoom on all charts (Shift+Z)"
-      (click)="onResetAllZooms.emit()"
-    >
-      Reset zoom
+      Histograms
     </button>
   </div>
+  <button
+    mat-button
+    class="sync-zoom-button"
+    [attr.aria-pressed]="syncZoomEnabled"
+    aria-label="Sync X-axis zoom across charts"
+    title="Sync X-axis zoom across charts (x)"
+    (click)="onSyncZoomToggled.emit()"
+  >
+    Sync X
+  </button>
+  <button
+    mat-button
+    class="reset-zoom-button"
+    aria-label="Reset zoom on all charts"
+    title="Reset zoom on all charts (Shift+Z)"
+    (click)="onResetAllZooms.emit()"
+  >
+    Reset zoom
+  </button>
   <tb-customization [customizableComponent]="customShareButton">
   </tb-customization>
-  <div class="right-items">
-    <button
-      mat-stroked-button
-      [ngClass]="{
-        'checked': isSidepaneOpen,
-        'settings-button': true
-      }"
-      i18n-aria-label="Label on a toolbar button to toggle the settings side pane."
-      aria-label="Toggle settings side pane"
-      [attr.aria-pressed]="isSidepaneOpen"
-      (click)="onSettingsButtonClicked.emit()"
-    >
-      <mat-icon svgIcon="settings_24px"></mat-icon>
-      Settings
-    </button>
-  </div>
+  <button
+    mat-button
+    class="settings-button"
+    i18n-aria-label="Label on a toolbar button to toggle the settings side pane."
+    aria-label="Toggle settings side pane"
+    title="Toggle settings (])"
+    [attr.aria-pressed]="isSidepaneOpen"
+    (click)="onSettingsButtonClicked.emit()"
+  >
+    <mat-icon svgIcon="settings_24px"></mat-icon>
+    Settings
+  </button>
 </div>
 <div class="split-content">
   <div cdkScrollable [class.main]="true" [class.filter-view]="showFilteredView">

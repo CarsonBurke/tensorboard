@@ -16,6 +16,9 @@ limitations under the License.
 import {TooltipSort} from '../../metrics/types';
 import {ColumnHeader} from '../../widgets/data_table/types';
 
+// Where `BackendSettings` are kept in local storage.
+export const GLOBAL_LOCAL_STORAGE_KEY = '_tb_global_settings';
+
 export enum ThemeValue {
   BROWSER_DEFAULT = 'browser_default',
   LIGHT = 'light',
@@ -42,6 +45,7 @@ export declare interface BackendSettings {
   darkTheme?: DarkThemeStorageId;
   notificationLastReadTimeInMs?: number;
   sideBarWidthInPercent?: number;
+  sideBarRestoredWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
   stepSelectorEnabled?: boolean;
@@ -71,6 +75,7 @@ export interface PersistableSettings {
   darkThemeId?: DarkThemeStorageId;
   notificationLastReadTimeInMs?: number;
   sideBarWidthInPercent?: number;
+  sideBarRestoredWidthInPercent?: number;
   timeSeriesSettingsPaneOpened?: boolean;
   timeSeriesCardMinWidth?: number | null;
   stepSelectorEnabled?: boolean;

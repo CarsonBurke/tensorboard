@@ -31,6 +31,7 @@ import {
   CARD_RETENTION_VIEWPORTS,
 } from '../card_renderer/card_lazy_loader';
 import {CardGroup} from '../metrics_view_types';
+import {NoCardsReason} from './common_selectors';
 
 export interface CatalogGroupView {
   groupOffset: number;
@@ -237,6 +238,34 @@ export class CatalogScrollWindow {
       ></metrics-card-grid>
     </div>
     <div
+      *ngIf="!cardGroups.length && noCardsReason !== null"
+      class="no-cards"
+      role="status"
+      [ngSwitch]="noCardsReason"
+    >
+      <ng-container *ngSwitchCase="NoCardsReason.NO_RUNS_SELECTED">
+        <div class="title">No runs selected</div>
+        <div>
+          Select runs in the table to see their charts. Press <kbd>f</kbd> to
+          filter runs.
+        </div>
+      </ng-container>
+      <ng-container *ngSwitchCase="NoCardsReason.SELECTED_RUNS_FILTERED_OUT">
+        <div class="title">The run filters hide every selected run</div>
+        <div>Change the filters, or select runs that match them.</div>
+      </ng-container>
+      <ng-container *ngSwitchCase="NoCardsReason.NO_DATA_OF_CHOSEN_TYPES">
+        <div class="title">No data of this type</div>
+        <div>Choose All above to see what the selected runs have logged.</div>
+      </ng-container>
+      <ng-container *ngSwitchCase="NoCardsReason.NO_DATA">
+        <div class="title">No data to show</div>
+        <div>
+          The selected runs have not logged any scalars, images or histograms.
+        </div>
+      </ng-container>
+    </div>
+    <div
       class="catalog-spacer"
       aria-hidden="true"
       [style.height.px]="afterHeight"
@@ -249,8 +278,10 @@ export class CardGroupsComponent {
   @Input() cardGroups: CatalogCardGroup[] = [];
   @Input() cardObserver!: CardObserver;
   @Input() catalog: CatalogGroupView | null = null;
+  @Input() noCardsReason: NoCardsReason | null = null;
   @Output() viewportChanged = new EventEmitter<MetricsCatalogViewport>();
 
+  readonly NoCardsReason = NoCardsReason;
   beforeHeight = 0;
   afterHeight = 0;
   private columns = 1;

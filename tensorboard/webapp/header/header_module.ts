@@ -16,6 +16,7 @@ limitations under the License.
 import {CommonModule} from '@angular/common';
 import {NgModule} from '@angular/core';
 import {MatButtonModule} from '@angular/material/button';
+import {MatDialogModule} from '@angular/material/dialog';
 import {MatIconModule} from '@angular/material/icon';
 import {MatMenuModule} from '@angular/material/menu';
 import {MatSelectModule} from '@angular/material/select';
@@ -29,6 +30,8 @@ import {HeaderComponent} from './header_component';
 import {PluginSelectorComponent} from './plugin_selector_component';
 import {PluginSelectorContainer} from './plugin_selector_container';
 import {ReloadContainer} from './reload_container';
+import {ShortcutsButtonComponent} from './shortcuts_button_component';
+import {ShortcutsDialogComponent} from './shortcuts_dialog_component';
 
 @NgModule({
   declarations: [
@@ -38,6 +41,8 @@ import {ReloadContainer} from './reload_container';
     PluginSelectorComponent,
     PluginSelectorContainer,
     ReloadContainer,
+    ShortcutsButtonComponent,
+    ShortcutsDialogComponent,
   ],
   exports: [
     DarkModeToggleContainer,
@@ -48,6 +53,7 @@ import {ReloadContainer} from './reload_container';
   providers: [],
   imports: [
     MatButtonModule,
+    MatDialogModule,
     MatIconModule,
     MatTabsModule,
     MatToolbarModule,

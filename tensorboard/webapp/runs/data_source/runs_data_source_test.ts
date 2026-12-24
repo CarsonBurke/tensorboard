@@ -62,6 +62,64 @@ describe('TBRunsDataSource test', () => {
     });
   });
 
+  it('fetches the latest values of scalars with either method', () => {
+    const page = {
+      query: '',
+      offset: 0,
+      limit: 25,
+      sortBy: 'metric' as const,
+      metricTags: ['loss/total', 'acc'],
+      sortMetricTag: 'acc',
+      descending: false,
+    };
+    const response = {
+      runs: [
+        {name: 'a', start_time: 1, metrics: {acc: 0.5, 'loss/total': 2}},
+        {name: 'b', start_time: 1, metrics: {acc: 'Infinity'}},
+        {name: 'c', start_time: 1, metrics: {}},
+      ],
+      total: 3,
+    };
+    const result = jasmine.createSpy();
+    dataSource.fetchRunsPage!('exp1', page).subscribe(result);
+    const get = httpMock.expectOne(({url}) =>
+      url.startsWith('/experiment/exp1/data/runs')
+    );
+    expect(get.request.method).toBe('GET');
+    const {searchParams} = new URL(get.request.urlWithParams, 'http://tb');
+    expect(searchParams.getAll('metric')).toEqual(['loss/total', 'acc']);
+    expect(searchParams.get('sort_metric')).toBe('acc');
+    get.flush(response);
+    dataSource.fetchRunsPage!('exp1', {...page, names: ['a']}).subscribe();
+    const post = httpMock.expectOne('/experiment/exp1/data/runs');
+    expect(post.request.body).toEqual(
+      jasmine.objectContaining({
+        metric: ['loss/total', 'acc'],
+        sort_metric: 'acc',
+      })
+    );
+    post.flush(response);
+
+    expect(result).toHaveBeenCalledOnceWith({
+      runs: [
+        {
+          id: 'exp1/a',
+          name: 'a',
+          startTime: 1,
+          latestValues: {acc: 0.5, 'loss/total': 2},
+        },
+        {
+          id: 'exp1/b',
+          name: 'b',
+          startTime: 1,
+          latestValues: {acc: Infinity},
+        },
+        {id: 'exp1/c', name: 'c', startTime: 1, latestValues: {}},
+      ],
+      total: 3,
+    });
+  });
+
   describe('fetchRuns', () => {
     it('fetches from "/experiment/${experimentId}/data/runs"', fakeAsync(() => {
       const results = jasmine.createSpy();

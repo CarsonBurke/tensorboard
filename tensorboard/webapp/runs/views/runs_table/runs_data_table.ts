@@ -41,15 +41,24 @@ import {
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {DataLoadState} from '../../../types/data';
+import {isValidRegex} from '../../../util/matcher';
 import {memoize} from '../../../util/memoize';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
-const ROW_HEIGHT_IN_PX = 48;
+const ROW_HEIGHT_IN_PX = 32;
 const OVERSCAN_ROWS = 10;
 const INITIAL_RENDERED_ROWS = 50;
 // Browser layout engines cannot represent arbitrarily tall scroll elements.
 // Compress only the empty scroll canvas, never the rendered row height.
 const MAX_SCROLL_HEIGHT_IN_PX = 10_000_000;
+
+/** Whether the column has the values of a metric or hyperparameter. */
+function isProperty({type}: ColumnHeader): boolean {
+  return (
+    type === ColumnHeaderType.RUN_METRIC || type === ColumnHeaderType.HPARAM
+  );
+}
 
 @Component({
   standalone: false,
@@ -65,6 +74,8 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() experimentIds!: string[];
   @Input() regexFilter!: string;
   @Input() selectableColumns!: ColumnHeader[];
+  @Input() numMetricsFound = 0;
+  @Input() metricSearchState = DataLoadState.LOADED;
   @Input() numColumnsLoaded!: number;
   @Input() numColumnsToLoad!: number;
   @Input() loading!: boolean;
@@ -94,6 +105,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     @Optional() private readonly ngZone?: NgZone
   ) {}
 
+  readonly isProperty = isProperty;
   ColumnHeaderType = ColumnHeaderType;
   SortingOrder = SortingOrder;
   runStartTimeSortKey = RUN_START_TIME_SORT_KEY;
@@ -101,6 +113,9 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   visibleData: TableData[] = [];
   topSpacerHeightInPx = 0;
   bottomSpacerHeightInPx = 0;
+  isRegexFilterValid = true;
+  runCountLabel = '';
+  selectAllLabel = '';
 
   private renderedData: TableData[] | null = null;
   private renderedStart = -1;
@@ -120,9 +135,10 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   }>();
   @Output() addColumn = new EventEmitter<AddColumnEvent>();
   @Output() removeColumn = new EventEmitter<ColumnHeader>();
-  @Output() onSelectionDblClick = new EventEmitter<string>();
+  @Output() onOnlyRunSelected = new EventEmitter<string>();
   @Output() addFilter = new EventEmitter<FilterAddedEvent>();
   @Output() loadAllColumns = new EventEmitter<null>();
+  @Output() columnSearchChanged = new EventEmitter<string>();
 
   // Columns must be memoized to stop needless re-rendering of the content and headers in these
   // columns. This has been known to cause problems with the controls in these columns,
@@ -130,6 +146,8 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   extendHeaders = memoize(this.internalExtendHeaders);
 
   private internalExtendHeaders(headers: ColumnHeader[]) {
+    // The color comes right after the checkbox that turns it on, where it stays
+    // visible however long the names and however many the columns.
     return ([] as Array<ColumnHeader>).concat(
       [
         {
@@ -138,16 +156,30 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
           type: ColumnHeaderType.CUSTOM,
           enabled: true,
         },
-      ],
-      headers,
-      [
         {
           name: 'color',
           displayName: '',
           type: ColumnHeaderType.COLOR,
           enabled: true,
         },
-      ]
+      ],
+      // Zero-width spaces let a long title break between its words.
+      headers.map((header) =>
+        isProperty(header)
+          ? {
+              ...header,
+              displayName: header.displayName.replace(/[_.-]/g, '$&\u200b'),
+            }
+          : header
+      )
+    );
+  }
+
+  /** Whether the runs are in one of the orders of the menu of the run column. */
+  isSortedByRun(): boolean {
+    return (
+      this.sortingInfo.name === 'run' ||
+      this.sortingInfo.name === RUN_START_TIME_SORT_KEY
     );
   }
 
@@ -196,6 +228,35 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     ) {
       this.updateVisibleData();
     }
+    if (changes['regexFilter']) {
+      this.isRegexFilterValid = isValidRegex(this.regexFilter ?? '');
+    }
+    if (
+      changes['data'] ||
+      changes['catalog'] ||
+      changes['regexFilter'] ||
+      changes['showSelectedOnly']
+    ) {
+      this.updateRunCountLabels();
+    }
+  }
+
+  /**
+   * States how many runs the list holds, which is also how many the header
+   * checkbox acts on. In paged mode that is far more than the rows loaded.
+   */
+  private updateRunCountLabels() {
+    const count = this.catalog
+      ? Object.values(this.catalog.totals).reduce((sum, n) => sum + n, 0)
+      : this.data?.length ?? 0;
+    const runs = `${count.toLocaleString()} ${count === 1 ? 'run' : 'runs'}`;
+    const matching = this.regexFilter ? 'matching ' : '';
+    this.runCountLabel = this.regexFilter
+      ? `${count.toLocaleString()} ${count === 1 ? 'match' : 'matches'}`
+      : runs;
+    this.selectAllLabel = `Toggle all ${count.toLocaleString()} ${matching}${
+      count === 1 ? 'run' : 'runs'
+    }`;
   }
 
   ngOnDestroy() {
@@ -328,53 +389,46 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   selectionClick(event: MouseEvent, runId: string) {
-    // Keyboard activation has detail 0; the first mouse click has detail 1.
-    if (event.detail <= 1) {
-      if (
-        event.shiftKey &&
-        this.lastClickedRunId !== null &&
-        this.lastClickedRunId !== runId &&
-        this.data?.length
-      ) {
-        const anchorIndex = this.data.findIndex(
-          (row) => row.id === this.lastClickedRunId
-        );
-        const targetIndex = this.data.findIndex((row) => row.id === runId);
-        if (anchorIndex !== -1 && targetIndex !== -1) {
-          event.preventDefault();
-          const start = Math.min(anchorIndex, targetIndex);
-          const end = Math.max(anchorIndex, targetIndex);
-          const targetSelected = this.lastClickedTargetSelected;
-          const idsToToggle: string[] = [];
-          for (let i = start; i <= end; i++) {
-            const row = this.data[i];
-            if (Boolean(row['selected']) !== targetSelected) {
-              idsToToggle.push(row.id);
-            }
+    if (
+      event.shiftKey &&
+      this.lastClickedRunId !== null &&
+      this.lastClickedRunId !== runId &&
+      this.data?.length
+    ) {
+      const anchorIndex = this.data.findIndex(
+        (row) => row.id === this.lastClickedRunId
+      );
+      const targetIndex = this.data.findIndex((row) => row.id === runId);
+      if (anchorIndex !== -1 && targetIndex !== -1) {
+        event.preventDefault();
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        const targetSelected = this.lastClickedTargetSelected;
+        const idsToToggle: string[] = [];
+        for (let i = start; i <= end; i++) {
+          const row = this.data[i];
+          if (Boolean(row['selected']) !== targetSelected) {
+            idsToToggle.push(row.id);
           }
-          this.lastClickedRunId = runId;
-          if (idsToToggle.length > 0) {
-            this.onRangeSelectionToggle.emit(idsToToggle);
-          }
-          return;
         }
+        this.lastClickedRunId = runId;
+        if (idsToToggle.length > 0) {
+          this.onRangeSelectionToggle.emit(idsToToggle);
+        }
+        return;
       }
-
-      const clickedRow = this.data?.find((row) => row.id === runId);
-      this.lastClickedRunId = runId;
-      this.lastClickedTargetSelected = !Boolean(clickedRow?.['selected']);
-      this.onSelectionToggle.emit(runId);
-      return;
     }
 
-    // Keep later clicks from toggling the controlled checkbox away from the
-    // single-run selection produced by a double click.
-    event.preventDefault();
-    if (event.detail === 2) {
-      this.lastClickedRunId = runId;
-      this.lastClickedTargetSelected = true;
-      this.onSelectionDblClick.emit(runId);
-    }
+    const clickedRow = this.data?.find((row) => row.id === runId);
+    this.lastClickedRunId = runId;
+    this.lastClickedTargetSelected = !Boolean(clickedRow?.['selected']);
+    this.onSelectionToggle.emit(runId);
+  }
+
+  selectOnly(runId: string) {
+    this.lastClickedRunId = runId;
+    this.lastClickedTargetSelected = true;
+    this.onOnlyRunSelected.emit(runId);
   }
 
   allRowsSelected() {
@@ -389,7 +443,9 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     this.onAllSelectionToggle.emit(this.data?.map((row) => row.id));
   }
 
-  onFilterKeyUp(event: KeyboardEvent) {
+  // `input` rather than a key event: pasting, dropping, cutting from the context
+  // menu and input methods all change the text without a key press.
+  onFilterInput(event: Event) {
     const input = event.target! as HTMLInputElement;
     this.onRegexFilterChange.emit(input.value);
   }

@@ -15,6 +15,7 @@ limitations under the License.
 import {stateRehydratedFromUrl} from '../../app_routing/actions/app_routing_actions';
 import {RouteKind} from '../../app_routing/types';
 import {persistentSettingsLoaded} from '../../persistent_settings';
+import {LoadingMechanismType, PluginMetadata} from '../../types/api';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {runsTableFullScreenToggled} from '../actions';
@@ -203,8 +204,7 @@ describe('core reducer', () => {
 
   describe('#pluginsListingLoaded', () => {
     beforeEach(() => {
-      // Angular's zonejs installs mock clock by default. No need for another.
-      jasmine.clock().mockDate(new Date(1000));
+      spyOn(Date, 'now').and.returnValue(1000);
     });
 
     it('sets plugins with the payload', () => {
@@ -326,7 +326,69 @@ describe('core reducer', () => {
         });
       });
 
-      it('noops when polymerRuns are not loaded', () => {
+      describe('when polymerRuns have not been requested', () => {
+        function load(loadingMechanism: PluginMetadata['loading_mechanism']) {
+          const state = createCoreState({
+            activePlugin: 'foo',
+            coreDataLoadState: {
+              state: DataLoadState.LOADING,
+              lastLoadedTimeInMs: null,
+            },
+            polymerRunsLoadState: {
+              state: DataLoadState.NOT_LOADED,
+              lastLoadedTimeInMs: null,
+            },
+          });
+          return reducers(
+            state,
+            actions.pluginsListingLoaded({
+              plugins: {
+                foo: buildPluginMetadata({loading_mechanism: loadingMechanism}),
+              },
+            })
+          ).coreDataLoadState;
+        }
+
+        it('sets state to LOADED when the active plugin has no use for them', () => {
+          expect(load({type: LoadingMechanismType.NG_COMPONENT})).toEqual({
+            state: DataLoadState.LOADED,
+            lastLoadedTimeInMs: 1000,
+          });
+        });
+
+        it('keeps LOADING when the active plugin is about to request them', () => {
+          expect(
+            load({
+              type: LoadingMechanismType.CUSTOM_ELEMENT,
+              element_name: 'tf-foo',
+            })
+          ).toEqual({state: DataLoadState.LOADING, lastLoadedTimeInMs: null});
+        });
+      });
+
+      it('keeps LOADING while polymerRuns are loading', () => {
+        const state = createCoreState({
+          coreDataLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+          polymerRunsLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+        });
+        const nextState = reducers(
+          state,
+          actions.pluginsListingLoaded({plugins: createPluginsListing()})
+        );
+
+        expect(nextState.coreDataLoadState).toEqual({
+          state: DataLoadState.LOADING,
+          lastLoadedTimeInMs: 3,
+        });
+      });
+
+      it('noops when polymerRuns failed to load', () => {
         const state = createCoreState({
           pluginsListLoaded: {
             lastLoadedTimeInMs: null,
@@ -523,6 +585,26 @@ describe('core reducer', () => {
           lastLoadedTimeInMs: null,
         });
       });
+
+      it('sets state to FAILED when pluginsListing failed', () => {
+        const state = createCoreState({
+          pluginsListLoaded: {
+            state: DataLoadState.FAILED,
+            lastLoadedTimeInMs: 3,
+            failureCode: PluginsListFailureCode.UNKNOWN,
+          },
+          coreDataLoadState: {
+            state: DataLoadState.LOADING,
+            lastLoadedTimeInMs: 3,
+          },
+        });
+        const nextState = reducers(state, actions.polymerRunsFetchSucceeded());
+
+        expect(nextState.coreDataLoadState).toEqual({
+          state: DataLoadState.FAILED,
+          lastLoadedTimeInMs: 3,
+        });
+      });
     });
   });
 
@@ -594,7 +676,58 @@ describe('core reducer', () => {
     });
   });
 
+  describe('#sideBarToggled', () => {
+    it('hides the side bar and shows it again at the width it had', () => {
+      const shown = createCoreState({sideBarWidthInPercent: 35});
+
+      const hidden = reducers(shown, actions.sideBarToggled());
+      expect(hidden.sideBarWidthInPercent).toBe(0);
+
+      const shownAgain = reducers(hidden, actions.sideBarToggled());
+      expect(shownAgain.sideBarWidthInPercent).toBe(35);
+    });
+
+    it('restores the width from before a drag that hid the side bar', () => {
+      const state = [
+        actions.sideBarResizeStarted(),
+        actions.sideBarWidthChanged({widthInPercent: 12}),
+        actions.sideBarWidthChanged({widthInPercent: 0}),
+        actions.sideBarToggled(),
+      ].reduce(reducers, createCoreState({sideBarWidthInPercent: 35}));
+
+      expect(state.sideBarWidthInPercent).toBe(35);
+    });
+
+    it('hides a runs table that takes the full screen', () => {
+      const state = reducers(
+        createCoreState({sideBarWidthInPercent: 35, runsTableFullScreen: true}),
+        actions.sideBarToggled()
+      );
+
+      expect(state.runsTableFullScreen).toBeFalse();
+      expect(state.sideBarWidthInPercent).toBe(0);
+    });
+  });
+
   describe('#persistentSettingsLoaded', () => {
+    it('loads the width to restore, unless it would not show the side bar', () => {
+      const state1 = reducers(
+        createCoreState({sideBarRestoredWidthInPercent: 20}),
+        persistentSettingsLoaded({
+          partialSettings: {sideBarRestoredWidthInPercent: 40},
+        })
+      );
+      expect(state1.sideBarRestoredWidthInPercent).toBe(40);
+
+      const state2 = reducers(
+        state1,
+        persistentSettingsLoaded({
+          partialSettings: {sideBarRestoredWidthInPercent: 0},
+        })
+      );
+      expect(state2.sideBarRestoredWidthInPercent).toBe(40);
+    });
+
     it('loads sideBarWidthInPercent from settings when present', () => {
       const state = createCoreState({
         sideBarWidthInPercent: 0,

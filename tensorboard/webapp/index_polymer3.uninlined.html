@@ -58,6 +58,12 @@ limitations under the License.
   }
 </style>
 
+<!--
+  Sets the theme before the first paint, so it is a file of its own instead of
+  part of the bundle. In the body it would not hold back that paint.
+-->
+<script tb-standalone src="early_theme_binary.js"></script>
+
 <body>
   <noscript>
     <h1>TensorBoard requires JavaScript</h1>

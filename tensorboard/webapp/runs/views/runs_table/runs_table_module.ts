@@ -43,6 +43,9 @@ import {FilterbarComponent} from './filterbar_component';
 import {FilterbarContainer} from './filterbar_container';
 import {RunsGroupMenuButtonComponent} from './runs_group_menu_button_component';
 import {RunsGroupMenuButtonContainer} from './runs_group_menu_button_container';
+import {RunGroupsComponent} from './run_groups_component';
+import {RunGroupsContainer} from './run_groups_container';
+import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RunsTableContainer} from './runs_table_container';
 import {ReactiveFormsModule} from '@angular/forms';
@@ -73,6 +76,9 @@ import {ReactiveFormsModule} from '@angular/forms';
   ],
   exports: [RunsTableContainer],
   declarations: [
+    RunNamePartsPipe,
+    RunGroupsComponent,
+    RunGroupsContainer,
     RegexEditDialogComponent,
     RegexEditDialogContainer,
     FilterbarComponent,

@@ -21,6 +21,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import mimetypes
 import posixpath
 import re
@@ -35,7 +36,9 @@ from tensorboard import plugin_util
 from tensorboard.backend import http_util
 from tensorboard.backend import json_util
 from tensorboard.data import ingester as ingester_lib
+from tensorboard.data import provider
 from tensorboard.plugins import base_plugin
+from tensorboard.plugins.scalar import metadata as scalars_metadata
 from tensorboard.util import grpc_util
 from tensorboard.util import tb_logging
 from tensorboard import version
@@ -281,6 +284,23 @@ class CorePlugin(base_plugin.TBPlugin):
             request, {"window_title": self._window_title}, "application/json"
         )
 
+    def _read_latest_values(self, ctx, experiment, tags, run_names):
+        """Map run names to the latest value of each scalar tag, if a number."""
+        latest = self._data_provider.read_last_scalars(
+            ctx,
+            experiment_id=experiment,
+            plugin_name=scalars_metadata.PLUGIN_NAME,
+            run_tag_filter=provider.RunTagFilter(runs=run_names, tags=tags),
+        )
+        return {
+            run_name: {
+                tag: datum.value
+                for tag, datum in datum_by_tag.items()
+                if not math.isnan(datum.value)
+            }
+            for run_name, datum_by_tag in latest.items()
+        }
+
     @wrappers.Request.application
     def _serve_runs(self, request):
         """Serve a JSON array of run names, ordered by run started time.
@@ -288,6 +308,10 @@ class CorePlugin(base_plugin.TBPlugin):
         Sort order is by started time (aka first event time) with empty
         times sorted last, and then ties are broken by sorting on the
         run name.
+
+        Pages can include the latest values of scalar tags, each given as a
+        `metric`. `sort_by=metric` orders all matching runs by the one given as
+        `sort_metric`. Runs without a value come last in either direction.
         """
         ctx = plugin_util.context(request.environ)
         experiment = plugin_util.experiment_id(request.environ)
@@ -312,6 +336,7 @@ class CorePlugin(base_plugin.TBPlugin):
                         or any(not isinstance(name, str) for name in names)
                     ):
                         raise ValueError("Expected a name array of strings")
+                    metrics = params.get("metric", [])
                 else:
                     params = request.args
                     offset = int(params.get("offset", "0"))
@@ -325,9 +350,11 @@ class CorePlugin(base_plugin.TBPlugin):
                     )
                     default_rank = int(params.get("default_rank", "0"))
                     names = params.getlist("name") if "name" in params else None
+                    metrics = params.getlist("metric")
                 query = params.get("query", "")
                 query_prefix = params.get("query_prefix", "")
                 sort_by = params.get("sort_by", "start_time")
+                sort_metric = params.get("sort_metric")
                 if (
                     type(offset) is not int
                     or type(limit) is not int
@@ -335,7 +362,12 @@ class CorePlugin(base_plugin.TBPlugin):
                     or not 0 <= limit < 2**64
                     or not isinstance(query, str)
                     or not isinstance(query_prefix, str)
-                    or sort_by not in ("name", "start_time", "session_rank")
+                    or sort_by
+                    not in ("name", "start_time", "session_rank", "metric")
+                    or not isinstance(metrics, list)
+                    or any(not isinstance(tag, str) for tag in metrics)
+                    or not isinstance(sort_metric, (str, type(None)))
+                    or (sort_by == "metric") != bool(sort_metric)
                     or type(descending) is not bool
                 ):
                     raise ValueError("Invalid catalog page or ordering")
@@ -363,7 +395,8 @@ class CorePlugin(base_plugin.TBPlugin):
                 revision if isinstance(revision, str) and revision else None
             )
             token = None
-            if revision:
+            # New scalar values don't change the revision.
+            if revision and not metrics and not sort_metric:
                 canonical = json.dumps(
                     [
                         "page",
@@ -404,23 +437,56 @@ class CorePlugin(base_plugin.TBPlugin):
                     return http_util.Respond(
                         request, cached, "application/json", headers=headers
                     )
+            sort_by_metric = sort_by == "metric"
             page = self._data_provider.list_runs_page(
                 ctx,
                 experiment_id=experiment,
                 query=query,
-                offset=offset,
-                limit=limit,
-                sort_by=sort_by,
-                descending=descending,
+                offset=0 if sort_by_metric else offset,
+                limit=0 if sort_by_metric else limit,
+                sort_by="name" if sort_by_metric else sort_by,
+                descending=descending and not sort_by_metric,
                 query_prefix=query_prefix,
                 session_ranks=session_ranks,
                 default_rank=default_rank,
                 names=names,
             )
+            runs = page.runs
+            values = {}
+            if sort_by_metric and runs:
+                # Without a filter the provider can use its tag index.
+                sort_values = {
+                    run_name: value_by_tag[sort_metric]
+                    for run_name, value_by_tag in self._read_latest_values(
+                        ctx, experiment, [sort_metric], None
+                    ).items()
+                    if sort_metric in value_by_tag
+                }
+                sign = -1 if descending else 1
+                # Stable, so that ties stay ordered by name.
+                runs = sorted(
+                    runs,
+                    key=lambda run: (
+                        run.run_name not in sort_values,
+                        sign * sort_values.get(run.run_name, 0),
+                    ),
+                )[offset : offset + limit if limit else None]
+            if metrics and runs:
+                values = self._read_latest_values(
+                    ctx, experiment, metrics, [run.run_name for run in runs]
+                )
             body_obj = {
                 "runs": [
-                    {"name": run.run_name, "start_time": run.start_time}
-                    for run in page.runs
+                    {
+                        "name": run.run_name,
+                        "start_time": run.start_time,
+                        **(
+                            {"metrics": values.get(run.run_name, {})}
+                            if metrics
+                            else {}
+                        ),
+                    }
+                    for run in runs
                 ],
                 "total": page.total,
             }

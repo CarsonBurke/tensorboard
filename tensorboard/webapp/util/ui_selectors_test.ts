@@ -49,7 +49,7 @@ import {
   createSettingsState as buildSettingsState,
 } from '../settings/testing';
 import {buildMockState} from '../testing/utils';
-import {ColorPalette} from './colors';
+import {ColorPalette, NEWEST_RUN_COLOR} from './colors';
 import {
   getCurrentRouteRunSelection,
   getMultiRunCardLoadState,
@@ -536,6 +536,21 @@ describe('ui_selectors test', () => {
       });
     });
 
+    it('contrasts the newest run with the background of each theme', () => {
+      const getColor = (useDarkMode: boolean) =>
+        getRunColorMap(
+          buildState(
+            new Map([['234/run1', 0]]),
+            new Map([['234/run1', NEWEST_RUN_COLOR.darkHex]]),
+            buildColorPalette(),
+            useDarkMode
+          )
+        )['234/run1'];
+
+      expect(getColor(true)).toBe('#fff');
+      expect(getColor(false)).toBe('#000');
+    });
+
     it('cycles color palette even if ids are high', () => {
       const state = buildState(
         new Map([
@@ -561,6 +576,29 @@ describe('ui_selectors test', () => {
         '234/run1': '#555',
         '234/run2': '#444',
         '234/run3': '#555',
+      });
+    });
+
+    it('prefers the palette index allocated to a color id', () => {
+      const state = buildState(
+        new Map([
+          ['234/run1', 0],
+          ['234/run2', 2],
+        ]),
+        new Map(),
+        buildColorPalette({
+          colors: [
+            {name: 'color1', lightHex: '#000', darkHex: '#aaa'},
+            {name: 'color2', lightHex: '#111', darkHex: '#bbb'},
+          ],
+        }),
+        false
+      );
+      state.runs!.data.colorIdToPaletteIndex = new Map([[2, 1]]);
+
+      expect(getRunColorMap(state)).toEqual({
+        '234/run1': '#000',
+        '234/run2': '#111',
       });
     });
 

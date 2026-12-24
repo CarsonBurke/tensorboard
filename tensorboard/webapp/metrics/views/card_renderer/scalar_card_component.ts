@@ -53,7 +53,7 @@ import {
   ScaleType,
   TooltipDatum,
 } from '../../../widgets/line_chart_v2/types';
-import {CardState} from '../../store';
+import {CardFeatureOverride, CardState} from '../../store';
 import {
   HeaderEditInfo,
   HeaderToggleInfo,
@@ -87,6 +87,15 @@ type ScalarTooltipDatum = TooltipDatum<
   ScalarCardPoint
 >;
 
+/** What the tooltip shows for one cursor position. */
+interface TooltipView {
+  rows: ScalarTooltipDatum[];
+  additionalItemsCount: number;
+  // The step every row is at, or null when they differ.
+  sharedStep: number | null;
+  closest: ScalarTooltipDatum | null;
+}
+
 interface TooltipDataCache {
   tooltipData: TooltipDatum<ScalarCardSeriesMetadata, ScalarCardPoint>[];
   cursorLocationInDataCoord: {x: number; y: number};
@@ -94,8 +103,7 @@ interface TooltipDataCache {
   tooltipSort: TooltipSort;
   isTooltipRowsLimitEnabled: boolean;
   tooltipRowsLimit: number;
-  additionalItemsCount: number;
-  rows: ScalarTooltipDatum[];
+  view: TooltipView;
 }
 
 @Component({
@@ -109,6 +117,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly DataLoadState = DataLoadState;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
+  readonly XAxisType = XAxisType;
 
   @Input() cardId!: string;
   @Input() chartMetadataMap!: ScalarCardSeriesMetadataMap;
@@ -131,6 +140,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() forceSvg!: boolean;
   @Input() columnCustomizationEnabled!: boolean;
   @Input() columnContextMenusEnabled!: boolean;
+  @Input() linkedTimeEnabled: boolean = false;
   @Input() linkedTimeSelection: TimeSelectionView | undefined;
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
   @Input() minMaxStep!: MinMaxStep;
@@ -143,7 +153,10 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() numColumnsToLoad!: number;
   @Input() runToHparamMap!: RunToHparamMap;
 
+  @Input() canRankRuns = false;
+
   @Output() onFullSizeToggle = new EventEmitter<void>();
+  @Output() onRunsRanked = new EventEmitter<void>();
   @Output() onPinClicked = new EventEmitter<boolean>();
   @Output() onTimeSelectionChanged = new EventEmitter<{
     timeSelection: TimeSelection;
@@ -229,7 +242,6 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   }
 
   yScaleType = ScaleType.LINEAR;
-  additionalItemsCount = 0;
 
   toggleYScaleType() {
     this.yScaleType =
@@ -271,16 +283,16 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
     }
   }
 
-  // `getCursorAwareTooltipData` is invoked from a template expression, so it
+  // `getTooltipView` is invoked from a template expression, so it
   // runs on every change detection pass while its inputs only change when the
   // cursor moves or the data reloads.
   private tooltipDataCache: TooltipDataCache | null = null;
 
-  getCursorAwareTooltipData(
+  getTooltipView(
     tooltipData: TooltipDatum<ScalarCardSeriesMetadata, ScalarCardPoint>[],
     cursorLocationInDataCoord: {x: number; y: number},
     cursorLocation: {x: number; y: number}
-  ): ScalarTooltipDatum[] {
+  ): TooltipView {
     const cache = this.tooltipDataCache;
     if (
       cache !== null &&
@@ -291,8 +303,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
       cache.isTooltipRowsLimitEnabled === this.isTooltipRowsLimitEnabled &&
       cache.tooltipRowsLimit === this.tooltipRowsLimit
     ) {
-      this.additionalItemsCount = cache.additionalItemsCount;
-      return cache.rows;
+      return cache.view;
     }
 
     const seriesCount = tooltipData.length;
@@ -359,16 +370,33 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
     const rowCount = this.isTooltipRowsLimitEnabled
       ? Math.max(0, Math.min(this.tooltipRowsLimit, seriesCount))
       : seriesCount;
-    // The closest series is not marked when the limit hides it.
-    const rows = order.slice(0, rowCount).map((index) => {
+    // Limited rows are those around the closest one: the first few in sort order
+    // may have nothing to do with the line under the cursor.
+    const firstRow = Math.max(
+      0,
+      Math.min(
+        order.indexOf(closestIndex) - Math.floor(rowCount / 2),
+        seriesCount - rowCount
+      )
+    );
+    const rows = order.slice(firstRow, firstRow + rowCount).map((index) => {
       const datum = tooltipData[index];
       return {
         ...datum,
         metadata: {...datum.metadata, closest: index === closestIndex},
       };
     });
+    const step = rows[0]?.dataPoint.step;
 
-    this.additionalItemsCount = seriesCount - rowCount;
+    const view = {
+      rows,
+      additionalItemsCount: seriesCount - rowCount,
+      sharedStep:
+        rows.length && rows.every((row) => row.dataPoint.step === step)
+          ? step
+          : null,
+      closest: rows.find((row) => row.metadata.closest) ?? null,
+    };
     this.tooltipDataCache = {
       tooltipData,
       cursorLocationInDataCoord,
@@ -376,10 +404,9 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
       tooltipSort: this.tooltipSort,
       isTooltipRowsLimitEnabled: this.isTooltipRowsLimitEnabled,
       tooltipRowsLimit: this.tooltipRowsLimit,
-      additionalItemsCount: this.additionalItemsCount,
-      rows,
+      view,
     };
-    return rows;
+    return view;
   }
 
   openDataDownloadDialog(): void {
@@ -394,6 +421,22 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
 
   showDataTable() {
     return this.xAxisType === XAxisType.STEP && this.stepOrLinkedTimeSelection;
+  }
+
+  /** With linked time, tables show and hide on all cards at once. */
+  canToggleDataTable() {
+    return this.showFobController() && !this.linkedTimeEnabled;
+  }
+
+  toggleDataTable() {
+    if (this.showDataTable()) {
+      this.onFobRemoved();
+      return;
+    }
+    // Leaves the step unset, so that the table follows the latest one.
+    this.onCardStateChanged.emit({
+      stepSelectionOverride: CardFeatureOverride.OVERRIDE_AS_ENABLED,
+    });
   }
 
   showFobController() {

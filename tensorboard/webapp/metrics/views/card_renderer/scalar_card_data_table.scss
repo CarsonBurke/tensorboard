@@ -17,6 +17,34 @@ $_circle-size: 12px;
 tb-data-table-content-cell,
 tb-data-table-header-cell {
   padding: 4px;
+  white-space: nowrap;
+}
+
+.run-cell {
+  width: 100%;
+}
+
+.run {
+  // Take the room the values leave, rather than pushing them out of view.
+  contain: inline-size;
+  display: flex;
+  min-width: 80px;
+
+  tb-experiment-alias {
+    display: block;
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.run-name {
+  // Names tell runs apart at the end, so shorten them at the start.
+  direction: rtl;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .row-circle {

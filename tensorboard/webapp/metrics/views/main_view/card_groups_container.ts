@@ -37,6 +37,7 @@ import {
   getSortedRenderableCardIdsWithMetadata,
   getCatalogCardIdsWithMetadata,
   getCatalogViewScope,
+  getNoCardsReason,
 } from './common_selectors';
 
 @Component({
@@ -47,6 +48,7 @@ import {
       *ngIf="view$ | async as view"
       [cardGroups]="view.groups"
       [catalog]="view.catalog"
+      [noCardsReason]="noCardsReason$ | async"
       [cardObserver]="cardObserver"
       (viewportChanged)="onViewportChanged($event)"
     ></metrics-card-groups-component>
@@ -57,8 +59,10 @@ export class CardGroupsContainer {
   @Input() cardObserver!: CardObserver;
 
   readonly view$;
+  readonly noCardsReason$;
 
   constructor(private readonly store: Store<State>) {
+    this.noCardsReason$ = this.store.select(getNoCardsReason);
     this.view$ = combineLatest({
       cards: this.store.select(getSortedRenderableCardIdsWithMetadata),
       catalogCards: this.store.select(getCatalogCardIdsWithMetadata),

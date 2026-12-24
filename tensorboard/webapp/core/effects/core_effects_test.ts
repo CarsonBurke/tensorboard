@@ -680,6 +680,60 @@ describe('core_effects', () => {
     expect(fetchPolymerRunsSubjects.length).toBe(1);
   });
 
+  it('loads the legacy run catalog when the URL switches to a plugin that needs it', () => {
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.pluginUrlHashChanged({plugin: 'legacy'}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+  });
+
+  it('loads the legacy run catalog again after a failure', () => {
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[0].error(new Error('offline'));
+    expect(recordedActions).toEqual([
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchFailed(),
+    ]);
+
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    fetchPolymerRunsSubjects[1].next([]);
+    expect(recordedActions.slice(2)).toEqual([
+      coreActions.polymerRunsFetchRequested(),
+      coreActions.polymerRunsFetchSucceeded(),
+    ]);
+  });
+
+  it('loads the legacy run catalog once the listing shows the initial plugin needs it', () => {
+    const plugins = {
+      legacy: buildPluginMetadata({
+        loading_mechanism: {
+          type: LoadingMechanismType.CUSTOM_ELEMENT,
+          element_name: 'tf-test-dashboard',
+        },
+      }),
+    };
+    store.overrideSelector(getPlugins, {});
+    store.overrideSelector(getActivePlugin, 'legacy');
+    coreEffects.fetchWebAppData$.subscribe();
+    action.next(coreActions.changePlugin({plugin: 'legacy'}));
+    expect(fetchPolymerRunsSubjects).toEqual([]);
+
+    store.overrideSelector(getPlugins, plugins);
+    store.refreshState();
+    action.next(coreActions.pluginsListingLoaded({plugins}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+
+    store.overrideSelector(getPolymerRunsLoadState, {
+      state: DataLoadState.LOADED,
+      lastLoadedTimeInMs: 1,
+    });
+    store.refreshState();
+    action.next(coreActions.pluginsListingLoaded({plugins}));
+    expect(fetchPolymerRunsSubjects.length).toBe(1);
+  });
+
   describe('#dispatchChangePlugin', () => {
     function createPluginsListing(): PluginsListing {
       return {foo: createPluginMetadata('Foo')};

@@ -23,6 +23,7 @@ import {
   getCurrentRouteRunSelection,
   getMetricsHideEmptyCards,
   getMetricsTagMetadata,
+  getMetricsTagMetadataLoadState,
   getExperimentIdsFromRoute,
   getExperimentIdToExperimentAliasMap,
   getRunColorMap,
@@ -32,7 +33,10 @@ import {
   getDashboardRuns,
   getColumnHeadersForCard,
   getDashboardExperimentNames,
+  getRunMetricOptions,
+  getRunMetricTags,
 } from '../../../selectors';
+import {createRunMetricHeader} from '../../../runs/types';
 import {DeepReadonly} from '../../../util/types';
 import {
   getDashboardDefaultHparamFilters,
@@ -51,8 +55,9 @@ import {
   RunTableItem,
   RunTableExperimentItem,
 } from '../../../runs/views/runs_table/types';
+import {DataLoadState} from '../../../types/data';
 import {hasOwn} from '../../../util/lang';
-import {matchRunToRegex} from '../../../util/matcher';
+import {isValidRegex, matchRunToRegex} from '../../../util/matcher';
 import {isSingleRunPlugin, PluginType} from '../../data_source';
 import {
   getNonEmptyCardIdsWithMetadata,
@@ -131,15 +136,6 @@ const getScalarTagsForRunSelection = createSelector(
     return tags;
   }
 );
-
-function isValidRegex(regexString: string): boolean {
-  try {
-    new RegExp(regexString);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 const getSortedNonEmptyCardIdsWithMetadata = createSelector(
   getNonEmptyCardIdsWithMetadata,
@@ -473,6 +469,45 @@ export const getCatalogRunIds = createSelector(
   }
 );
 
+export enum NoCardsReason {
+  NO_RUNS_SELECTED,
+  SELECTED_RUNS_FILTERED_OUT,
+  NO_DATA_OF_CHOSEN_TYPES,
+  NO_DATA,
+}
+
+/**
+ * Why there would be no cards to show, or null while that is not known yet.
+ * Only meaningful to a view that has found itself without cards.
+ */
+export const getNoCardsReason = createSelector(
+  getMetricsTagMetadataLoadState,
+  getRunSelectionMapFilteredToCurrentRoute,
+  getCatalogRunIds,
+  getMetricsFilteredPluginTypes,
+  (
+    loadState,
+    checkedRuns,
+    catalogRunIds,
+    filteredPluginTypes
+  ): NoCardsReason | null => {
+    if (loadState.lastLoadedTimeInMs === null) return null;
+    if (![...checkedRuns.values()].some(Boolean)) {
+      return NoCardsReason.NO_RUNS_SELECTED;
+    }
+    // An invalid run filter leaves up what the last valid one showed.
+    if (!catalogRunIds) return null;
+    if (!catalogRunIds.length) {
+      return NoCardsReason.SELECTED_RUNS_FILTERED_OUT;
+    }
+    // Cards of newly selected runs may be on their way.
+    if (loadState.state !== DataLoadState.LOADED) return null;
+    return filteredPluginTypes.size
+      ? NoCardsReason.NO_DATA_OF_CHOSEN_TYPES
+      : NoCardsReason.NO_DATA;
+  }
+);
+
 /**
  * Pinned cards to show. A scalar pin without any catalog run would draw nothing,
  * so it waits here, still pinned, until a run that has its tag comes back. Pins
@@ -521,14 +556,35 @@ export const getPotentialHparamColumns = createSelector(
   }
 );
 
+/** Hyperparameter columns to choose from. The enabled ones are in use. */
 export const getSelectableColumns = createSelector(
   getPotentialHparamColumns,
   getDashboardDisplayedHparamColumns,
-  (potentialColumns, currentColumns) => {
+  (potentialColumns, currentColumns): ColumnHeader[] => {
     const currentColumnNames = new Set(currentColumns.map(({name}) => name));
-    return potentialColumns.filter((columnHeader) => {
-      return !currentColumnNames.has(columnHeader.name);
-    });
+    return potentialColumns.map((column) => ({
+      ...column,
+      enabled: currentColumnNames.has(column.name),
+    }));
+  }
+);
+
+/** The same for the runs table, which shows the latest values of metrics too. */
+export const getRunsTableSelectableColumns = createSelector(
+  getRunMetricTags,
+  getRunMetricOptions,
+  getSelectableColumns,
+  (shownTags, {tags}, hparamColumns): ColumnHeader[] => {
+    const shown = new Set(shownTags);
+    // The latest search need not have found the metrics that are in use. They
+    // are sorted so that turning one off and on doesn't move it.
+    const metricColumns = [...new Set([...tags, ...[...shownTags].sort()])].map(
+      (tag) => ({
+        ...createRunMetricHeader(tag),
+        enabled: shown.has(tag),
+      })
+    );
+    return [...metricColumns, ...hparamColumns];
   }
 );
 

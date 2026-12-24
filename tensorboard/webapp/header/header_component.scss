@@ -19,15 +19,21 @@ mat-toolbar {
   align-items: center;
   color: #fff;
   display: flex;
-  height: 64px;
+  height: 48px;
   overflow: hidden;
   width: 100%;
 
-  // Material only themes colored toolbars, so the plain toolbar keeps its
-  // historical grey in light mode and the default dark theme. In the darker
-  // variants, paint it with the variant app-bar color instead.
-  @each $variant-id, $variant-background
-    in tb_theme.$tb-dark-background-variants
+  // Material paints a plain toolbar with the surface color, which is white in
+  // light mode and would hide the white text. The default dark theme keeps that
+  // surface color; the darker variants have an app-bar color of their own.
+  background-color: map.get(tb_theme.$tb-background, app-bar);
+
+  @include tb_theme.tb-dark-theme {
+    background-color: var(--mat-toolbar-container-background-color);
+  }
+
+  @each $variant-id,
+    $variant-background in tb_theme.$tb-dark-background-variants
   {
     @if ($variant-id != 'default') {
       @include tb_theme.tb-dark-theme-variant($variant-id) {
@@ -38,8 +44,8 @@ mat-toolbar {
 }
 
 .brand,
-.readme,
 app-header-reload,
+app-header-shortcuts-button,
 settings-button {
   flex: 0 0 auto;
 }

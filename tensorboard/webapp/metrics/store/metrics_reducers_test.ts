@@ -355,6 +355,89 @@ describe('metrics reducers', () => {
       );
     });
 
+    describe('opening the first groups', () => {
+      function metadata(
+        names: string[],
+        groupOffset: number | null = null
+      ): DataSourceTagMetadata {
+        return {
+          scalars: {
+            tagDescriptions: {},
+            tagToRuns:
+              groupOffset === null
+                ? Object.fromEntries(names.map((name) => [name, ['run1']]))
+                : {},
+          },
+          histograms: {tagDescriptions: {}, tagToRuns: {}},
+          images: {tagDescriptions: {}, tagRunSampledInfo: {}},
+          ...(groupOffset === null
+            ? {}
+            : {
+                catalog: {
+                  groups: names.map((name) => ({name, totalCards: 1})),
+                  totalGroups: 100,
+                  groupOffset,
+                  filteredOffset: 0,
+                  cards: [],
+                  totalCards: 100,
+                },
+              }),
+        };
+      }
+
+      function expandedAfterLoad(
+        tagMetadata: DataSourceTagMetadata,
+        expanded: Array<[string, boolean]>,
+        filters: Partial<MetricsState> = {}
+      ) {
+        return [
+          ...reducers(
+            buildMetricsState({
+              tagGroupExpanded: new Map(expanded),
+              ...filters,
+            }),
+            actions.metricsTagMetadataLoaded({tagMetadata})
+          ).tagGroupExpanded,
+        ];
+      }
+
+      for (const groupOffset of [null, 0]) {
+        const mode = groupOffset === null ? 'without' : 'with';
+
+        it(`ignores choices about other groups, ${mode} a catalog`, () => {
+          expect(
+            expandedAfterLoad(metadata(['a', 'b', 'c'], groupOffset), [
+              ['elsewhere', false],
+            ])
+          ).toEqual([
+            ['elsewhere', false],
+            ['a', true],
+            ['b', true],
+          ]);
+        });
+
+        it(`respects a choice about any group, ${mode} a catalog`, () => {
+          expect(
+            expandedAfterLoad(metadata(['a', 'b', 'c'], groupOffset), [
+              ['c', false],
+            ])
+          ).toEqual([['c', false]]);
+        });
+      }
+
+      it('opens nothing in a scrolled or filtered catalog', () => {
+        expect(expandedAfterLoad(metadata(['y', 'z'], 20), [])).toEqual([]);
+        for (const filters of [
+          {tagFilter: 'y'},
+          {filteredPluginTypes: new Set([PluginType.IMAGES])},
+        ]) {
+          expect(
+            expandedAfterLoad(metadata(['y', 'z'], 0), [], filters)
+          ).toEqual([]);
+        }
+      });
+    });
+
     it('does not add pinned copies to cardList on tag metadata loaded', () => {
       const cardMetadata = {
         plugin: PluginType.HISTOGRAMS,
@@ -3355,7 +3438,7 @@ describe('metrics reducers', () => {
     });
 
     it('creates a pinned copy with the same metadata, step index', () => {
-      jasmine.clock().mockDate(new Date(10000));
+      spyOn(Date, 'now').and.returnValue(10000);
 
       const cardMetadata = {
         plugin: PluginType.SCALARS,
@@ -4304,7 +4387,11 @@ describe('metrics reducers', () => {
     expect(nextState.linkedTimeEnabled).toBe(false);
   });
 
-  it('loads Step Selector Setting into the next state', () => {
+  it('leaves the step selector, and with it the data tables, off by default', () => {
+    expect(reducers(undefined, {type: 'init'}).stepSelectorEnabled).toBe(false);
+  });
+
+  it('turns the step selector on when only rangeSelectionEnabled was saved', () => {
     const beforeState = buildMetricsState({
       stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
@@ -4320,12 +4407,12 @@ describe('metrics reducers', () => {
       })
     );
 
-    expect(nextState.stepSelectorEnabled).toBe(false);
+    expect(nextState.stepSelectorEnabled).toBe(true);
     expect(nextState.rangeSelectionEnabled).toBe(true);
     expect(nextState.linkedTimeEnabled).toBe(false);
   });
 
-  it('loads Step Selector Setting into the next state', () => {
+  it('turns the step selector on when only linkedTimeEnabled was saved', () => {
     const beforeState = buildMetricsState({
       stepSelectorEnabled: false,
       rangeSelectionEnabled: false,
@@ -4341,7 +4428,7 @@ describe('metrics reducers', () => {
       })
     );
 
-    expect(nextState.stepSelectorEnabled).toBe(false);
+    expect(nextState.stepSelectorEnabled).toBe(true);
     expect(nextState.rangeSelectionEnabled).toBe(false);
     expect(nextState.linkedTimeEnabled).toBe(true);
   });

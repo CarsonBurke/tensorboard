@@ -48,6 +48,9 @@ export function isDarkThemeId(value: unknown): value is DarkThemeId {
   );
 }
 
+// Where the feature flags a user changed are kept in local storage.
+export const FEATURE_FLAG_STORAGE_KEY = 'tb_feature_flag_storage_key';
+
 export interface FeatureFlags {
   // Whether user wants to use dark mode by default. It can be set via browser setting
   // (media query) or media query.

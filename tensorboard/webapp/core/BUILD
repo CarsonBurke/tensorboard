@@ -29,6 +29,7 @@ tf_ng_module(
         "types.ts",
     ],
     deps = [
+        "//tensorboard/webapp/types",
         "@npm//@angular/core",
     ],
 )

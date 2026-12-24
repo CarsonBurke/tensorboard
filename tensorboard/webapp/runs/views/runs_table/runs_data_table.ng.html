@@ -15,19 +15,27 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
-<div class="filter-row">
+<div class="filter-row" [class.invalid]="!isRegexFilterValid">
   <tb-filter-input
     class="run-filter"
     value="{{ regexFilter }}"
-    (keyup)="onFilterKeyUp($event)"
+    (input)="onFilterInput($event)"
     placeholder="Filter runs (regex)"
   ></tb-filter-input>
+  <mat-icon
+    *ngIf="!isRegexFilterValid"
+    svgIcon="error_24px"
+    class="error-icon"
+    title="Invalid regex filter. The result may be stale."
+  ></mat-icon>
 </div>
-<div
-  class="selection-status-bar"
-  *ngIf="selectedCount > 0 || showSelectedOnly"
->
+<run-groups></run-groups>
+<!-- Always rendered: a row that only appeared with the first selection pushed
+the table down, moving the next checkbox out from under the pointer. -->
+<div class="selection-status-bar">
+  <span class="run-count" role="status">{{ runCountLabel }}</span>
   <button
+    *ngIf="selectedCount > 0 || showSelectedOnly"
     mat-button
     class="selected-only-toggle"
     [class.active]="showSelectedOnly"
@@ -35,7 +43,7 @@ limitations under the License.
     title="Show only selected runs"
     (click)="onToggleShowSelectedOnly.emit()"
   >
-    Selected ({{ selectedCount }})
+    {{ selectedCount | number }} selected
   </button>
   <button
     *ngIf="selectedCount > 0"
@@ -50,19 +58,23 @@ limitations under the License.
 <filterbar></filterbar>
 <div class="table-container">
   <tb-data-table
+    #dataTable
     [headers]="headers"
     [sortingInfo]="sortingInfo"
     [selectableColumns]="selectableColumns"
+    [numMetricsFound]="numMetricsFound"
+    [metricSearchState]="metricSearchState"
     [numColumnsLoaded]="numColumnsLoaded"
     [hasMoreColumnsToLoad]="numColumnsLoaded === numColumnsToLoad"
     [columnFilters]="columnFilters"
     [loading]="loading"
-    [shouldAddBorders]="true"
+    [hasAddButton]="false"
     (sortDataBy)="sortDataBy.emit($event)"
     (orderColumns)="orderColumns.emit($event)"
     (addColumn)="addColumn.emit($event)"
     (removeColumn)="removeColumn.emit($event)"
     (addFilter)="addFilter.emit($event)"
+    (columnSearchChanged)="columnSearchChanged.emit($event)"
     (loadAllColumns)="loadAllColumns.emit()"
   >
     <ng-container header>
@@ -71,26 +83,48 @@ limitations under the License.
           [header]="header"
           [sortingInfo]="sortingInfo"
           [ngClass]="['table-column-' + header.name]"
+          [class.property]="isProperty(header)"
+          [hasCustomContent]="
+            header.name === 'selected' ||
+            header.name === 'color' ||
+            header.name === 'run'
+          "
         >
           <ng-container [ngSwitch]="header.name">
             <div *ngSwitchCase="'selected'">
               <mat-checkbox
+                [title]="selectAllLabel"
+                [aria-label]="selectAllLabel"
                 [checked]="allRowsSelected()"
                 [indeterminate]="!allRowsSelected() && someRowsSelected()"
                 (click)="handleSelectAll()"
               ></mat-checkbox>
             </div>
-            <span class="run-sort-menu-container" *ngSwitchCase="'run'">
+            <div class="run-header" *ngSwitchCase="'run'">
               <button
-                mat-icon-button
-                title="Sort runs by..."
                 class="run-sort-menu-button"
+                title="Sort runs by..."
                 [matMenuTriggerFor]="sortRunsMenu"
-                (click)="$event.stopPropagation()"
               >
-                <mat-icon svgIcon="arrow_downward_24px"></mat-icon>
+                {{ header.displayName }}
+                <mat-icon
+                  *ngIf="isSortedByRun()"
+                  [svgIcon]="
+                    sortingInfo.order === SortingOrder.ASCENDING
+                      ? 'arrow_upward_24px'
+                      : 'arrow_downward_24px'
+                  "
+                ></mat-icon>
               </button>
-            </span>
+              <button
+                class="add-property-button"
+                title="Add a metric or hyperparameter"
+                aria-label="Add a metric or hyperparameter"
+                (click)="dataTable.openColumnSelector({event: $event})"
+              >
+                <mat-icon svgIcon="add_24px"></mat-icon>
+              </button>
+            </div>
             <span class="group-menu-container" *ngSwitchCase="'color'">
               <runs-group-menu-button
                 [experimentIds]="experimentIds"
@@ -111,14 +145,38 @@ limitations under the License.
           <ng-container *ngFor="let header of extendHeaders(headers)">
             <tb-data-table-content-cell
               [header]="header"
-              [datum]="$any(dataRow[header.name])"
+              [datum]="header.name === 'run' ? $any(undefined) : $any(dataRow[header.name])"
               [ngClass]="['table-column-' + header.name]"
+              [class.property]="isProperty(header)"
+              [attr.title]="isProperty(header) ? dataRow[header.name] : null"
             >
               <ng-container [ngSwitch]="header.name">
+                <button
+                  *ngSwitchCase="'run'"
+                  class="only-button"
+                  title="Select only this run"
+                  [attr.aria-label]="'Select only ' + dataRow['run']"
+                  (click)="selectOnly(dataRow.id)"
+                >
+                  Only
+                </button>
+                <div
+                  *ngSwitchCase="'run'"
+                  class="run-name"
+                  [title]="dataRow['run']"
+                >
+                  <ng-container
+                    *ngIf="$any(dataRow['run']) | runNameParts as name"
+                  >
+                    <div class="text">{{ name.text }}</div>
+                    <div *ngIf="name.time" class="time">{{ name.time }}</div>
+                  </ng-container>
+                </div>
                 <span *ngSwitchCase="'color'" class="color-container">
                   <button
                     class="run-color-swatch"
-                    [style.background]="dataRow['color']"
+                    [class.unselected]="!dataRow['selected']"
+                    [style.color]="dataRow['color']"
                     [colorPicker]="$any(dataRow['color'])"
                     [cpDialogDisplay]="'popup'"
                     [cpPositionOffset]="'-20'"
@@ -139,6 +197,13 @@ limitations under the License.
                     [title]="$any(dataRow['experimentName'])"
                   ></tb-experiment-alias>
                 </span>
+                <ng-container *ngSwitchDefault>
+                  <span
+                    *ngIf="dataRow[header.name] === undefined"
+                    class="no-value"
+                    >–</span
+                  >
+                </ng-container>
               </ng-container>
             </tb-data-table-content-cell>
           </ng-container>

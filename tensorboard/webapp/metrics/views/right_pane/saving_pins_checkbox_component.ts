@@ -30,7 +30,6 @@ import {
   template: `
     <div class="saving-pins-checkbox">
       <mat-checkbox
-        color="primary"
         [checked]="isChecked"
         (click)="onCheckboxToggled.emit()"
         >Enable saving pins (Scalars only)</mat-checkbox

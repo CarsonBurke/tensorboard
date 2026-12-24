@@ -21,7 +21,11 @@ import {MockStore} from '@ngrx/store/testing';
 import {MatIconTestingModule} from '../../testing/mat_icon_module';
 import {provideMockTbStore} from '../../testing/utils';
 import {MouseEventButtons} from '../../util/dom';
-import {sideBarWidthChanged} from '../actions';
+import {
+  sideBarResizeStarted,
+  sideBarToggled,
+  sideBarWidthChanged,
+} from '../actions';
 import {State} from '../state';
 import {
   getRunsTableFullScreen,
@@ -193,6 +197,7 @@ describe('layout test', () => {
       triggerMouseMove(fixture, 100);
 
       expect(dispatchedActions).toEqual([
+        sideBarResizeStarted(),
         sideBarWidthChanged({widthInPercent: 100}),
         sideBarWidthChanged({widthInPercent: 20}),
         sideBarWidthChanged({widthInPercent: 10}),
@@ -223,7 +228,9 @@ describe('layout test', () => {
       triggerMouseMove(fixture, 700);
 
       expect(dispatchedActions).toEqual([
+        sideBarResizeStarted(),
         sideBarWidthChanged({widthInPercent: 100}),
+        sideBarResizeStarted(),
         sideBarWidthChanged({widthInPercent: 70}),
       ]);
     });
@@ -238,6 +245,7 @@ describe('layout test', () => {
       triggerMouseMove(fixture, 700);
 
       expect(dispatchedActions).toEqual([
+        sideBarResizeStarted(),
         sideBarWidthChanged({widthInPercent: 100}),
       ]);
     });
@@ -251,21 +259,51 @@ describe('layout test', () => {
       triggerMouseMove(fixture, -100);
 
       expect(dispatchedActions).toEqual([
+        sideBarResizeStarted(),
         sideBarWidthChanged({widthInPercent: 0}),
         sideBarWidthChanged({widthInPercent: 0}),
       ]);
     });
 
-    it('dispatches action to width 20% when clicking on expander', () => {
+    it('shows a hidden sidebar when clicking on expander', () => {
       store.overrideSelector(getSideBarWidthInPercent, 0);
       const fixture = TestBed.createComponent(TestableComponent);
       fixture.detectChanges();
 
       fixture.debugElement.query(byCss.EXPANDER).nativeElement.click();
 
-      expect(dispatchedActions).toEqual([
-        sideBarWidthChanged({widthInPercent: 20}),
-      ]);
+      expect(dispatchedActions).toEqual([sideBarToggled()]);
+    });
+
+    it('moves the focus between the buttons that hide and show it', async () => {
+      const fixture = TestBed.createComponent(TestableComponent);
+      fixture.autoDetectChanges();
+      const clickToSetWidth = async (button: HTMLElement, width: number) => {
+        (store.dispatch as unknown as jasmine.Spy).and.callFake(() => {
+          store.overrideSelector(getSideBarWidthInPercent, width);
+          store.refreshState();
+        });
+        button.click();
+        await fixture.whenStable();
+      };
+      const getHideButton = () =>
+        fixture.debugElement.query(By.css('.hide-sidebar')).nativeElement;
+
+      await clickToSetWidth(getHideButton(), 0);
+      const expander = fixture.debugElement.query(byCss.EXPANDER).nativeElement;
+      expect(document.activeElement).toBe(expander);
+
+      await clickToSetWidth(expander, 20);
+      expect(document.activeElement).toBe(getHideButton());
+    });
+
+    it('hides the sidebar from a button on its edge', () => {
+      const fixture = TestBed.createComponent(TestableComponent);
+      fixture.detectChanges();
+
+      fixture.debugElement.query(By.css('.hide-sidebar')).nativeElement.click();
+
+      expect(dispatchedActions).toEqual([sideBarToggled()]);
     });
   });
 });

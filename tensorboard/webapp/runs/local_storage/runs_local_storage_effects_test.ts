@@ -25,12 +25,12 @@ import {
   getEnvironment,
   getExperimentIdsFromRoute,
   getRunColorOverride,
-  getRunSelectionMap,
+  getUngroupedRunSelectionMap,
   getRunsTableSortingInfo,
 } from '../../selectors';
 import {SortingOrder} from '../../widgets/data_table/types';
 import * as runsActions from '../actions';
-import {GroupByKey, Run} from '../types';
+import {createRunMetricHeader, GroupByKey, Run} from '../types';
 import {provideMockTbStore} from '../../testing/utils';
 import {
   RunLocalStorageDataSource,
@@ -74,7 +74,10 @@ describe('RunsLocalStorageEffects', () => {
       window_title: '',
     });
     store.overrideSelector(getExperimentIdsFromRoute, ['exp1']);
-    store.overrideSelector(getRunSelectionMap, new Map<string, boolean>());
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map<string, boolean>()
+    );
     store.overrideSelector(getRunColorOverride, new Map<string, string>());
     store.overrideSelector(getDashboardRuns, []);
     store.overrideSelector(getRunsTableSortingInfo, {
@@ -111,7 +114,7 @@ describe('RunsLocalStorageEffects', () => {
       colorOverrides: new Map(),
     });
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['1', true],
         ['2', true],
@@ -132,7 +135,7 @@ describe('RunsLocalStorageEffects', () => {
       })
     );
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['3', true],
         ['1', true],
@@ -255,7 +258,7 @@ describe('RunsLocalStorageEffects', () => {
     });
     const setStateSpy = spyOn(dataSource, 'setState').and.stub();
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['old', true],
         ['new', true],
@@ -306,7 +309,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 2}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 2},
+          offset: 0,
+        },
       })
     );
 
@@ -341,7 +349,12 @@ describe('RunsLocalStorageEffects', () => {
         experimentIds: ['exp1'],
         runsForAllExperiments: [oldRun, newRun],
         newRuns: {exp1: {runs: [oldRun, newRun]}},
-        catalog: {runIds: ['old', 'new'], totals: {exp1: 1000}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: ['old', 'new'],
+          totals: {exp1: 1000},
+          offset: 0,
+        },
       })
     );
 
@@ -371,7 +384,10 @@ describe('RunsLocalStorageEffects', () => {
     store.overrideSelector(getDashboardRuns, [
       {...run, hparams: null, metrics: null, experimentId: 'exp1'},
     ]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.refreshState();
 
     effects.hydrateExistingRunsFromLocalStorage$.subscribe();
@@ -424,6 +440,7 @@ describe('RunsLocalStorageEffects', () => {
           runsForAllExperiments: runs,
           newRuns: {exp1: {runs}},
           catalog: {
+            query: '',
             runIds: runs.map(({id}) => id),
             totals: {exp1: 1000},
             offset: 0,
@@ -432,7 +449,7 @@ describe('RunsLocalStorageEffects', () => {
       );
     fetchPage([chosen]);
     store.overrideSelector(
-      getRunSelectionMap,
+      getUngroupedRunSelectionMap,
       new Map([
         ['chosen', true],
         ['old', false],
@@ -506,7 +523,10 @@ describe('RunsLocalStorageEffects', () => {
     });
     const setStateSpy = spyOn(dataSource, 'setState').and.stub();
     store.overrideSelector(getDashboardRuns, [currentRun]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.overrideSelector(getRunColorOverride, new Map([['run1', '#abc']]));
     store.refreshState();
 
@@ -520,6 +540,7 @@ describe('RunsLocalStorageEffects', () => {
         selection: new Map([['run1', false]]),
         colorOverrides: new Map([['run1', '#abc']]),
         sortingInfo: {name: 'run', order: SortingOrder.ASCENDING},
+        metricTags: [],
       }
     );
   });
@@ -611,6 +632,7 @@ describe('RunsLocalStorageEffects', () => {
         selection: new Map(),
         colorOverrides: new Map(),
         sortingInfo: {name: '\0runStartTime', order: SortingOrder.DESCENDING},
+        metricTags: [],
       }
     );
   });
@@ -626,7 +648,10 @@ describe('RunsLocalStorageEffects', () => {
     store.overrideSelector(getDashboardRuns, [
       {...run, hparams: null, metrics: null, experimentId: 'exp1'},
     ]);
-    store.overrideSelector(getRunSelectionMap, new Map([['run1', false]]));
+    store.overrideSelector(
+      getUngroupedRunSelectionMap,
+      new Map([['run1', false]])
+    );
     store.refreshState();
 
     effects.hydrateExistingRunsFromLocalStorage$.subscribe();
@@ -652,6 +677,47 @@ describe('RunsLocalStorageEffects', () => {
         colorOverrides: new Map([['run1', '#123456']]),
         sortingInfo: {name: '\0runStartTime', order: SortingOrder.DESCENDING},
       }
+    );
+  });
+
+  it('restores the metric columns before the sorting by one', () => {
+    const sortingInfo = {
+      name: createRunMetricHeader('eval/acc').name,
+      order: SortingOrder.DESCENDING,
+    };
+    spyOn(dataSource, 'getState').and.returnValue({
+      selection: new Map([['run1', true]]),
+      colorOverrides: new Map([['run1', '#123456']]),
+      sortingInfo,
+      metricTags: ['eval/acc', 'loss'],
+    });
+    const setStateSpy = spyOn(dataSource, 'setState').and.stub();
+    store.overrideSelector(getDashboardRuns, [
+      {
+        ...createRun('run1', 1),
+        hparams: null,
+        metrics: null,
+        experimentId: 'exp1',
+      },
+    ]);
+    store.refreshState();
+
+    effects.hydrateExistingRunsFromLocalStorage$.subscribe();
+    actions.next(
+      coreActions.environmentLoaded({
+        environment: {
+          data_location: '/tmp/tensorboard/runs',
+          window_title: '',
+        },
+      })
+    );
+
+    expect(dispatchedActions.slice(-2)).toEqual([
+      runsActions.runMetricColumnsRestored({tags: ['eval/acc', 'loss']}),
+      runsActions.runsTableSortingInfoChanged({sortingInfo}),
+    ]);
+    expect(setStateSpy.calls.mostRecent().args[2]).toEqual(
+      jasmine.objectContaining({sortingInfo, metricTags: ['eval/acc', 'loss']})
     );
   });
 });

@@ -82,6 +82,13 @@ export const getSideBarWidthInPercent = createSelector(
   }
 );
 
+export const getSideBarRestoredWidthInPercent = createSelector(
+  selectCoreState,
+  (state: CoreState): number => {
+    return state.sideBarRestoredWidthInPercent;
+  }
+);
+
 export const getRunsTableFullScreen = createSelector(
   selectCoreState,
   (state: CoreState): boolean => {

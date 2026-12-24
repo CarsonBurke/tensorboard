@@ -36,20 +36,26 @@ import {
 import {buildSessionGroup} from '../../hparams/_redux/testing';
 import {
   getActiveRoute,
+  getActiveRunGroupId,
   getDashboardExperimentNames,
+  getDashboardRuns,
   getExperimentIdsFromRoute,
   getExperimentIdToExperimentAliasMap,
   getRuns,
   getRunsLoadState,
   getRunCatalog,
   getRunCatalogWindow,
+  getRunMap,
+  getRunMetricTags,
   getRunSelectorRegexFilter,
+  getSavedRunGroups,
   getRunsTableSortingInfo,
 } from '../../selectors';
 import {provideMockTbStore} from '../../testing/utils';
 import {DataLoadState} from '../../types/data';
 import * as actions from '../actions';
 import {Run, RunPageRequest} from '../data_source/runs_data_source_types';
+import {createRunMetricHeader} from '../types';
 import {
   provideTestingRunsDataSource,
   TestingRunsDataSource,
@@ -779,7 +785,12 @@ describe('runs_effects', () => {
         runsForAllExperiments: [run],
         newRuns: {456: {runs: [run]}},
         expNameByExpId: {},
-        catalog: {runIds: [run.id], totals: {456: 1_000_000}, offset: 0},
+        catalog: {
+          query: '',
+          runIds: [run.id],
+          totals: {456: 1_000_000},
+          offset: 0,
+        },
       }),
     ]);
     subscription.unsubscribe();
@@ -919,6 +930,7 @@ describe('runs_effects', () => {
     store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
     store.overrideSelector(getExperimentIdsFromRoute, ['a', 'b']);
     store.overrideSelector(getRunCatalog, {
+      query: '',
       runIds: ['a/alpha'],
       totals: {a: 3, b: 2},
       offset: 0,
@@ -943,6 +955,13 @@ describe('runs_effects', () => {
       ['a', 0, 3],
       ['b', 0, 2],
     ]);
+
+    // The totals say nothing about a filter whose list has yet to arrive.
+    seenRequests.length = 0;
+    store.overrideSelector(getRunSelectorRegexFilter, 'a');
+    store.refreshState();
+    action.next(actions.selectAllRuns());
+    expect(seenRequests.map(({request}) => request.limit)).toEqual([0, 0]);
     subscription.unsubscribe();
   });
 
@@ -961,6 +980,7 @@ describe('runs_effects', () => {
       store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
       store.overrideSelector(getExperimentIdsFromRoute, ['a']);
       store.overrideSelector(getRunCatalog, {
+        query: '',
         runIds: ['a/alpha'],
         totals: {a: 2},
         offset: 0,
@@ -985,6 +1005,214 @@ describe('runs_effects', () => {
       subscription.unsubscribe();
     });
   }
+
+  it('keeps the runs of saved groups and requests only unknown ones', () => {
+    const fetchRunsPage = jasmine
+      .createSpy()
+      .and.callFake((id: string, {names}: RunPageRequest) => {
+        const runs = (names ?? ['shown']).map((name) =>
+          createRun({id: `${id}/${name}`, name})
+        );
+        return of({runs, total: runs.length});
+      });
+    Object.assign(runsDataSource, {fetchRunsPage});
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+    store.overrideSelector(getExperimentIdsFromRoute, ['a']);
+    store.overrideSelector(getRunCatalogWindow, {offset: 0, limit: 100});
+    store.overrideSelector(getRunSelectorRegexFilter, '');
+    store.overrideSelector(
+      getRunMap,
+      new Map([['a/known', createRun({id: 'a/known', name: 'known'})]]) as any
+    );
+    store.overrideSelector(getSavedRunGroups, [
+      {
+        id: '1',
+        name: '',
+        regex: 'n',
+        isLive: false,
+        runIds: ['a/known', 'a/new'],
+      },
+    ]);
+    store.refreshState();
+    const subscription = effects.loadRunsOnNavigationOrReload$.subscribe();
+    action.next(actions.runSelectorRegexFilterChanged({regexString: ''}));
+
+    expect(
+      fetchRunsPage.calls.allArgs().flatMap(([, {names}]) => names ?? [])
+    ).toEqual(['new']);
+    const [{runsForAllExperiments, catalog}] = actualActions.filter(
+      ({type}) => type === actions.fetchRunsSucceeded.type
+    ) as Array<ReturnType<typeof actions.fetchRunsSucceeded>>;
+    expect(runsForAllExperiments.map(({id}) => id).sort()).toEqual([
+      'a/known',
+      'a/new',
+      'a/shown',
+    ]);
+    expect(catalog!.runIds).toEqual(['a/shown']);
+    subscription.unsubscribe();
+  });
+
+  describe('loadRunGroupMatches$', () => {
+    const fetched = actions.fetchRunsSucceeded({
+      experimentIds: ['a'],
+      runsForAllExperiments: [],
+      newRuns: {},
+    });
+    const runs = ['ppo_1', 'ppo_2', 'ppo_3'].map((id) =>
+      createRun({id, name: id})
+    );
+    let fetchRunsPage: jasmine.Spy;
+
+    function load(
+      isLive: boolean,
+      runIds: string[],
+      total: number,
+      trigger: Action = fetched
+    ): Action[] {
+      fetchRunsPage = jasmine
+        .createSpy()
+        .and.returnValue(of({runs, total: runs.length}));
+      Object.assign(runsDataSource, {fetchRunsPage});
+      effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+      store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+      store.overrideSelector(getExperimentIdsFromRoute, ['a']);
+      store.overrideSelector(getRunCatalog, {
+        query: '',
+        runIds: ['ppo_1', 'ppo_2'],
+        totals: {a: total},
+        offset: 0,
+      });
+      store.overrideSelector(getRunSelectorRegexFilter, 'ppo');
+      store.overrideSelector(getSavedRunGroups, [
+        {id: '1', name: '', regex: 'ppo', isLive, runIds},
+      ]);
+      store.overrideSelector(getActiveRunGroupId, '1');
+      store.refreshState();
+      const emitted: Action[] = [];
+      effects.loadRunGroupMatches$.subscribe((value) => emitted.push(value));
+      action.next(trigger);
+      return emitted;
+    }
+
+    it('uses the window when it holds every match', () => {
+      expect(load(true, [], 2)).toEqual([
+        actions.runGroupMatchesLoaded({
+          groupId: '1',
+          regex: 'ppo',
+          runIds: ['ppo_1', 'ppo_2'],
+        }),
+      ]);
+      expect(fetchRunsPage).not.toHaveBeenCalled();
+    });
+
+    it('fetches matches beyond the window', () => {
+      expect(load(true, ['ppo_1', 'ppo_2'], 3)).toEqual([
+        actions.runGroupMatchesLoaded({
+          groupId: '1',
+          regex: 'ppo',
+          runIds: ['ppo_1', 'ppo_2', 'ppo_3'],
+        }),
+      ]);
+    });
+
+    it('does nothing when no match is new', () => {
+      expect(load(true, ['ppo_2', 'ppo_1'], 2)).toEqual([]);
+    });
+
+    it('leaves picked runs alone', () => {
+      expect(load(false, ['ppo_1'], 2)).toEqual([]);
+    });
+
+    it('reports when the user picked every match', () => {
+      const picked = ['ppo_3', 'ppo_2', 'ppo_1'];
+      const toggled = actions.runSelectionToggled({runId: 'ppo_1'});
+      expect(load(false, picked, 3, toggled)).toEqual([
+        actions.runGroupMatchesLoaded({
+          groupId: '1',
+          regex: 'ppo',
+          runIds: ['ppo_1', 'ppo_2', 'ppo_3'],
+        }),
+      ]);
+    });
+
+    it('does not take a list for every match unless the user picked', () => {
+      // The rest may be missing from it for now.
+      expect(load(false, ['ppo_3', 'ppo_2', 'ppo_1'], 3)).toEqual([]);
+    });
+
+    it('leaves the matches to the tab that changed the groups', () => {
+      const hydrated = {groups: [], activeGroupId: '1'};
+      for (const [isFromAnotherTab, numEmitted] of [
+        [true, 0],
+        [false, 1],
+      ] as const) {
+        const trigger = actions.runGroupsHydrated({
+          ...hydrated,
+          isFromAnotherTab,
+        });
+        expect(load(true, [], 3, trigger).length).toBe(numEmitted);
+      }
+    });
+
+    it('does not select a very large group', () => {
+      load(true, [], 501);
+      fetchRunsPage.and.returnValue(of({runs, total: 501}));
+      const emitted: Action[] = [];
+      effects.loadRunGroupMatches$.subscribe((value) => emitted.push(value));
+      action.next(fetched);
+      expect(emitted).toEqual([]);
+    });
+
+    it('asks for the matches that a column filter hides', () => {
+      store.overrideSelector(
+        getDashboardHparamFilterMap,
+        new Map([
+          [
+            'lr',
+            {
+              type: DomainType.DISCRETE,
+              includeUndefined: true,
+              possibleValues: [],
+              filterValues: [],
+            },
+          ],
+        ])
+      );
+      load(true, [], 2);
+      expect(fetchRunsPage).toHaveBeenCalledOnceWith(
+        'a',
+        jasmine.objectContaining({query: '(?i)ppo', limit: 500})
+      );
+      expect(
+        fetchRunsPage.calls.mostRecent().args[1].sessionRanks
+      ).toBeUndefined();
+    });
+
+    it('matches the known runs of data sources without paging', () => {
+      Object.assign(runsDataSource, {fetchRunsPage: undefined});
+      store.overrideSelector(getRunCatalog, undefined);
+      store.overrideSelector(getDashboardRuns, [
+        ...runs,
+        createRun({id: 'sac', name: 'sac'}),
+      ] as any);
+      store.overrideSelector(getSavedRunGroups, [
+        {id: '1', name: '', regex: 'PPO', isLive: true, runIds: []},
+      ]);
+      store.overrideSelector(getActiveRunGroupId, '1');
+      store.refreshState();
+      const emitted: Action[] = [];
+      effects.loadRunGroupMatches$.subscribe((value) => emitted.push(value));
+      action.next(actions.runGroupActivated({groupId: '1'}));
+      expect(emitted).toEqual([
+        actions.runGroupMatchesLoaded({
+          groupId: '1',
+          regex: 'PPO',
+          runIds: ['ppo_1', 'ppo_2', 'ppo_3'],
+        }),
+      ]);
+    });
+  });
 
   it('does nothing for select-all without a catalog', () => {
     Object.assign(runsDataSource, {
@@ -1076,7 +1304,12 @@ describe('runs_effects', () => {
     expect(actualActions).toContain(
       jasmine.objectContaining({
         type: actions.fetchRunsSucceeded.type,
-        catalog: {runIds: ['exp/q/eval'], totals: {exp: 3}, offset: 1},
+        catalog: {
+          query: '',
+          runIds: ['exp/q/eval'],
+          totals: {exp: 3},
+          offset: 1,
+        },
       })
     );
     subscription.unsubscribe();
@@ -1111,9 +1344,103 @@ describe('runs_effects', () => {
     expect(actualActions).toContain(
       jasmine.objectContaining({
         type: actions.fetchRunsSucceeded.type,
-        catalog: {runIds: ['b/\ue001'], totals: {a: 2, b: 1}, offset: 1},
+        catalog: {
+          query: '',
+          runIds: ['b/\ue001'],
+          totals: {a: 2, b: 1},
+          offset: 1,
+        },
       })
     );
+    subscription.unsubscribe();
+  });
+
+  it('ranks runs of several experiments by a metric, those without last', () => {
+    const values: Record<string, Record<string, number | undefined>> = {
+      a: {high: 3, none: undefined},
+      b: {highest: 4, low: 1},
+    };
+    const fetchRunsPage = jasmine.createSpy().and.callFake((id: string) =>
+      of({
+        runs: Object.entries(values[id]).map(([name, metric]) => ({
+          ...createRun({id: `${id}/${name}`, name}),
+          latestValues: metric === undefined ? {} : {acc: metric},
+        })),
+        total: 2,
+      })
+    );
+    Object.assign(runsDataSource, {fetchRunsPage});
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    const subscription = effects.loadRunsOnNavigationOrReload$.subscribe();
+    store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+    store.overrideSelector(getExperimentIdsFromRoute, ['a', 'b']);
+    store.overrideSelector(getDashboardExperimentNames, {});
+    store.overrideSelector(getRunCatalogWindow, {offset: 0, limit: 4});
+    store.overrideSelector(getRunMetricTags, ['loss', 'acc']);
+    const orders: string[][] = [];
+    for (const order of [SortingOrder.DESCENDING, SortingOrder.ASCENDING]) {
+      store.overrideSelector(getRunsTableSortingInfo, {
+        name: createRunMetricHeader('acc').name,
+        order,
+      });
+      store.refreshState();
+      action.next(actions.runsRankedByMetric({tag: 'acc'}));
+      const last = actualActions
+        .filter(({type}) => type === actions.fetchRunsSucceeded.type)
+        .pop() as ReturnType<typeof actions.fetchRunsSucceeded>;
+      orders.push(last.catalog!.runIds);
+    }
+
+    expect(fetchRunsPage).toHaveBeenCalledWith(
+      'a',
+      jasmine.objectContaining({
+        sortBy: 'metric',
+        metricTags: ['loss', 'acc'],
+        sortMetricTag: 'acc',
+        descending: true,
+      })
+    );
+    expect(orders).toEqual([
+      ['b/highest', 'a/high', 'b/low', 'a/none'],
+      ['b/low', 'a/high', 'b/highest', 'a/none'],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('selects all runs in the order of the metric they are ranked by', () => {
+    const fetchRunsPage = jasmine
+      .createSpy()
+      .and.returnValue(of({runs: [], total: 0}));
+    Object.assign(runsDataSource, {fetchRunsPage});
+    effects = new RunsEffects(TestBed.inject(Actions), store, runsDataSource);
+    const subscription = effects.selectAllRuns$.subscribe();
+    store.overrideSelector(getActiveRoute, buildExperimentRouteFromId('a'));
+    store.overrideSelector(getExperimentIdsFromRoute, ['a']);
+    store.overrideSelector(getRunCatalog, {
+      query: '',
+      runIds: [],
+      totals: {a: 3},
+      offset: 0,
+    });
+    store.overrideSelector(getRunMetricTags, ['loss', 'acc']);
+    store.overrideSelector(getRunsTableSortingInfo, {
+      name: createRunMetricHeader('acc').name,
+      order: SortingOrder.DESCENDING,
+    });
+    store.refreshState();
+    action.next(actions.selectAllRuns());
+
+    expect(fetchRunsPage).toHaveBeenCalledOnceWith(
+      'a',
+      jasmine.objectContaining({
+        sortBy: 'metric',
+        sortMetricTag: 'acc',
+        descending: true,
+        limit: 3,
+      })
+    );
+    // Only the order needs the values, which are slower to read.
+    expect(fetchRunsPage.calls.mostRecent().args[1].metricTags).toBeUndefined();
     subscription.unsubscribe();
   });
 
@@ -1151,6 +1478,7 @@ describe('runs_effects', () => {
       jasmine.objectContaining({
         type: actions.fetchRunsSucceeded.type,
         catalog: {
+          query: '',
           runIds: ['b/zulu', 'a/alpha'],
           totals: {a: 2, b: 2},
           offset: 1,

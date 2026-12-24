@@ -25,6 +25,7 @@ import {fakeAsync, TestBed, tick} from '@angular/core/testing';
 import {MatButtonModule} from '@angular/material/button';
 import {MatCheckboxModule} from '@angular/material/checkbox';
 import {MatMenuModule} from '@angular/material/menu';
+import {MatTooltip} from '@angular/material/tooltip';
 import {By} from '@angular/platform-browser';
 import {sendKeys} from '../../../testing/dom';
 import {MatIconTestingModule} from '../../../testing/mat_icon_module';
@@ -41,6 +42,8 @@ import {
 } from '../../../widgets/data_table/types';
 import {FilterInputModule} from '../../../widgets/filter_input/filter_input_module';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
+import {createRunMetricHeader} from '../../types';
+import {RunNamePartsPipe} from './run_name_pipe';
 import {RunsDataTable} from './runs_data_table';
 import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
 
@@ -55,13 +58,15 @@ import {RUN_START_TIME_SORT_KEY} from './sorting_utils';
       [sortingInfo]="sortingInfo"
       [scrollTop]="scrollTop"
       [viewportHeight]="viewportHeight"
+      [regexFilter]="regexFilter"
+      [catalog]="catalog"
       (sortDataBy)="sortDataBy($event)"
       (orderColumns)="orderColumns($event)"
       (onSelectionToggle)="onSelectionToggle($event)"
       (onRangeSelectionToggle)="onRangeSelectionToggle($event)"
       (onAllSelectionToggle)="onAllSelectionToggle($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
-      (onSelectionDblClick)="onSelectionDblClick($event)"
+      (onOnlyRunSelected)="onOnlyRunSelected($event)"
     ></runs-data-table>
   `,
 })
@@ -74,12 +79,14 @@ class TestableComponent {
   @Input() sortingInfo!: SortingInfo;
   @Input() scrollTop = 0;
   @Input() viewportHeight = 0;
+  @Input() regexFilter = '';
+  @Input() catalog: RunsDataTable['catalog'] = null;
 
   @Input() onSelectionToggle!: (runId: string) => void;
   @Input() onRangeSelectionToggle: (runIds: string[]) => void = () => {};
   @Input() onAllSelectionToggle!: (runIds: string[]) => void;
   @Input() onRegexFilterChange!: (regex: string) => void;
-  @Input() onSelectionDblClick!: (runId: string) => void;
+  @Input() onOnlyRunSelected!: (runId: string) => void;
 
   sortDataBy(_sortingInfo: SortingInfo) {}
   orderColumns(_event: unknown) {}
@@ -89,7 +96,7 @@ describe('runs_data_table', () => {
   let sortDataBySpy: jasmine.Spy;
   let onSelectionToggleSpy: jasmine.Spy;
   let onAllSelectionToggleSpy: jasmine.Spy;
-  let onSelectionDblClickSpy: jasmine.Spy;
+  let onOnlyRunSelectedSpy: jasmine.Spy;
   let onRegexFilterChangeSpy: jasmine.Spy;
   function createComponent(input: {
     data?: TableData[];
@@ -137,8 +144,8 @@ describe('runs_data_table', () => {
     onAllSelectionToggleSpy = jasmine.createSpy();
     fixture.componentInstance.onAllSelectionToggle = onAllSelectionToggleSpy;
 
-    onSelectionDblClickSpy = jasmine.createSpy();
-    fixture.componentInstance.onSelectionDblClick = onSelectionDblClickSpy;
+    onOnlyRunSelectedSpy = jasmine.createSpy();
+    fixture.componentInstance.onOnlyRunSelected = onOnlyRunSelectedSpy;
 
     onRegexFilterChangeSpy = jasmine.createSpy();
     fixture.componentInstance.onRegexFilterChange = onRegexFilterChangeSpy;
@@ -159,7 +166,7 @@ describe('runs_data_table', () => {
         MatCheckboxModule,
         MatMenuModule,
       ],
-      declarations: [TestableComponent, RunsDataTable],
+      declarations: [TestableComponent, RunsDataTable, RunNamePartsPipe],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
   });
@@ -190,10 +197,73 @@ describe('runs_data_table', () => {
 
     expect(headers.length).toBe(5);
     expect(headers[0].componentInstance.header.name).toEqual('selected');
-    expect(headers[1].componentInstance.header.name).toEqual('run');
-    expect(headers[2].componentInstance.header.name).toEqual('disabled_header');
-    expect(headers[3].componentInstance.header.name).toEqual('other_header');
-    expect(headers[4].componentInstance.header.name).toEqual('color');
+    expect(headers[1].componentInstance.header.name).toEqual('color');
+    expect(headers[2].componentInstance.header.name).toEqual('run');
+    expect(headers[3].componentInstance.header.name).toEqual('disabled_header');
+    expect(headers[4].componentInstance.header.name).toEqual('other_header');
+  });
+
+  it('shows the values of metrics and hparams, formatted', () => {
+    const metric = createRunMetricHeader('losses/value_loss');
+    const hparam = {
+      name: 'learning_rate',
+      type: ColumnHeaderType.HPARAM,
+      displayName: 'learning_rate',
+      enabled: true,
+      tags: ['differs'],
+    };
+    const run = {
+      name: 'run',
+      type: ColumnHeaderType.RUN,
+      displayName: 'Run',
+      enabled: true,
+    };
+    const fixture = createComponent({
+      headers: [run, metric, hparam],
+      data: [
+        {id: '1', run: 'a', [metric.name]: 1234.5678, learning_rate: 3e-5},
+        {id: '2', run: 'b', learning_rate: 'auto'},
+      ],
+    });
+    const properties = fixture.debugElement.queryAll(By.css('.property'));
+    const headers = properties.slice(0, 2);
+    const cells = properties.slice(2);
+
+    // The titles can break after an underscore.
+    expect(
+      headers.map(({nativeElement}) => nativeElement.textContent.trim())
+    ).toEqual(['value_\u200bloss', 'learning_\u200brate']);
+    expect(
+      headers.map(
+        (header) =>
+          header.query(By.directive(MatTooltip)).injector.get(MatTooltip)
+            .message
+      )
+    ).toEqual(['losses/value_loss', 'learning_rate']);
+    expect(
+      cells.map(({nativeElement}) => nativeElement.textContent.trim())
+    ).toEqual(['1,235', '3e-5', '–', 'auto']);
+    expect(cells.map(({nativeElement}) => nativeElement.title)).toEqual([
+      '1234.5678',
+      '0.00003',
+      '',
+      'auto',
+    ]);
+  });
+
+  it('opens the list of properties to add from the run header', () => {
+    const fixture = createComponent({});
+    const dataTable = fixture.debugElement.query(
+      By.directive(DataTableComponent)
+    );
+    const openColumnSelector = spyOn(
+      dataTable.componentInstance,
+      'openColumnSelector'
+    );
+    dataTable.query(By.css('.add-property-button')).nativeElement.click();
+
+    expect(openColumnSelector).toHaveBeenCalledTimes(1);
+    expect(dataTable.query(By.css('.right-section'))).toBeNull();
   });
 
   it('projects content for each header, selected, and color column', () => {
@@ -207,10 +277,10 @@ describe('runs_data_table', () => {
 
     expect(cells.length).toBe(5);
     expect(cells[0].componentInstance.header.name).toEqual('selected');
-    expect(cells[1].componentInstance.header.name).toEqual('run');
-    expect(cells[2].componentInstance.header.name).toEqual('disabled_header');
-    expect(cells[3].componentInstance.header.name).toEqual('other_header');
-    expect(cells[4].componentInstance.header.name).toEqual('color');
+    expect(cells[1].componentInstance.header.name).toEqual('color');
+    expect(cells[2].componentInstance.header.name).toEqual('run');
+    expect(cells[3].componentInstance.header.name).toEqual('disabled_header');
+    expect(cells[4].componentInstance.header.name).toEqual('other_header');
   });
 
   it('renders the sort control in the run header', () => {
@@ -431,24 +501,98 @@ describe('runs_data_table', () => {
     expect(checkbox.nativeElement.checked).toBeTrue();
   });
 
-  it('emits onSelectionDblClick event when selected header checkbox is double clicked', () => {
+  it('treats a double click on a checkbox as two clicks', () => {
     const fixture = createComponent({});
+    const checkbox = fixture.debugElement.query(
+      By.css('tb-data-table-content-cell mat-checkbox')
+    ).nativeElement;
 
-    const dataTable = fixture.debugElement.query(
-      By.directive(DataTableComponent)
-    );
-    const cells = dataTable.queryAll(By.directive(ContentCellComponent));
+    checkbox.dispatchEvent(new MouseEvent('click', {detail: 1}));
+    checkbox.dispatchEvent(new MouseEvent('click', {detail: 2}));
 
-    const selectedContentCells = cells.filter((cell) => {
-      return cell.componentInstance.header.name === 'selected';
+    expect(onSelectionToggleSpy.calls.allArgs()).toEqual([
+      ['runid'],
+      ['runid'],
+    ]);
+    expect(onOnlyRunSelectedSpy).not.toHaveBeenCalled();
+  });
+
+  it('selects a single run from the button in its row', () => {
+    const fixture = createComponent({
+      data: [
+        {id: 'a', run: 'run a'},
+        {id: 'b', run: 'run b'},
+      ],
     });
+    const buttons = fixture.debugElement.queryAll(By.css('.only-button'));
 
-    const firstCheckbox = selectedContentCells[0].query(By.css('mat-checkbox'));
-    firstCheckbox.nativeElement.dispatchEvent(
-      new MouseEvent('click', {detail: 2})
+    expect(buttons.map((b) => b.attributes['aria-label'])).toEqual([
+      'Select only run a',
+      'Select only run b',
+    ]);
+    buttons[1].nativeElement.click();
+
+    expect(onOnlyRunSelectedSpy).toHaveBeenCalledOnceWith('b');
+    expect(onSelectionToggleSpy).not.toHaveBeenCalled();
+  });
+
+  it('applies filter text that arrives without a key press', () => {
+    const fixture = createComponent({});
+    const input = fixture.debugElement.query(
+      By.css('tb-filter-input input')
+    ).nativeElement;
+
+    input.value = 'pasted';
+    input.dispatchEvent(
+      new InputEvent('input', {bubbles: true, inputType: 'insertFromPaste'})
     );
 
-    expect(onSelectionDblClickSpy).toHaveBeenCalledWith('runid');
+    expect(onRegexFilterChangeSpy).toHaveBeenCalledOnceWith('pasted');
+  });
+
+  it('flags an invalid filter until it becomes valid', () => {
+    const fixture = createComponent({});
+    const icon = () => fixture.debugElement.query(By.css('.error-icon'));
+    expect(icon()).toBeNull();
+
+    fixture.componentInstance.regexFilter = 'lr(';
+    fixture.detectChanges();
+    expect(icon()).toBeTruthy();
+
+    fixture.componentInstance.regexFilter = 'lr(1|3)';
+    fixture.detectChanges();
+    expect(icon()).toBeNull();
+  });
+
+  it('counts every run in scope rather than the loaded rows', () => {
+    const fixture = createComponent({
+      data: [{id: 'a', run: 'a'}],
+    });
+    const count = () =>
+      fixture.debugElement
+        .query(By.css('.run-count'))
+        .nativeElement.textContent.trim();
+    expect(count()).toBe('1 run');
+
+    fixture.componentInstance.catalog = {
+      runIds: ['a'],
+      totals: {exp1: 5000, exp2: 635},
+      offset: 0,
+    };
+    fixture.detectChanges();
+    expect(count()).toBe('5,635 runs');
+
+    fixture.componentInstance.regexFilter = 'ppo';
+    fixture.componentInstance.catalog = {
+      runIds: ['a'],
+      totals: {exp1: 16},
+      offset: 0,
+    };
+    fixture.detectChanges();
+    expect(count()).toBe('16 matches');
+    expect(
+      fixture.debugElement.query(By.css('mat-checkbox')).nativeElement.title
+    ).toBe('Toggle all 16 matching runs');
   });
 
   it('fire onRegexFilterChange when input is entered into the tb-filter-input', () => {
@@ -482,6 +626,42 @@ describe('runs_data_table', () => {
     expect(updatedRow.textContent).toContain('Renamed');
   });
 
+  it('shows the time that a name ends with apart from it', () => {
+    const run = 'HalfCheetah-v4__ppo_clip_anneal_ctrl__1__1700000000';
+    const fixture = createComponent({
+      data: [
+        {id: '1', run},
+        {id: '2', run: 'baseline'},
+      ],
+    });
+    const [timed, plain] = fixture.debugElement.queryAll(By.css('.run-name'));
+
+    expect(timed.nativeElement.title).toBe(run);
+    expect(timed.query(By.css('.text')).nativeElement.textContent).toBe(
+      'HalfCheetah-v4__ppo_clip_anneal_ctrl__1'
+    );
+    expect(timed.query(By.css('.time')).nativeElement.textContent).toContain(
+      '2023'
+    );
+    expect(plain.nativeElement.textContent).toBe('baseline');
+    expect(plain.query(By.css('.time'))).toBeNull();
+  });
+
+  it('fills the color swatch of selected runs only', () => {
+    const fixture = createComponent({
+      data: [
+        {id: 'run1', run: 'run1', color: 'orange', selected: true},
+        {id: 'run2', run: 'run2', color: 'blue', selected: false},
+      ],
+    });
+
+    expect(
+      fixture.debugElement
+        .queryAll(By.css('.run-color-swatch'))
+        .map((swatch) => swatch.nativeElement.matches('.unselected'))
+    ).toEqual([false, true]);
+  });
+
   it('only renders the visible window of a large run list', () => {
     const data = Array.from({length: 100}, (_, index) => ({
       id: `run${index}`,
@@ -489,8 +669,8 @@ describe('runs_data_table', () => {
     }));
     const fixture = createComponent({
       data,
-      scrollTop: 80 * 48,
-      viewportHeight: 10 * 48,
+      scrollTop: 80 * 32,
+      viewportHeight: 10 * 32,
     });
 
     expect(
@@ -610,7 +790,7 @@ describe('runs_data_table', () => {
     const fixture = createComponent({
       data: manyRuns,
       scrollTop: 0,
-      viewportHeight: 10 * 48,
+      viewportHeight: 10 * 32,
     });
     const hostEl = fixture.debugElement.query(By.directive(RunsDataTable))
       .nativeElement as HTMLElement;
@@ -631,7 +811,7 @@ describe('runs_data_table', () => {
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
 
     // Scrolling the hovered row out of the virtual viewport clears the highlight.
-    fixture.componentInstance.scrollTop = 60 * 48;
+    fixture.componentInstance.scrollTop = 60 * 32;
     fixture.detectChanges();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
 
@@ -657,7 +837,9 @@ describe('runs_data_table', () => {
     fixture.detectChanges();
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     hostEl.dispatchEvent(new MouseEvent('mouseleave'));
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();
@@ -665,7 +847,9 @@ describe('runs_data_table', () => {
     // Hover again and destroy -> highlight clears.
     fixture.debugElement
       .query(By.css('tb-data-table-content-row[data-id="run0"]'))
-      .nativeElement.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+      .nativeElement.dispatchEvent(
+        new MouseEvent('mouseover', {bubbles: true})
+      );
     expect(chartSync.highlightedRunId$.getValue()).toBe('run0');
     fixture.destroy();
     expect(chartSync.highlightedRunId$.getValue()).toBeNull();

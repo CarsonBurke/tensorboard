@@ -40,6 +40,7 @@ export enum ColumnHeaderType {
   RAW_CHANGE = 'RAW_CHANGE',
   HPARAM = 'HPARAM',
   METRIC = 'METRIC',
+  RUN_METRIC = 'RUN_METRIC',
   CUSTOM = 'CUSTOM',
 }
 
@@ -79,6 +80,8 @@ export declare interface ColumnHeader {
   type: ColumnHeaderType;
   name: string;
   displayName: string;
+  // What `displayName` is short for, to show on hover. Defaults to `name`.
+  fullName?: string;
   enabled: boolean;
   tags?: string[];
 
@@ -87,6 +90,9 @@ export declare interface ColumnHeader {
   sortable?: boolean;
   movable?: boolean;
   filterable?: boolean;
+
+  // The order to sort by first. Defaults to ascending.
+  defaultSortOrder?: SortingOrder;
 }
 
 export enum SortingOrder {
@@ -133,6 +139,7 @@ export interface AddColumnEvent {
 export enum ColumnGroup {
   RUN = 'RUN',
   EXPERIMENT_ALIAS = 'EXPERIMENT_ALIAS',
+  METRIC = 'METRIC',
   HPARAM = 'HPARAM',
   OTHER = 'OTHER',
 }

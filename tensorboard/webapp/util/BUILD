@@ -5,9 +5,23 @@ package(default_visibility = ["//tensorboard:internal"])
 licenses(["notice"])
 
 tf_ts_library(
+    name = "keyboard_shortcuts",
+    srcs = [
+        "keyboard_shortcuts.ts",
+    ],
+)
+
+tf_ts_library(
     name = "lang",
     srcs = [
         "lang.ts",
+    ],
+)
+
+tf_ts_library(
+    name = "run_names",
+    srcs = [
+        "run_names.ts",
     ],
 )
 
@@ -102,10 +116,12 @@ tf_ts_library(
     testonly = True,
     srcs = [
         "dom_test.ts",
+        "keyboard_shortcuts_test.ts",
         "lang_test.ts",
         "matcher_test.ts",
         "memoize_test.ts",
         "ngrx_test.ts",
+        "run_names_test.ts",
         "string_test.ts",
         "ui_selectors_test.ts",
         "value_formatter_test.ts",
@@ -113,10 +129,12 @@ tf_ts_library(
     deps = [
         ":colors",
         ":dom",
+        ":keyboard_shortcuts",
         ":lang",
         ":matcher",
         ":memoize",
         ":ngrx",
+        ":run_names",
         ":string",
         ":ui_selectors",
         ":value_formatter",

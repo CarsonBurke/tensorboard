@@ -11,44 +11,85 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 -->
-<div class="contents">
-  <mat-form-field class="search-area" subscriptSizing="dynamic">
-    <mat-icon matPrefix class="search-icon" svgIcon="search_24px"></mat-icon>
-    <mat-label>Search</mat-label>
-    <input
-      matInput
-      #search
-      [(ngModel)]="searchInput"
-      (ngModelChange)="searchInputChanged()"
-    />
-  </mat-form-field>
+<!-- Pressing the mouse here leaves the focus in the search field. -->
+<div class="contents" (mousedown)="$event.preventDefault()">
+  <input
+    #search
+    type="text"
+    role="combobox"
+    aria-autocomplete="list"
+    aria-expanded="true"
+    aria-label="Find a column"
+    placeholder="Find a column"
+    [attr.aria-controls]="id"
+    [attr.aria-activedescendant]="
+      options.length ? id + '-' + activeIndex : null
+    "
+    [value]="searchInput"
+    (mousedown)="$event.stopPropagation()"
+    (input)="onSearchInput(search.value)"
+    (keydown)="onKeydown($event)"
+  />
 
-  <div class="column-load-info">
-    <label>{{ numColumnsLoaded }} columns loaded.</label>
-    <div *ngIf="hasMoreColumnsToLoad" class="load-more-columns">
-      <label>
-        Warning: There were too many columns to load all of them efficiently.
-      </label>
-      <button mat-stroked-button (click)="loadAllColumnsClicked()">
-        Load all anyway
-      </button>
-    </div>
-  </div>
-
-  <div #columnList class="column-list">
-    <button
-      mat-button
-      *ngFor="let column of getFilteredColumns(); let i = index"
-      class="column-button"
-      [ngClass]="{
-        'selected': i === (selectedIndex$ | async)
-      }"
-      (click)="selectColumn(column)"
-      [matTooltip]="column.name"
-      [matTooltipDisabled]="column.name.localeCompare(column.displayName, undefined, {sensitivity: 'accent'}) === 0"
+  <div
+    #columnList
+    class="column-list"
+    role="listbox"
+    aria-label="Columns"
+    aria-multiselectable="true"
+    [id]="id"
+  >
+    <div
+      *ngFor="let section of sections; trackBy: trackByTitle"
+      class="section"
+      role="group"
+      [attr.aria-label]="section.title"
     >
-      {{column.displayName}}
-      <span *ngFor="let tag of column.tags" class="tag"> {{ tag }} </span>
+      <div
+        #title
+        class="title"
+        aria-hidden="true"
+        (click)="title.nextElementSibling?.scrollIntoView()"
+      >
+        {{ section.title }}
+      </div>
+      <div
+        *ngFor="let option of section.options; trackBy: trackByColumn"
+        role="option"
+        class="option"
+        [class.active]="option.index === activeIndex"
+        [id]="id + '-' + option.index"
+        [attr.aria-selected]="option.column.enabled"
+        [title]="option.column.fullName ?? option.column.name"
+        (click)="toggle(option)"
+      >
+        <span class="box" [class.checked]="option.column.enabled"
+          ><mat-icon
+            *ngIf="option.column.enabled"
+            svgIcon="done_24px"
+          ></mat-icon
+        ></span>
+        <span class="name"
+          ><span class="prefix">{{ option.prefix }}</span
+          ><span>{{ option.column.displayName }}</span></span
+        >
+        <span *ngFor="let tag of option.column.tags" class="tag"
+          >{{ tag }}</span
+        >
+      </div>
+      <div *ngIf="section.note" class="note" aria-hidden="true">
+        {{ section.note }}
+      </div>
+    </div>
+    <div *ngIf="emptyNote" class="note" aria-hidden="true">{{ emptyNote }}</div>
+  </div>
+  <div class="status" role="status">{{ status }}</div>
+
+  <div *ngIf="hasMoreColumnsToLoad" class="load-more-columns">
+    Only {{ numColumnsLoaded | number }} hyperparameters are loaded, because
+    there are too many to load all of them efficiently.
+    <button mat-stroked-button (click)="loadAllColumns.emit()">
+      Load all anyway
     </button>
   </div>
 </div>

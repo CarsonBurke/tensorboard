@@ -26,8 +26,12 @@ import {Store} from '@ngrx/store';
 import {fromEvent, Observable, Subject} from 'rxjs';
 import {map, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
-import {manualReload} from '../../../core/actions';
 import {DataLoadState} from '../../../types/data';
+import {
+  getTypingTarget,
+  isElementShown,
+  isShortcutKeyDown,
+} from '../../../util/keyboard_shortcuts';
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   allCardViewBoxesReset,
@@ -44,41 +48,6 @@ import {
   isMetricsSlideoutMenuOpen,
 } from '../../store';
 import {PluginType} from '../../types';
-
-const BLOCKING_OVERLAY_SELECTOR =
-  '.cdk-overlay-backdrop, [role="dialog"], [role="alertdialog"], .mat-mdc-menu-panel, .color-picker.open';
-
-function getDeepEventTarget(event: Event): EventTarget | null {
-  const path = event.composedPath?.();
-  return path && path.length > 0 ? path[0] : event.target;
-}
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  'button',
-  'checkbox',
-  'color',
-  'file',
-  'image',
-  'radio',
-  'range',
-  'reset',
-  'submit',
-]);
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  if (target instanceof HTMLInputElement) {
-    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
-  }
-  const tagName = target.tagName;
-  return (
-    tagName === 'TEXTAREA' ||
-    tagName === 'SELECT' ||
-    target.isContentEditable
-  );
-}
 
 @Component({
   standalone: false,
@@ -163,42 +132,18 @@ export class MainViewContainer implements OnInit, OnDestroy {
     this.ngUnsubscribe.complete();
   }
 
-  private isViewActive(): boolean {
-    const host = this.hostRef.nativeElement;
-    if (!host || !host.isConnected) {
-      return false;
-    }
-    const style = this.document.defaultView?.getComputedStyle(host);
-    if (style && (style.visibility === 'hidden' || style.display === 'none')) {
-      return false;
-    }
-    return true;
-  }
-
   private handleKeyDown(event: KeyboardEvent): void {
     if (
-      event.defaultPrevented ||
-      event.repeat ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.isComposing
+      !isShortcutKeyDown(event, this.document) ||
+      !isElementShown(this.hostRef.nativeElement)
     ) {
       return;
     }
 
-    if (!this.isViewActive()) {
-      return;
-    }
-
-    if (this.document.querySelector(BLOCKING_OVERLAY_SELECTOR)) {
-      return;
-    }
-
-    const target = getDeepEventTarget(event);
-    if (isEditableElement(target)) {
+    const typingTarget = getTypingTarget(event);
+    if (typingTarget) {
       if (event.key === 'Escape') {
-        (target as HTMLElement).blur();
+        typingTarget.blur();
       }
       return;
     }
@@ -214,27 +159,6 @@ export class MainViewContainer implements OnInit, OnDestroy {
           tagInput.focus();
           tagInput.select();
         }
-        break;
-      }
-      case 'f': {
-        if (event.shiftKey) break;
-        const dashboardRoot = host.closest('metrics-dashboard') ?? this.document;
-        const runInput = dashboardRoot.querySelector<HTMLInputElement>(
-          'runs-data-table .run-filter input'
-        );
-        if (runInput) {
-          event.preventDefault();
-          runInput.focus();
-          runInput.select();
-        }
-        break;
-      }
-      case 'r': {
-        if (event.shiftKey) break;
-        event.preventDefault();
-        this.ngZone.run(() => {
-          this.store.dispatch(manualReload());
-        });
         break;
       }
       case 'x': {
@@ -272,6 +196,13 @@ export class MainViewContainer implements OnInit, OnDestroy {
         event.preventDefault();
         this.ngZone.run(() => {
           this.onResetAllZooms();
+        });
+        break;
+      }
+      case ']': {
+        event.preventDefault();
+        this.ngZone.run(() => {
+          this.onSettingsButtonClicked();
         });
         break;
       }

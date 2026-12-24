@@ -15,92 +15,157 @@ limitations under the License.
 @use '@angular/material' as mat;
 @use 'tensorboard/webapp/theme/tb_theme';
 
+$_title-height: 30px;
+
 .contents {
+  @include tb_theme.tb-theme-background-prop(background-color, background);
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  padding: 8px;
+  font-size: 13px;
+  width: min(320px, 90vw);
+}
 
+input {
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  background: none;
   border-radius: 4px;
-  border: 1px solid;
-  box-shadow: 0px 4px 4px rgba(0, 0, 0, 0.25);
+  color: inherit;
+  flex: none;
+  font: inherit;
+  height: 32px;
+  margin: 8px;
+  padding: 0 8px;
 
-  border-color: mat.m2-get-color-from-palette(tb_theme.$tb-foreground, border);
-  background-color: mat.m2-get-color-from-palette(
-    tb_theme.$tb-background,
-    background
-  );
+  &:focus {
+    border-color: currentColor;
+    outline: none;
+  }
+}
 
-  @include tb_theme.tb-dark-theme-foreground-prop(border-color, border);
-  @include tb_theme.tb-dark-theme-background-prop(
-    background-color,
-    background
-  );
+.column-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
 
-  .search-area {
-    margin-bottom: 12px;
+.title,
+.note {
+  @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+// Only for screen readers.
+.status {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+// The titles share the list as their container, which keeps the one of a
+// section further down in view at the bottom.
+.section {
+  display: contents;
+}
+
+.title {
+  @include tb_theme.tb-theme-background-prop(background-color, background);
+  bottom: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  height: $_title-height;
+  position: sticky;
+  top: 0;
+}
+
+.option {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  height: 28px;
+  padding: 0 12px;
+  // Scrolling to an option must not leave it under a title.
+  scroll-margin: $_title-height 0;
+
+  &:hover {
+    @include tb_theme.tb-theme-background-prop(background-color, hover);
   }
 
-  .column-load-info {
-    display: flex;
-    flex-direction: column;
-    font-size: 13px;
-    font-style: italic;
-    margin-bottom: 12px;
+  &.active {
+    @include tb_theme.tb-theme-background-prop(
+      background-color,
+      selected-button
+    );
+  }
+}
+
+.box {
+  @include tb_theme.tb-theme-foreground-prop(border, secondary-text, 1px solid);
+  border-radius: 3px;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  height: 16px;
+  width: 16px;
+
+  &.checked {
+    background-color: mat.m2-get-color-from-palette(tb_theme.$tb-primary);
+    border-color: transparent;
+    color: mat.m2-get-color-from-palette(
+      tb_theme.$tb-primary,
+      default-contrast
+    );
   }
 
-  .load-more-columns {
-    color: mat.m2-get-color-from-palette(tb_theme.$tb-warn, 600);
-    display: flex;
-    flex-direction: column;
-    margin-top: 6px;
+  mat-icon {
+    height: 14px;
+    width: 14px;
+  }
+}
 
-    button {
-      color: inherit;
-      font-size: inherit;
-      height: 24px;
-      margin-top: 8px;
-    }
+.name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+
+  > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  .column-list {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-
-    max-height: 300px;
-    overflow-y: auto;
+  // The name says more than its group, so the group gives way first.
+  .prefix {
+    flex-shrink: 1000;
   }
+}
 
-  .column-button {
-    // Don't allow buttons to shrink when there are many of them.
-    flex-shrink: 0;
-    // Match height of button touch target to avoid unnecessary scrollbar.
-    height: 48px;
-    justify-content: left;
-    width: 100%;
+.prefix,
+.tag {
+  @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+}
 
-    &.selected {
-      background-color: mat.m2-get-color-from-palette(
-        mat.$m2-grey-palette,
-        200
-      );
+.tag {
+  flex: none;
+  font-size: 12px;
+}
 
-      @include tb_theme.tb-dark-theme {
-        background-color: mat.m2-get-color-from-palette(
-          mat.$m2-grey-palette,
-          400
-        );
-      }
-    }
-  }
+.load-more-columns {
+  @include tb_theme.tb-theme-foreground-prop(border-top, border, 1px solid);
+  color: mat.m2-get-color-from-palette(tb_theme.$tb-warn, 600);
+  font-size: 12px;
+  padding: 8px 12px;
 
-  .tag {
-    background-color: mat.m2-get-color-from-palette(tb_theme.$tb-primary, 500);
-    border-radius: 8px;
-    font-size: 12px;
-    font-style: italic;
-    font-weight: normal;
-    padding: 4px;
+  button {
+    color: inherit;
+    font-size: inherit;
+    height: 24px;
+    margin-top: 8px;
   }
 }

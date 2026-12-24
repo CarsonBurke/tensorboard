@@ -119,8 +119,16 @@ This paged form returns
 - `query_prefix`: experiment alias; matching also considers the prefix itself
   and `prefix/run`. The returned name remains the original run name.
 - `name`: repeated exact run name; restricts results independently of `query`.
-- `sort_by`: `name` (default), `start_time`, or `session_rank`, with name as
-  a tie-breaker.
+- `sort_by`: `start_time` (default), `name`, `session_rank`, or `metric`, with
+  name as a tie-breaker.
+- `sort_metric`: scalar tag whose latest values `sort_by=metric` sorts by.
+  Required with that order and invalid with any other. Runs without a value,
+  or with NaN, come last in either direction.
+- `metric`: repeated scalar tag. Every run in the page then has a `metrics`
+  object that maps each of these tags to its latest value, as in
+  `{"name": "train_run", "start_time": 123.0, "metrics": {"loss": 0.25}}`.
+  Tags without a value, or with NaN, are left out. Infinite values are the
+  strings `"Infinity"` and `"-Infinity"`.
 - `descending`: `true` reverses the sort.
 - `session_ranks`: JSON array of `{"prefix": string, "rank": integer}`.
   The longest matching run-name prefix determines a run's rank; duplicate
@@ -129,13 +137,16 @@ This paged form returns
 - `default_rank`: rank for runs with no matching prefix, default 0.
 
 The windowed endpoint also accepts POST with these parameters in a JSON object,
-using an array for `name` and `session_ranks`. Native clients use POST for exact
-selection retention and hparam/session filtering to avoid URL length limits.
+using an array for `name`, `metric` and `session_ranks`. Native clients use POST
+for exact selection retention and hparam/session filtering to avoid URL length
+limits.
 Run-list scrolling automatically requests windows; these API offsets do not
 require manual top-level page controls.
 
 `total` counts matches before pagination. Invalid patterns or pagination values
-return HTTP 400. The unpaged form remains available to explicit legacy clients.
+return HTTP 400. GET responses can have an ETag, except with metrics, whose
+values change without the run list changing. The unpaged form remains available
+to explicit legacy clients.
 
 ## `data/experiments`
 

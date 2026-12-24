@@ -15,8 +15,13 @@ limitations under the License.
 import {ChangeDetectionStrategy, Component} from '@angular/core';
 import {Store} from '@ngrx/store';
 import {combineLatest} from 'rxjs';
+import {first, switchMap} from 'rxjs/operators';
 import {State} from '../../app_state';
-import {getDarkModeEnabled, getDarkThemeId} from '../../selectors';
+import {
+  getActiveRoute,
+  getDarkModeEnabled,
+  getDarkThemeId,
+} from '../../selectors';
 
 @Component({
   standalone: false,
@@ -33,15 +38,26 @@ import {getDarkModeEnabled, getDarkThemeId} from '../../selectors';
 })
 export class DarkModeSupportContainer {
   constructor(store: Store<State>) {
-    combineLatest([
-      store.select(getDarkModeEnabled),
-      store.select(getDarkThemeId),
-    ]).subscribe(([darkMode, darkThemeId]) => {
-      // When changing the class name `dark-mode`, we need to update the
-      // DarkModeMixin which relies on the class name.
-      document.body.classList.toggle('dark-mode', darkMode);
-      // Per-variant overrides are scoped to this attribute in tb_theme.
-      document.body.dataset['tbDarkTheme'] = darkThemeId;
-    });
+    // The saved settings are read while the first navigation is under way. Until
+    // then the store may hold the wrong theme, and the page already has the
+    // right one from `early_theme`.
+    store
+      .select(getActiveRoute)
+      .pipe(
+        first((route) => route !== null),
+        switchMap(() =>
+          combineLatest([
+            store.select(getDarkModeEnabled),
+            store.select(getDarkThemeId),
+          ])
+        )
+      )
+      .subscribe(([darkMode, darkThemeId]) => {
+        // When changing the class name `dark-mode`, we need to update the
+        // DarkModeMixin which relies on the class name.
+        document.body.classList.toggle('dark-mode', darkMode);
+        // Per-variant overrides are scoped to this attribute in tb_theme.
+        document.body.dataset['tbDarkTheme'] = darkThemeId;
+      });
   }
 }

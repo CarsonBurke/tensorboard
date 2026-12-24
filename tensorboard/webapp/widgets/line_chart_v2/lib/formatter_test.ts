@@ -13,7 +13,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  hparamFormatter,
   intlNumberFormatter,
+  metricFormatter,
   numberFormatter,
   relativeTimeFormatter,
   siNumberFormatter,
@@ -191,6 +193,27 @@ describe('line_chart_v2/lib/formatter test', () => {
         });
       });
     }
+  });
+
+  it('shows small hyperparameters rather than rounding them to 0', () => {
+    const format = hparamFormatter.formatShort;
+    expect(format(0)).toBe('0');
+    expect(format(3e-5)).toBe('3e-5');
+    expect(format(-3e-5)).toBe('-3e-5');
+    expect(format(0.001)).toBe('0.001');
+    expect(format(1000000)).toBe('1,000,000');
+  });
+
+  it('shows enough digits of a metric to compare', () => {
+    const format = metricFormatter.formatShort;
+    expect(format(0)).toBe('0');
+    expect(format(0.123456)).toBe('0.1235');
+    expect(format(-12.3456)).toBe('-12.35');
+    expect(format(2360.9253)).toBe('2,361');
+    expect(format(0.0000123)).toBe('1.23e-5');
+    expect(format(123456789)).toBe('123,456,789');
+    expect(format(-1.234e30)).toBe('-1.23e+30');
+    expect(format(Infinity)).toBe('∞');
   });
 
   describe('#siNumberFormatter', () => {
