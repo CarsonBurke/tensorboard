@@ -27,5 +27,6 @@ pillow
 # runtime floor aligned with that range.
 protobuf >= 6.31.1, < 8.0.0
 setuptools >= 41.0.0  # Note: provides pkg_resources as well as setuptools
-tensorboard-data-server >= 0.7.0, < 0.8.0
+# The data server of this fork. The one on PyPI lacks what the dashboard needs.
+tensorboard-data-server == 0.8.0a0+fork.1
 werkzeug >= 1.0.1
