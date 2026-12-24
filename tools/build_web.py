@@ -88,6 +88,7 @@ DEBUGGER = "tensorboard/plugins/debugger_v2/tf_debugger_v2_plugin"
 ESBUILD_ENTRY_POINTS = {
     "chart_worker": f"{LINE_CHART}/lib/worker/worker_chart_bridge.ts",
     "smoothing_worker": f"{LINE_CHART}/smoothing_worker_bridge.ts",
+    "early_theme_binary": "tensorboard/webapp/early_theme/early_theme_main.ts",
     "polymer3_lib_binary_no_shim": "tensorboard/components/polymer3_lib.ts",
     "standalone_bundle": "tensorboard/plugins/projector/vz_projector/bundle.ts",
 }
@@ -492,6 +493,11 @@ class _Document(html.parser.HTMLParser):
         src = attrs.get("src")
         if src and _IGNORED_URI.search(src):
             self._fail(f"remote script {src}")
+        if "tb-standalone" in attrs:
+            # Loads where it is, from a file of its own.
+            tag = _start_tag("script", {**attrs, "src": self._resolve(src).lstrip("/")}.items())
+            self._out().append(f"{tag}</script>")
+            return
         ignored = "jscomp-ignore" in attrs
         code = self.v.read(self._resolve(src), self.webpath) if src else "".join(chunks)
         if not ignored:
@@ -615,6 +621,7 @@ def assemble():
         "index.html": index_html.encode(),
         "index.js": index_js.encode(),
         "icon_bundle.svg": icon_svg,
+        "early_theme_binary.js": WEB_OUT / "early_theme_binary.js",
         "chart_worker.js": WEB_OUT / "chart_worker.js",
         "smoothing_worker.js": WEB_OUT / "smoothing_worker.js",
         "font-roboto/roboto.html": THIRD_PARTY_WEB / "roboto.html",
