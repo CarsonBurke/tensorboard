@@ -110,6 +110,7 @@ import {
   timeSelectionChanged,
 } from '../../actions';
 import {PluginType} from '../../data_source';
+import {DeltaMode} from '../../types';
 import {
   CardFeatureOverride,
   getCardStateMap,
@@ -383,6 +384,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
     store.overrideSelector(selectors.getVisibleCardIdSet, new Set(['card1']));
     store.overrideSelector(
       selectors.getMetricsScalarPartitionNonMonotonicX,
@@ -520,6 +523,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
       selectSpy
         .withArgs(selectors.getRun, {runId: 'run1'})
         .and.returnValue(of(buildRun({name: 'Run1 name'})));
@@ -719,6 +724,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
 
         const cardMetadata = {
           plugin: PluginType.SCALARS,
@@ -1282,6 +1289,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
       store.overrideSelector(
         selectors.getCurrentRouteRunSelection,
         new Map([['run1', true]])
@@ -1311,6 +1320,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
     store.overrideSelector(selectors.getRunColorMap, {
       run1: '#f00',
       run2: '#0f0',
@@ -1432,6 +1443,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
     store.overrideSelector(selectors.getRunColorMap, {
       run1: '#f00',
       run2: '#0f0',
@@ -2346,6 +2359,8 @@ describe('scalar card', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
       store.overrideSelector(selectors.getRunColorMap, {
         run1: '#f00',
         run2: '#0f0',

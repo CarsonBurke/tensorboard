@@ -45,6 +45,7 @@ import {
   CardId,
   CardMetadata,
   DEFAULT_STEP_RANGE,
+  DeltaMode,
   TooltipSort,
   XAxisType,
 } from './types';
@@ -134,6 +135,8 @@ function buildBlankState(): MetricsState {
     visibleCardMap: new Map(),
     tagFilter: '',
     stepRange: DEFAULT_STEP_RANGE,
+    baselineRunId: null,
+    deltaMode: DeltaMode.ABSOLUTE,
     tagGroupExpanded: new Map(),
     tagGroupPageIndex: new Map(),
     linkedTimeSelection: null,

@@ -28,7 +28,12 @@ import {
   isSampledPlugin,
   isSingleRunPlugin,
 } from '../metrics/data_source/types';
-import {CardUniqueInfo, StepBound, StepRange} from '../metrics/types';
+import {
+  CardUniqueInfo,
+  DeltaMode,
+  StepBound,
+  StepRange,
+} from '../metrics/types';
 import {
   formatStepBound,
   isStepRangeOrdered,
@@ -37,6 +42,8 @@ import {
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {
+  BASELINE_RUN_KEY,
+  DELTA_MODE_KEY,
   DeserializedState,
   PINNED_CARDS_KEY,
   RUN_COLOR_GROUP_KEY,
@@ -111,6 +118,21 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
           const max = formatStepBound(stepRange.max);
           if (min) params.push({key: STEP_MIN_KEY, value: min});
           if (max) params.push({key: STEP_MAX_KEY, value: max});
+          return params;
+        })
+      ),
+      combineLatest([
+        store.select(selectors.getMetricsBaselineRunId),
+        store.select(selectors.getMetricsDeltaMode),
+      ]).pipe(
+        map(([baselineRunId, deltaMode]) => {
+          if (!baselineRunId) return [];
+          const params: SerializableQueryParams = [
+            {key: BASELINE_RUN_KEY, value: baselineRunId},
+          ];
+          if (deltaMode === DeltaMode.PERCENT) {
+            params.push({key: DELTA_MODE_KEY, value: deltaMode});
+          }
           return params;
         })
       ),
@@ -194,6 +216,8 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
     let stepMin: StepBound | null = null;
     let stepMax: StepBound | null = null;
     let hasStepParam = false;
+    let baselineRunId: string | null = null;
+    let deltaMode: DeltaMode | null = null;
     let groupBy: GroupBy | null = null;
     let runFilter = null;
     const unknownQueryParams: Record<string, string> = {};
@@ -249,6 +273,16 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
           }
           break;
         }
+        case BASELINE_RUN_KEY:
+          if (value) {
+            baselineRunId = value;
+          }
+          break;
+        case DELTA_MODE_KEY:
+          if (value === DeltaMode.ABSOLUTE || value === DeltaMode.PERCENT) {
+            deltaMode = value;
+          }
+          break;
         case RUN_FILTER_KEY:
           runFilter = value;
           break;
@@ -273,6 +307,8 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
         smoothing,
         tagFilter,
         stepRange,
+        baselineRunId,
+        deltaMode,
       },
       runs: {
         groupBy,

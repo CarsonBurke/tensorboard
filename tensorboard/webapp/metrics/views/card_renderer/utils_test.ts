@@ -12,11 +12,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
-import {XAxisType} from '../../types';
+import {DeltaMode, XAxisType} from '../../types';
 import {ScalarStepDatum} from '../../data_source';
 import {buildRun} from '../../../runs/store/testing';
-import {PartialSeries} from './scalar_card_types';
+import {PartialSeries, PartitionedSeries} from './scalar_card_types';
 import {
+  applyBaselineDelta,
   clipStepWithinMinMax,
   formatTimeSelection,
   getClosestStep,
@@ -743,6 +744,90 @@ describe('metrics card_renderer utils test', () => {
         start: {step: 50},
         end: {step: 100},
       });
+    });
+  });
+
+  describe('#applyBaselineDelta', () => {
+    function makeSeries(
+      runId: string,
+      pts: Array<[number, number]>
+    ): PartitionedSeries {
+      return {
+        runId,
+        seriesId: runId,
+        partitionIndex: 0,
+        partitionSize: 1,
+        points: pts.map(([step, value]) => ({
+          step,
+          wallTime: step * 1000,
+          relativeTimeInMs: step * 1000,
+          value,
+          x: step,
+          y: value,
+        })),
+      };
+    }
+
+    it('computes exact and linearly interpolated absolute deltas', () => {
+      const result = applyBaselineDelta(
+        [
+          makeSeries('base', [
+            [0, 10],
+            [10, 20],
+          ]),
+          makeSeries('runB', [
+            [0, 12],
+            [5, 18],
+            [10, 19],
+            [20, 30], // outside baseline range -> omitted
+          ]),
+        ],
+        'base',
+        DeltaMode.ABSOLUTE
+      );
+
+      expect(result.hasBaseline).toBeTrue();
+      expect(result.series[0].points.map((p) => [p.x, p.y])).toEqual([
+        [0, 0],
+        [10, 0],
+      ]);
+      expect(result.series[1].points.map((p) => [p.x, p.y])).toEqual([
+        [0, 2],
+        [5, 3], // base interpolated at x=5 is 15 -> 18 - 15 = 3
+        [10, -1],
+      ]);
+    });
+
+    it('computes percent deltas using |baseline| and skips zero baseline', () => {
+      const result = applyBaselineDelta(
+        [
+          makeSeries('base', [
+            [0, -100],
+            [10, 0],
+            [20, 50],
+          ]),
+          makeSeries('runB', [
+            [0, -50], // +50% improvement over -100
+            [10, 5], // base is 0 -> omitted
+            [20, 75], // +50% over 50
+          ]),
+        ],
+        'base',
+        DeltaMode.PERCENT
+      );
+
+      expect(result.hasBaseline).toBeTrue();
+      expect(result.series[1].points.map((p) => [p.x, p.y])).toEqual([
+        [0, 50],
+        [20, 50],
+      ]);
+    });
+
+    it('returns original series with hasBaseline=false when baseline has no points', () => {
+      const input = [makeSeries('runB', [[0, 5]])];
+      const result = applyBaselineDelta(input, 'base', DeltaMode.ABSOLUTE);
+      expect(result.hasBaseline).toBeFalse();
+      expect(result.series).toBe(input);
     });
   });
 });

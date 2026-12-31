@@ -41,6 +41,70 @@ limitations under the License.
   }
 }
 
+.baseline-chip {
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(color, text);
+  @include tb_theme.tb-theme-background-prop(background-color, selected-button);
+  align-items: center;
+  border-radius: common.$metrics-toolbar-button-radius;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  font-size: 12px;
+  gap: 4px;
+  height: 28px;
+  max-width: 220px;
+  padding: 0 6px 0 10px;
+
+  .baseline-label {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .baseline-mode-toggle {
+    @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+    @include tb_theme.tb-theme-foreground-prop(color, text);
+    background: transparent;
+    border-radius: 3px;
+    cursor: pointer;
+    flex: none;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    height: 18px;
+    line-height: 16px;
+    min-width: 20px;
+    padding: 0 4px;
+  }
+
+  .baseline-clear {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    flex: none;
+    height: 18px;
+    justify-content: center;
+    min-width: unset;
+    padding: 0;
+    width: 18px;
+
+    mat-icon {
+      height: 14px;
+      width: 14px;
+    }
+
+    &:hover {
+      @include tb_theme.tb-theme-foreground-prop(color, text);
+    }
+  }
+}
+
 .step-range {
   --step-range-error-color: #d93025;
   @include tb_theme.tb-dark-theme {

@@ -84,6 +84,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Input() viewportHeight = 0;
   @Input() selectedCount = 0;
   @Input() showSelectedOnly = false;
+  @Input() baselineRunId: string | null = null;
   @Input() catalog: {
     runIds: string[];
     totals: Record<string, number>;
@@ -136,6 +137,7 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
   @Output() addColumn = new EventEmitter<AddColumnEvent>();
   @Output() removeColumn = new EventEmitter<ColumnHeader>();
   @Output() onOnlyRunSelected = new EventEmitter<string>();
+  @Output() onBaselineRunToggled = new EventEmitter<string>();
   @Output() addFilter = new EventEmitter<FilterAddedEvent>();
   @Output() loadAllColumns = new EventEmitter<null>();
   @Output() columnSearchChanged = new EventEmitter<string>();
@@ -429,6 +431,10 @@ export class RunsDataTable implements AfterViewInit, OnChanges, OnDestroy {
     this.lastClickedRunId = runId;
     this.lastClickedTargetSelected = true;
     this.onOnlyRunSelected.emit(runId);
+  }
+
+  toggleBaseline(runId: string) {
+    this.onBaselineRunToggled.emit(runId);
   }
 
   allRowsSelected() {

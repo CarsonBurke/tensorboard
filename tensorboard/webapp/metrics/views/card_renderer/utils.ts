@@ -14,7 +14,7 @@ limitations under the License.
 ==============================================================================*/
 import {ExperimentAlias} from '../../../experiments/types';
 import {Run} from '../../../runs/store/runs_types';
-import {TimeSelection, XAxisType} from '../../types';
+import {DeltaMode, TimeSelection, XAxisType} from '../../types';
 import {ScalarStepDatum} from '../../data_source';
 import {Extent} from '../../../widgets/line_chart_v2/lib/public_types';
 import {
@@ -79,6 +79,123 @@ export function transformScalarSeries(
     partitionIndex: index,
     partitionSize: cached!.points.length,
   }));
+}
+
+function interpolateBaselineAtX(
+  basePoints: ReadonlyArray<{x: number; y: number}>,
+  x: number
+): number | null {
+  const n = basePoints.length;
+  if (n === 0 || x < basePoints[0].x || x > basePoints[n - 1].x) {
+    return null;
+  }
+  let lo = 0;
+  let hi = n - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const midX = basePoints[mid].x;
+    if (midX === x) {
+      return basePoints[mid].y;
+    }
+    if (midX < x) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const p0 = basePoints[hi];
+  const p1 = basePoints[lo];
+  const dx = p1.x - p0.x;
+  if (dx === 0) return p0.y;
+  return p0.y + ((p1.y - p0.y) * (x - p0.x)) / dx;
+}
+
+/**
+ * Transforms partitioned scalar series into differences relative to
+ * `baselineRunId`, linearly interpolating baseline values at each run's X
+ * coordinates. Points outside the baseline's X span (or where baseline is 0
+ * in percent mode) are omitted.
+ *
+ * When the baseline run has no finite points in this card, returns the input
+ * series unchanged with `hasBaseline: false`.
+ */
+export function applyBaselineDelta(
+  seriesList: PartitionedSeries[],
+  baselineRunId: string | null,
+  mode: DeltaMode
+): {series: PartitionedSeries[]; hasBaseline: boolean} {
+  if (!baselineRunId) {
+    return {series: seriesList, hasBaseline: false};
+  }
+
+  // When a baseline run was split into multiple monotonic partitions (e.g.
+  // after restarting from a checkpoint), use the latest non-empty partition so
+  // restarts are not interleaved into a sawtooth.
+  let baselineSeries: PartitionedSeries | null = null;
+  for (const series of seriesList) {
+    if (series.runId === baselineRunId && series.points.length > 0) {
+      baselineSeries = series;
+    }
+  }
+  if (!baselineSeries) {
+    return {series: seriesList, hasBaseline: false};
+  }
+
+  const rawBasePoints: Array<{x: number; y: number}> = [];
+  let isSorted = true;
+  let prevX = -Infinity;
+  for (const pt of baselineSeries.points) {
+    if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+    if (pt.x < prevX) isSorted = false;
+    prevX = pt.x;
+    rawBasePoints.push({x: pt.x, y: pt.y});
+  }
+
+  if (rawBasePoints.length === 0) {
+    return {series: seriesList, hasBaseline: false};
+  }
+  if (!isSorted) {
+    rawBasePoints.sort((a, b) => a.x - b.x);
+  }
+  // Deduplicate equal X values deterministically, keeping the latest point.
+  const basePoints: Array<{x: number; y: number}> = [];
+  for (const pt of rawBasePoints) {
+    if (basePoints.length > 0 && basePoints[basePoints.length - 1].x === pt.x) {
+      basePoints[basePoints.length - 1] = pt;
+    } else {
+      basePoints.push(pt);
+    }
+  }
+
+  const transformed = seriesList.map((series) => {
+    if (series.runId === baselineRunId) {
+      const zeroPoints: ScalarCardPoint[] = [];
+      for (const pt of series.points) {
+        if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+        zeroPoints.push({...pt, y: 0, value: 0});
+      }
+      return {...series, points: zeroPoints};
+    }
+
+    const deltaPoints: ScalarCardPoint[] = [];
+    for (const pt of series.points) {
+      if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+      const baseY = interpolateBaselineAtX(basePoints, pt.x);
+      if (baseY === null || !Number.isFinite(baseY)) continue;
+      let delta: number;
+      if (mode === DeltaMode.PERCENT) {
+        if (baseY === 0) continue;
+        delta = ((pt.y - baseY) / Math.abs(baseY)) * 100;
+      } else {
+        delta = pt.y - baseY;
+      }
+      if (!Number.isFinite(delta)) continue;
+      deltaPoints.push({...pt, y: delta, value: delta});
+    }
+    return {...series, points: deltaPoints};
+  });
+
+  return {series: transformed, hasBaseline: true};
 }
 
 export function getDisplayNameForRun(

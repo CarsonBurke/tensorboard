@@ -28,6 +28,8 @@ export function buildDeserializedState(
       smoothing: null,
       tagFilter: null,
       stepRange: null,
+      baselineRunId: null,
+      deltaMode: null,
     },
     ...override,
   };

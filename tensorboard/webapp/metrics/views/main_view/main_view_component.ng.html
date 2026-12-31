@@ -58,6 +58,35 @@ limitations under the License.
       Histograms
     </button>
   </div>
+  <div class="baseline-chip" *ngIf="baselineRunName">
+    <span
+      class="baseline-label"
+      [title]="'Comparing all runs against ' + baselineRunName"
+      >Δ vs {{ baselineRunName }}</span
+    >
+    <button
+      type="button"
+      class="baseline-mode-toggle"
+      [attr.aria-label]="
+        deltaMode === DeltaMode.PERCENT
+          ? 'Switch to absolute difference'
+          : 'Switch to percent difference'
+      "
+      title="Toggle absolute (Δ) vs percent (%) difference"
+      (click)="onDeltaModeToggled.emit()"
+    >
+      {{ deltaMode === DeltaMode.PERCENT ? '%' : 'Δ' }}
+    </button>
+    <button
+      type="button"
+      class="baseline-clear"
+      aria-label="Clear baseline comparison"
+      title="Clear baseline comparison"
+      (click)="onBaselineCleared.emit()"
+    >
+      <mat-icon svgIcon="close_24px"></mat-icon>
+    </button>
+  </div>
   <div
     class="step-range"
     [class.active]="hasStepRange"

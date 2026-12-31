@@ -30,7 +30,12 @@ import {
 } from '@angular/core';
 import {CdkScrollable} from '@angular/cdk/scrolling';
 
-import {DEFAULT_STEP_RANGE, PluginType, StepRange} from '../../types';
+import {
+  DEFAULT_STEP_RANGE,
+  DeltaMode,
+  PluginType,
+  StepRange,
+} from '../../types';
 import {
   areStepRangesEqual,
   formatStepBound,
@@ -85,6 +90,10 @@ export class MainViewComponent implements OnChanges {
 
   @Input() isStepAxis: boolean = true;
 
+  @Input() baselineRunName: string | null = null;
+
+  @Input() deltaMode: DeltaMode = DeltaMode.ABSOLUTE;
+
   @Output() onSettingsButtonClicked = new EventEmitter<void>();
 
   @Output() onCloseSidepaneButtonClicked = new EventEmitter<void>();
@@ -98,6 +107,10 @@ export class MainViewComponent implements OnChanges {
   @Output() onResetAllZooms = new EventEmitter<void>();
 
   @Output() onStepRangeChanged = new EventEmitter<StepRange>();
+
+  @Output() onDeltaModeToggled = new EventEmitter<void>();
+
+  @Output() onBaselineCleared = new EventEmitter<void>();
 
   @ViewChild('stepMinInput')
   private stepMinInput?: ElementRef<HTMLInputElement>;
@@ -119,6 +132,7 @@ export class MainViewComponent implements OnChanges {
   ) {}
 
   readonly PluginType = PluginType;
+  readonly DeltaMode = DeltaMode;
 
   get hasStepRange(): boolean {
     return isStepRangeActive(this.stepRange);

@@ -34,6 +34,7 @@ import {
   getCurrentRouteRunSelection,
   getExperiment,
   getExperimentIdToExperimentAliasMap,
+  getMetricsBaselineRunId,
   getRunCatalog,
   getRunColorMap,
   getRuns,
@@ -118,6 +119,7 @@ describe('runs_table', () => {
 
     store = TestBed.inject<Store<State>>(Store) as MockStore<State>;
     store.overrideSelector(getRuns, []);
+    store.overrideSelector(getMetricsBaselineRunId, null);
     store.overrideSelector(getRunsLoadState, {
       state: DataLoadState.NOT_LOADED,
       lastLoadedTimeInMs: null,

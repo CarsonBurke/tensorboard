@@ -19,6 +19,7 @@ import {
   Input,
   OnDestroy,
   OnInit,
+  Optional,
   Output,
 } from '@angular/core';
 import {createSelector, Store} from '@ngrx/store';
@@ -47,6 +48,7 @@ import {
   actions as hparamsActions,
   selectors as hparamsSelectors,
 } from '../../../hparams';
+import {metricsBaselineRunToggled} from '../../../metrics/actions';
 import {
   getCurrentColumnFilters,
   getRenderableRuns,
@@ -59,6 +61,7 @@ import {
   getExperiment,
   getExperimentIdToExperimentAliasMap,
   getGroupedRunsTableHeaders,
+  getMetricsBaselineRunId,
   getRunColorMap,
   getRuns,
   getRunSelectorRegexFilter,
@@ -77,6 +80,7 @@ import {
   TableData,
 } from '../../../widgets/data_table/types';
 import {dataTableUtils} from '../../../widgets/data_table/utils';
+import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   runColorChanged,
   runPageSelectionToggled,
@@ -139,6 +143,7 @@ const getRunsLoading = createSelector<
       [catalog]="(showSelectedOnly$ | async) ? null : (catalog$ | async)"
       [selectedCount]="(selectedCount$ | async) ?? 0"
       [showSelectedOnly]="(showSelectedOnly$ | async) ?? false"
+      [baselineRunId]="baselineRunId$ | async"
       (windowChanged)="onWindowChanged($event)"
       [regexFilter]="regexFilter$ | async"
       [loading]="loading$ | async"
@@ -152,6 +157,7 @@ const getRunsLoading = createSelector<
       (onRunColorChange)="onRunColorChange($event)"
       (onRegexFilterChange)="onRegexFilterChange($event)"
       (onOnlyRunSelected)="onOnlyRunSelected($event)"
+      (onBaselineRunToggled)="onBaselineRunToggled($event)"
       (addColumn)="addColumn($event)"
       (removeColumn)="removeColumn($event)"
       (addFilter)="addHparamFilter($event)"
@@ -181,6 +187,7 @@ export class RunsTableContainer implements OnInit, OnDestroy {
   catalog$ = this.store.select(getRunCatalog);
   sortingInfo$;
   selectedCount$: Observable<number>;
+  baselineRunId$: Observable<string | null>;
   readonly showSelectedOnly$ = new BehaviorSubject<boolean>(false);
 
   // Column to disable in the table. The columns are rendered in the order as
@@ -208,8 +215,12 @@ export class RunsTableContainer implements OnInit, OnDestroy {
 
   private readonly ngUnsubscribe;
 
-  constructor(private readonly store: Store<State>) {
+  constructor(
+    private readonly store: Store<State>,
+    @Optional() private readonly chartSync?: ChartSyncService
+  ) {
     this.sortingInfo$ = this.store.select(getRunsTableSortingInfo);
+    this.baselineRunId$ = this.store.select(getMetricsBaselineRunId);
     this.selectedCount$ = this.store.select(getCurrentRouteRunSelection).pipe(
       map((selectionMap) => {
         if (!selectionMap) return 0;
@@ -492,6 +503,22 @@ export class RunsTableContainer implements OnInit, OnDestroy {
         runId,
       })
     );
+  }
+
+  onBaselineRunToggled(runId: string) {
+    combineLatest([
+      this.store.select(getMetricsBaselineRunId),
+      this.store.select(getCurrentRouteRunSelection),
+    ])
+      .pipe(take(1))
+      .subscribe(([currentBaseline, selectionMap]) => {
+        const activating = currentBaseline !== runId;
+        if (activating && !selectionMap?.get(runId)) {
+          this.store.dispatch(runSelectionToggled({runId}));
+        }
+        this.chartSync?.cancelPendingXExtent();
+        this.store.dispatch(metricsBaselineRunToggled({runId}));
+      });
   }
 
   onAllSelectionToggle(runIds: string[]) {

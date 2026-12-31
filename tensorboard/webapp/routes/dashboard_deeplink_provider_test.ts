@@ -20,7 +20,7 @@ import {SerializableQueryParams} from '../app_routing/types';
 import {State} from '../app_state';
 import {FeatureFlagMetadataMap} from '../feature_flag/store/feature_flag_metadata';
 import {PluginType} from '../metrics/data_source/types';
-import {DEFAULT_STEP_RANGE} from '../metrics/types';
+import {DEFAULT_STEP_RANGE, DeltaMode} from '../metrics/types';
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {provideMockTbStore} from '../testing/utils';
@@ -348,6 +348,8 @@ describe('core deeplink provider', () => {
       it('does not serialize an empty string', () => {
         store.overrideSelector(selectors.getMetricsTagFilter, '');
     store.overrideSelector(selectors.getMetricsStepRange, DEFAULT_STEP_RANGE);
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
         store.refreshState();
 
         expect(queryParamsSerialized).toEqual([]);
@@ -419,6 +421,44 @@ describe('core deeplink provider', () => {
           provider.deserializeQueryParams([{key: 'stepMin', value: 'nope'}])
             .metrics.stepRange
         ).toBeNull();
+      });
+    });
+
+    describe('baseline delta comparison', () => {
+      it('serializes baselineRun and percent deltaMode to the URL', () => {
+        store.overrideSelector(selectors.getMetricsBaselineRunId, 'run1');
+        store.overrideSelector(
+          selectors.getMetricsDeltaMode,
+          DeltaMode.PERCENT
+        );
+        store.refreshState();
+
+        expect(queryParamsSerialized.slice(-1)[0]).toEqual([
+          {key: 'baselineRun', value: 'run1'},
+          {key: 'deltaMode', value: 'percent'},
+        ]);
+      });
+
+      it('omits deltaMode when absolute or when no baseline is active', () => {
+        store.overrideSelector(selectors.getMetricsBaselineRunId, 'run1');
+        store.overrideSelector(
+          selectors.getMetricsDeltaMode,
+          DeltaMode.ABSOLUTE
+        );
+        store.refreshState();
+
+        expect(queryParamsSerialized.slice(-1)[0]).toEqual([
+          {key: 'baselineRun', value: 'run1'},
+        ]);
+      });
+
+      it('deserializes baselineRun and deltaMode from the URL', () => {
+        const state = provider.deserializeQueryParams([
+          {key: 'baselineRun', value: 'exp1/runA'},
+          {key: 'deltaMode', value: 'percent'},
+        ]);
+        expect(state.metrics.baselineRunId).toBe('exp1/runA');
+        expect(state.metrics.deltaMode).toBe(DeltaMode.PERCENT);
       });
     });
   });

@@ -28,6 +28,7 @@ import {CardState} from '../store/metrics_types';
 import {
   CardId,
   CardUniqueInfo,
+  DeltaMode,
   HeaderEditInfo,
   HeaderToggleInfo,
   HistogramMode,
@@ -280,6 +281,20 @@ export const allCardViewBoxesReset = createAction(
 export const metricsStepRangeChanged = createAction(
   '[Metrics] Step Range Changed',
   props<{stepRange: StepRange}>()
+);
+
+export const metricsBaselineRunToggled = createAction(
+  '[Metrics] Baseline Run Toggled',
+  props<{runId: string}>()
+);
+
+export const metricsBaselineCleared = createAction(
+  '[Metrics] Baseline Cleared'
+);
+
+export const metricsDeltaModeChanged = createAction(
+  '[Metrics] Delta Mode Changed',
+  props<{deltaMode: DeltaMode}>()
 );
 
 export const linkedTimeToggled = createAction(

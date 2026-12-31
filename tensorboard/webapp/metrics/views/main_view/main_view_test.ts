@@ -58,7 +58,7 @@ import {
   buildMetricsState,
   createCardMetadata,
 } from '../../testing';
-import {CardId, XAxisType} from '../../types';
+import {CardId, DeltaMode, XAxisType} from '../../types';
 import {CardLazyLoader, CardObserver} from '../card_renderer/card_lazy_loader';
 import {CardIdWithMetadata} from '../metrics_view_types';
 import {CardGridComponent} from './card_grid_component';
@@ -224,6 +224,8 @@ describe('metrics main view', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
     store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
     store.overrideSelector(getMetricsTagGroupExpansionState, false);
     store.overrideSelector(
@@ -355,6 +357,32 @@ describe('metrics main view', () => {
       expect(minEl.classList.contains('invalid')).toBeTrue();
       expect(maxEl.classList.contains('invalid')).toBeTrue();
       expect(dispatchedActions).toEqual([]);
+    });
+
+    it('shows baseline chip when active and toggles mode or clears', () => {
+      store.overrideSelector(selectors.getMetricsBaselineRunId, 'run1');
+      store.overrideSelector(selectors.getRun, {
+        id: 'run1',
+        name: 'baseline-v1',
+        startTime: 0,
+        hparams: null,
+        metrics: null,
+      });
+      store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+
+      const chip = fixture.debugElement.query(By.css('.baseline-chip'));
+      expect(chip).not.toBeNull();
+      expect(chip.nativeElement.textContent).toContain('Δ vs baseline-v1');
+
+      chip.query(By.css('.baseline-mode-toggle')).nativeElement.click();
+      expect(dispatchedActions).toContain(
+        actions.metricsDeltaModeChanged({deltaMode: DeltaMode.PERCENT})
+      );
+
+      chip.query(By.css('.baseline-clear')).nativeElement.click();
+      expect(dispatchedActions).toContain(actions.metricsBaselineCleared());
     });
 
     it('disables step range inputs when horizontal axis is not Step', () => {
@@ -2619,6 +2647,8 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
       min: null,
       max: null,
     });
+    store.overrideSelector(selectors.getMetricsBaselineRunId, null);
+    store.overrideSelector(selectors.getMetricsDeltaMode, DeltaMode.ABSOLUTE);
     store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
     store.overrideSelector(
       selectors.getMetricsFilteredPluginTypes,

@@ -44,6 +44,7 @@ import {
   CardMetadata,
   CardUniqueInfo,
   DEFAULT_STEP_RANGE,
+  DeltaMode,
   MinMaxStep,
   SCALARS_SMOOTHING_MAX,
   SCALARS_SMOOTHING_MIN,
@@ -366,6 +367,8 @@ const {initialState, reducers: namespaceContextedReducer} =
       cardStepIndex: {},
       tagFilter: '',
       stepRange: DEFAULT_STEP_RANGE,
+      baselineRunId: null,
+      deltaMode: DeltaMode.ABSOLUTE,
       tagGroupExpanded: new Map<string, boolean>(),
       tagGroupPageIndex: new Map<string, number>(),
       linkedTimeSelection: null,
@@ -721,6 +724,12 @@ const reducer = createReducer(
     }
     if (hydratedState.metrics.stepRange) {
       newState.stepRange = hydratedState.metrics.stepRange;
+    }
+    if (hydratedState.metrics.baselineRunId) {
+      newState.baselineRunId = hydratedState.metrics.baselineRunId;
+    }
+    if (hydratedState.metrics.deltaMode) {
+      newState.deltaMode = hydratedState.metrics.deltaMode;
     }
     return newState;
   }),
@@ -1807,35 +1816,44 @@ const reducer = createReducer(
     };
   }),
   on(actions.allCardViewBoxesReset, (state) => {
-    let changed = false;
-    const nextCardStateMap = {...state.cardStateMap};
-    for (const cardId of Object.keys(nextCardStateMap)) {
-      if (nextCardStateMap[cardId]?.userViewBox) {
-        nextCardStateMap[cardId] = {
-          ...nextCardStateMap[cardId],
-          userViewBox: null,
-        };
-        changed = true;
-      }
-    }
-    return changed ? {...state, cardStateMap: nextCardStateMap} : state;
+    const nextCardStateMap = clearAllCardViewBoxes(state.cardStateMap);
+    return nextCardStateMap === state.cardStateMap
+      ? state
+      : {...state, cardStateMap: nextCardStateMap};
   }),
   on(actions.metricsStepRangeChanged, (state, {stepRange}) => {
-    let viewBoxesCleared = false;
-    const nextCardStateMap = {...state.cardStateMap};
-    for (const cardId of Object.keys(nextCardStateMap)) {
-      if (nextCardStateMap[cardId]?.userViewBox) {
-        nextCardStateMap[cardId] = {
-          ...nextCardStateMap[cardId],
-          userViewBox: null,
-        };
-        viewBoxesCleared = true;
-      }
-    }
     return {
       ...state,
       stepRange,
-      cardStateMap: viewBoxesCleared ? nextCardStateMap : state.cardStateMap,
+      cardStateMap: clearAllCardViewBoxes(state.cardStateMap),
+    };
+  }),
+  on(actions.metricsBaselineRunToggled, (state, {runId}) => {
+    const nextBaselineRunId = state.baselineRunId === runId ? null : runId;
+    return {
+      ...state,
+      baselineRunId: nextBaselineRunId,
+      cardStateMap: clearAllCardViewBoxes(state.cardStateMap),
+    };
+  }),
+  on(actions.metricsBaselineCleared, (state) => {
+    if (state.baselineRunId === null) {
+      return state;
+    }
+    return {
+      ...state,
+      baselineRunId: null,
+      cardStateMap: clearAllCardViewBoxes(state.cardStateMap),
+    };
+  }),
+  on(actions.metricsDeltaModeChanged, (state, {deltaMode}) => {
+    if (state.deltaMode === deltaMode) {
+      return state;
+    }
+    return {
+      ...state,
+      deltaMode,
+      cardStateMap: clearAllCardViewBoxes(state.cardStateMap),
     };
   }),
   on(actions.stepSelectorToggled, (state, {affordance, cardId}) => {
@@ -2132,6 +2150,21 @@ const reducer = createReducer(
     };
   })
 );
+
+function clearAllCardViewBoxes(cardStateMap: CardStateMap): CardStateMap {
+  let changed = false;
+  const nextCardStateMap = {...cardStateMap};
+  for (const cardId of Object.keys(nextCardStateMap)) {
+    if (nextCardStateMap[cardId]?.userViewBox) {
+      nextCardStateMap[cardId] = {
+        ...nextCardStateMap[cardId],
+        userViewBox: null,
+      };
+      changed = true;
+    }
+  }
+  return changed ? nextCardStateMap : cardStateMap;
+}
 
 function getRequestedRunIds(
   request: TimeSeriesRequest,
