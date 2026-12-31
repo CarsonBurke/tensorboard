@@ -32,6 +32,7 @@ import {
   HeaderToggleInfo,
   HistogramMode,
   PluginType,
+  StepRange,
   TooltipSort,
   XAxisType,
 } from '../types';
@@ -274,6 +275,11 @@ export const cardViewBoxChanged = createAction(
 
 export const allCardViewBoxesReset = createAction(
   '[Metrics] All Card User View Boxes Reset'
+);
+
+export const metricsStepRangeChanged = createAction(
+  '[Metrics] Step Range Changed',
+  props<{stepRange: StepRange}>()
 );
 
 export const linkedTimeToggled = createAction(

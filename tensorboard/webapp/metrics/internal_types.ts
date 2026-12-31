@@ -83,6 +83,17 @@ export interface CardUniqueInfo {
   sample?: number;
 }
 
+export type StepBound =
+  | {type: 'value'; value: number}
+  | {type: 'percent'; value: number};
+
+export interface StepRange {
+  min: StepBound | null;
+  max: StepBound | null;
+}
+
+export const DEFAULT_STEP_RANGE: StepRange = {min: null, max: null};
+
 /**
  * The metrics-related state created by deserializing a URL.
  */
@@ -91,6 +102,7 @@ export interface URLDeserializedState {
     pinnedCards: CardUniqueInfo[];
     smoothing: number | null;
     tagFilter: string | null;
+    stepRange?: StepRange | null;
   };
 }
 

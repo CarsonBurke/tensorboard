@@ -13,9 +13,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {
+  AxisBound,
+  AxisRange,
   DataSeries,
   DataSeriesMetadataMap,
+  Extent,
   RendererType,
+  Scale,
 } from './lib/public_types';
 import {ChartUtils} from './lib/utils';
 
@@ -145,6 +149,175 @@ export function computeDataSeriesExtent(
   return {
     x: xMin !== null && xMax !== null ? [xMin, xMax] : undefined,
     y: yMin !== undefined && yMax !== undefined ? [yMin, yMax] : undefined,
+  };
+}
+
+/**
+ * Returns the X extent [min, max] across all visible non-auxiliary series.
+ */
+export function computeDataSeriesXExtent(
+  data: DataSeries[],
+  metadataMap: DataSeriesMetadataMap,
+  isXSafeNumber: (x: number) => boolean
+): [number, number] | undefined {
+  let xMin: number | null = null;
+  let xMax: number | null = null;
+
+  for (const {id, points} of data) {
+    const meta = metadataMap[id];
+    if (!meta || meta.aux || !meta.visible) continue;
+
+    for (let index = 0; index < points.length; index++) {
+      const {x} = points[index];
+      if (isXSafeNumber(x)) {
+        xMin = xMin === null || x < xMin ? x : xMin;
+        xMax = xMax === null || x > xMax ? x : xMax;
+      }
+    }
+  }
+
+  return xMin !== null && xMax !== null ? [xMin, xMax] : undefined;
+}
+
+function resolveAxisBound(
+  bound: AxisBound | null,
+  dataXExtent: [number, number] | undefined
+): number | null {
+  if (!bound || !Number.isFinite(bound.value)) {
+    return null;
+  }
+  if (bound.type === 'value') {
+    return bound.value;
+  }
+  if (!dataXExtent) {
+    return null;
+  }
+  return dataXExtent[0] + (bound.value / 100) * (dataXExtent[1] - dataXExtent[0]);
+}
+
+/**
+ * Resolves an optional AxisRange (supporting absolute values and percentages of
+ * the chart's full X span) into concrete numeric bounds `[min, max]`.
+ * Returns `null` when no bound is active or when the resolved bounds are
+ * inverted (`min >= max`).
+ */
+export function resolveAxisRange(
+  range: AxisRange | null | undefined,
+  dataXExtent: [number, number] | undefined,
+  isXSafeNumber: (x: number) => boolean = Number.isFinite
+): [number | null, number | null] | null {
+  if (!range || (range.min === null && range.max === null)) {
+    return null;
+  }
+  const rawMin = resolveAxisBound(range.min, dataXExtent);
+  const rawMax = resolveAxisBound(range.max, dataXExtent);
+  const min = rawMin !== null && isXSafeNumber(rawMin) ? rawMin : null;
+  const max = rawMax !== null && isXSafeNumber(rawMax) ? rawMax : null;
+  if (min === null && max === null) {
+    return null;
+  }
+  if (min !== null && max !== null && min >= max) {
+    return null;
+  }
+  return [min, max];
+}
+
+/**
+ * Computes the default viewBox for a line chart, optionally clipped to
+ * `defaultXRange`. When `defaultXRange` is active, Y-axis scaling is computed
+ * strictly from points within the visible X range, and any explicitly pinned
+ * X bound is preserved rather than rounded outward by `niceDomain`.
+ */
+export function computeDefaultViewBox(
+  data: DataSeries[],
+  metadataMap: DataSeriesMetadataMap,
+  ignoreYOutliers: boolean,
+  xScale: Scale,
+  yScale: Scale,
+  defaultXRange: AxisRange | null | undefined,
+  defaultExtent: Extent
+): Extent {
+  const hasRange =
+    defaultXRange != null &&
+    (defaultXRange.min !== null || defaultXRange.max !== null);
+
+  if (hasRange) {
+    const needsFullXExtent =
+      defaultXRange!.min === null ||
+      defaultXRange!.max === null ||
+      defaultXRange!.min.type === 'percent' ||
+      defaultXRange!.max.type === 'percent';
+    const dataXExtent = needsFullXExtent
+      ? computeDataSeriesXExtent(data, metadataMap, xScale.isSafeNumber)
+      : undefined;
+    const resolved = resolveAxisRange(
+      defaultXRange,
+      dataXExtent,
+      xScale.isSafeNumber
+    );
+
+    if (resolved) {
+      const [minX, maxX] = resolved;
+      const filterRange: [number, number] = [
+        minX ?? -Infinity,
+        maxX ?? Infinity,
+      ];
+      const dataExtent = computeDataSeriesExtent(
+        data,
+        metadataMap,
+        ignoreYOutliers,
+        xScale.isSafeNumber,
+        yScale.isSafeNumber,
+        filterRange
+      );
+
+      let x: [number, number];
+      if (minX !== null && maxX !== null) {
+        x = [minX, maxX];
+      } else if (minX !== null) {
+        const right = dataExtent.x?.[1] ?? dataXExtent?.[1];
+        if (right !== undefined && minX < right) {
+          x = [minX, xScale.niceDomain([minX, right])[1]];
+        } else {
+          // Keep minX pinned even when all points sit at or before minX.
+          const pad = Math.max(1, Math.abs(minX) * 0.1);
+          x = [minX, minX + pad];
+        }
+      } else {
+        // maxX !== null
+        const boundMax = maxX!;
+        const left = dataExtent.x?.[0] ?? dataXExtent?.[0];
+        if (left !== undefined && left < boundMax) {
+          x = [xScale.niceDomain([left, boundMax])[0], boundMax];
+        } else {
+          // Keep boundMax pinned and stay within the scale's safe domain
+          // (e.g. strictly positive for LOG10).
+          const pad = Math.max(1, Math.abs(boundMax) * 0.1);
+          const candidateLeft = boundMax - pad;
+          const fallbackLeft = xScale.isSafeNumber(candidateLeft)
+            ? candidateLeft
+            : boundMax * 0.5;
+          x = [fallbackLeft, boundMax];
+        }
+      }
+
+      return {
+        x,
+        y: yScale.niceDomain(dataExtent.y ?? defaultExtent.y),
+      };
+    }
+  }
+
+  const dataExtent = computeDataSeriesExtent(
+    data,
+    metadataMap,
+    ignoreYOutliers,
+    xScale.isSafeNumber,
+    yScale.isSafeNumber
+  );
+  return {
+    x: xScale.niceDomain(dataExtent.x ?? defaultExtent.x),
+    y: yScale.niceDomain(dataExtent.y ?? defaultExtent.y),
   };
 }
 

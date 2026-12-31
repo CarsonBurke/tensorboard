@@ -41,7 +41,13 @@ import {
   RunToSeries,
   StepDatum,
 } from './store/metrics_types';
-import {CardId, CardMetadata, TooltipSort, XAxisType} from './types';
+import {
+  CardId,
+  CardMetadata,
+  DEFAULT_STEP_RANGE,
+  TooltipSort,
+  XAxisType,
+} from './types';
 import {DataTableMode} from '../widgets/data_table/types';
 
 export function buildMetricsSettingsState(
@@ -127,6 +133,7 @@ function buildBlankState(): MetricsState {
     cardStepIndex: {},
     visibleCardMap: new Map(),
     tagFilter: '',
+    stepRange: DEFAULT_STEP_RANGE,
     tagGroupExpanded: new Map(),
     tagGroupPageIndex: new Map(),
     linkedTimeSelection: null,

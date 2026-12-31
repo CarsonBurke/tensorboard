@@ -30,4 +30,8 @@ export const RUN_COLOR_GROUP_KEY = 'runColorGroup';
 
 export const TAG_FILTER_KEY = 'tagFilter';
 
+export const STEP_MIN_KEY = 'stepMin';
+
+export const STEP_MAX_KEY = 'stepMax';
+
 export const RUN_FILTER_KEY = 'runFilter';

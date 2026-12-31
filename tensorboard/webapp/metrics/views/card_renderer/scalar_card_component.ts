@@ -57,6 +57,7 @@ import {CardFeatureOverride, CardState} from '../../store';
 import {
   HeaderEditInfo,
   HeaderToggleInfo,
+  StepRange,
   TooltipSort,
   XAxisType,
 } from '../../types';
@@ -144,6 +145,7 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() linkedTimeSelection: TimeSelectionView | undefined;
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
   @Input() minMaxStep!: MinMaxStep;
+  @Input() stepRange: StepRange | null = null;
   @Input() userViewBox!: Extent | null;
   @Input() columnHeaders!: ColumnHeader[];
   @Input() rangeEnabled!: boolean;

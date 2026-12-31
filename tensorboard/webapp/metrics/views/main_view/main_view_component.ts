@@ -15,19 +15,29 @@ limitations under the License.
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   EventEmitter,
   Inject,
   InjectionToken,
   Input,
+  OnChanges,
   Optional,
   NgZone,
   Output,
+  SimpleChanges,
   Type,
   ViewChild,
 } from '@angular/core';
 import {CdkScrollable} from '@angular/cdk/scrolling';
 
-import {PluginType} from '../../types';
+import {DEFAULT_STEP_RANGE, PluginType, StepRange} from '../../types';
+import {
+  areStepRangesEqual,
+  formatStepBound,
+  isStepRangeActive,
+  isStepRangeOrdered,
+  parseStepBound,
+} from '../../utils';
 import {
   CardObserver,
   CARD_RETENTION_VIEWPORTS,
@@ -44,7 +54,7 @@ export const SHARE_BUTTON_COMPONENT = new InjectionToken<Type<unknown>>(
   styleUrls: ['main_view_component.css'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MainViewComponent {
+export class MainViewComponent implements OnChanges {
   @ViewChild(CdkScrollable, {static: true})
   set scrollable(scrollable: CdkScrollable | undefined) {
     if (!scrollable) {
@@ -71,6 +81,10 @@ export class MainViewComponent {
 
   @Input() syncZoomEnabled: boolean = false;
 
+  @Input() stepRange: StepRange = DEFAULT_STEP_RANGE;
+
+  @Input() isStepAxis: boolean = true;
+
   @Output() onSettingsButtonClicked = new EventEmitter<void>();
 
   @Output() onCloseSidepaneButtonClicked = new EventEmitter<void>();
@@ -83,6 +97,20 @@ export class MainViewComponent {
 
   @Output() onResetAllZooms = new EventEmitter<void>();
 
+  @Output() onStepRangeChanged = new EventEmitter<StepRange>();
+
+  @ViewChild('stepMinInput')
+  private stepMinInput?: ElementRef<HTMLInputElement>;
+
+  @ViewChild('stepMaxInput')
+  private stepMaxInput?: ElementRef<HTMLInputElement>;
+
+  minDraft = '';
+  maxDraft = '';
+  minInvalid = false;
+  maxInvalid = false;
+  rangeOrderInvalid = false;
+
   constructor(
     @Optional()
     @Inject(SHARE_BUTTON_COMPONENT)
@@ -91,6 +119,98 @@ export class MainViewComponent {
   ) {}
 
   readonly PluginType = PluginType;
+
+  get hasStepRange(): boolean {
+    return isStepRangeActive(this.stepRange);
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes['stepRange']) {
+      this.syncStepDrafts();
+    }
+  }
+
+  onMinStepInput(event: Event) {
+    this.minDraft = (event.target as HTMLInputElement).value;
+    this.minInvalid = false;
+    this.rangeOrderInvalid = false;
+  }
+
+  onMaxStepInput(event: Event) {
+    this.maxDraft = (event.target as HTMLInputElement).value;
+    this.maxInvalid = false;
+    this.rangeOrderInvalid = false;
+  }
+
+  commitStepRange(): boolean {
+    const min = parseStepBound(this.minDraft);
+    const max = parseStepBound(this.maxDraft);
+    this.minInvalid = min === 'invalid';
+    this.maxInvalid = max === 'invalid';
+    if (min === 'invalid' || max === 'invalid') {
+      this.rangeOrderInvalid = false;
+      return false;
+    }
+
+    const nextRange: StepRange = {min, max};
+    if (!isStepRangeOrdered(nextRange)) {
+      this.rangeOrderInvalid = true;
+      return false;
+    }
+
+    this.rangeOrderInvalid = false;
+    this.minDraft = formatStepBound(min);
+    this.maxDraft = formatStepBound(max);
+    this.syncInputElements();
+    if (!areStepRangesEqual(nextRange, this.stepRange)) {
+      this.onStepRangeChanged.emit(nextRange);
+    }
+    return true;
+  }
+
+  commitAndBlurStepInput(event: Event) {
+    if (this.commitStepRange()) {
+      (event.target as HTMLInputElement).blur();
+    }
+  }
+
+  revertStepDrafts(event: Event) {
+    event.stopPropagation();
+    this.syncStepDrafts();
+    (event.target as HTMLInputElement).blur();
+  }
+
+  clearStepRange() {
+    this.minDraft = '';
+    this.maxDraft = '';
+    this.minInvalid = false;
+    this.maxInvalid = false;
+    this.rangeOrderInvalid = false;
+    this.syncInputElements();
+    if (this.hasStepRange) {
+      this.onStepRangeChanged.emit(DEFAULT_STEP_RANGE);
+    }
+  }
+
+  private syncStepDrafts() {
+    this.minDraft = formatStepBound(this.stepRange?.min ?? null);
+    this.maxDraft = formatStepBound(this.stepRange?.max ?? null);
+    this.minInvalid = false;
+    this.maxInvalid = false;
+    this.rangeOrderInvalid = false;
+    this.syncInputElements();
+  }
+
+  // Keep native input DOM values in sync even when the normalized string
+  // matches the previous bound value (e.g. typing "all" when already "").
+  private syncInputElements() {
+    if (this.stepMinInput) {
+      this.stepMinInput.nativeElement.value = this.minDraft;
+    }
+    if (this.stepMaxInput) {
+      this.stepMaxInput.nativeElement.value = this.maxDraft;
+    }
+  }
 
   ngOnDestroy() {
     this.cardObserver?.destroy();

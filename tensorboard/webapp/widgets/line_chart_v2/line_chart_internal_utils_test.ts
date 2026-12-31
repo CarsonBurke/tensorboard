@@ -19,7 +19,10 @@ import {buildMetadata, buildSeries} from './lib/testing';
 import {ChartUtils} from './lib/utils';
 import {
   computeDataSeriesExtent,
+  computeDataSeriesXExtent,
+  computeDefaultViewBox,
   getRendererType,
+  resolveAxisRange,
 } from './line_chart_internal_utils';
 
 function isFinite(x: number): boolean {
@@ -517,6 +520,168 @@ describe('line_chart_v2/line_chart_internal_utils test', () => {
     it('returns svg if webgl2 is not supported', () => {
       spyOn(ChartUtils, 'isWebGl2Supported').and.returnValue(false);
       expect(getRendererType(RendererType.WEBGL)).toBe(RendererType.SVG);
+    });
+  });
+
+  describe('#computeDefaultViewBox with defaultXRange', () => {
+    const xScale = createScale(ScaleType.LINEAR);
+    const yScale = createScale(ScaleType.LINEAR);
+    const defaultExtent = {x: [0, 1] as [number, number], y: [0, 1] as [number, number]};
+
+    const series = [
+      buildSeries({
+        id: 'run1',
+        points: [
+          {x: 0, y: 1000},
+          {x: 1000, y: 500},
+          {x: 10000, y: 2},
+          {x: 20000, y: 1},
+          {x: 50000, y: 0.5},
+        ],
+      }),
+    ];
+    const metadata = {run1: buildMetadata({id: 'run1', visible: true})};
+
+    it('clips min step and auto-scales Y strictly to visible points', () => {
+      const vb = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'value', value: 10000}, max: null},
+        defaultExtent
+      );
+      expect(vb.x[0]).toBe(10000);
+      expect(vb.x[1]).toBeGreaterThanOrEqual(50000);
+      expect(vb.y[1]).toBeLessThan(10);
+      expect(vb.y[0]).toBeLessThanOrEqual(0.5);
+    });
+
+    it('pins both min and max when both are specified', () => {
+      const vb = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {
+          min: {type: 'value', value: 10000},
+          max: {type: 'value', value: 20000},
+        },
+        defaultExtent
+      );
+      expect(vb.x).toEqual([10000, 20000]);
+      expect(vb.y[0]).toBeLessThanOrEqual(1);
+      expect(vb.y[1]).toBeGreaterThanOrEqual(2);
+      expect(vb.y[1]).toBeLessThan(10);
+    });
+
+    it('resolves percentage bounds against each chart X span', () => {
+      expect(computeDataSeriesXExtent(series, metadata, isFinite)).toEqual([
+        0, 50000,
+      ]);
+      expect(
+        resolveAxisRange({min: {type: 'percent', value: 20}, max: null}, [
+          0, 50000,
+        ])
+      ).toEqual([10000, null]);
+
+      const vb = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'percent', value: 20}, max: null},
+        defaultExtent
+      );
+      expect(vb.x[0]).toBe(10000);
+      expect(vb.y[1]).toBeLessThan(10);
+    });
+
+    it('handles min past all available steps without crashing', () => {
+      const vb = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'value', value: 100000}, max: null},
+        defaultExtent
+      );
+      expect(vb.x[0]).toBe(100000);
+      expect(vb.x[1]).toBeGreaterThan(100000);
+    });
+
+    it('ignores inverted resolved bounds and falls back to full data extent', () => {
+      expect(
+        resolveAxisRange(
+          {min: {type: 'value', value: 30000}, max: {type: 'value', value: 10000}},
+          [0, 50000]
+        )
+      ).toBeNull();
+    });
+
+    it('keeps boundary pinned at min=100% and max=0%', () => {
+      const vbMin100 = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'percent', value: 100}, max: null},
+        defaultExtent
+      );
+      expect(vbMin100.x[0]).toBe(50000);
+      expect(vbMin100.x[1]).toBeGreaterThan(50000);
+
+      const vbMax0 = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: null, max: {type: 'percent', value: 0}},
+        defaultExtent
+      );
+      expect(vbMax0.x[1]).toBe(0);
+      expect(vbMax0.x[0]).toBeLessThan(0);
+    });
+
+    it('respects max-only bounds and LOG10 xScale safe numbers', () => {
+      const vbMax = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: null, max: {type: 'value', value: 20000}},
+        defaultExtent
+      );
+      expect(vbMax.x[0]).toBeLessThanOrEqual(0);
+      expect(vbMax.x[1]).toBe(20000);
+
+      const logXScale = createScale(ScaleType.LOG10);
+      const vbLog = computeDefaultViewBox(
+        [
+          buildSeries({
+            id: 'run1',
+            points: [
+              {x: 1, y: 10},
+              {x: 10, y: 5},
+            ],
+          }),
+        ],
+        metadata,
+        false,
+        logXScale,
+        yScale,
+        {min: null, max: {type: 'value', value: 0.5}},
+        defaultExtent
+      );
+      expect(vbLog.x[0]).toBeGreaterThan(0);
+      expect(vbLog.x[1]).toBe(0.5);
     });
   });
 });

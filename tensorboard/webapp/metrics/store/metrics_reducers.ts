@@ -43,6 +43,7 @@ import {
   CardId,
   CardMetadata,
   CardUniqueInfo,
+  DEFAULT_STEP_RANGE,
   MinMaxStep,
   SCALARS_SMOOTHING_MAX,
   SCALARS_SMOOTHING_MIN,
@@ -364,6 +365,7 @@ const {initialState, reducers: namespaceContextedReducer} =
       cardStateMap: {},
       cardStepIndex: {},
       tagFilter: '',
+      stepRange: DEFAULT_STEP_RANGE,
       tagGroupExpanded: new Map<string, boolean>(),
       tagGroupPageIndex: new Map<string, number>(),
       linkedTimeSelection: null,
@@ -716,6 +718,9 @@ const reducer = createReducer(
 
     if (hydratedState.metrics.tagFilter !== null) {
       newState.tagFilter = hydratedState.metrics.tagFilter;
+    }
+    if (hydratedState.metrics.stepRange) {
+      newState.stepRange = hydratedState.metrics.stepRange;
     }
     return newState;
   }),
@@ -1814,6 +1819,24 @@ const reducer = createReducer(
       }
     }
     return changed ? {...state, cardStateMap: nextCardStateMap} : state;
+  }),
+  on(actions.metricsStepRangeChanged, (state, {stepRange}) => {
+    let viewBoxesCleared = false;
+    const nextCardStateMap = {...state.cardStateMap};
+    for (const cardId of Object.keys(nextCardStateMap)) {
+      if (nextCardStateMap[cardId]?.userViewBox) {
+        nextCardStateMap[cardId] = {
+          ...nextCardStateMap[cardId],
+          userViewBox: null,
+        };
+        viewBoxesCleared = true;
+      }
+    }
+    return {
+      ...state,
+      stepRange,
+      cardStateMap: viewBoxesCleared ? nextCardStateMap : state.cardStateMap,
+    };
   }),
   on(actions.stepSelectorToggled, (state, {affordance, cardId}) => {
     const nextCardStateMap = {...state.cardStateMap};

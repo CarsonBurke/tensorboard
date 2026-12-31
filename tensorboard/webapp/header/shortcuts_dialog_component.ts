@@ -47,6 +47,7 @@ export class ShortcutsDialogComponent {
         {keys: ['['], description: 'Show or hide the runs sidebar'},
         {keys: [']'], description: 'Show or hide the settings'},
         {keys: ['r'], description: 'Reload data'},
+        {keys: ['s'], description: 'Set step range'},
         {keys: ['x'], description: 'Sync X-axis zoom across charts'},
         {keys: ['Shift', 'Z'], description: 'Reset zoom on all charts'},
       ],

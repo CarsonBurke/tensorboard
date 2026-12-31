@@ -45,6 +45,7 @@ tf_ts_library(
         "//tensorboard/webapp/app_routing:types",
         "//tensorboard/webapp/feature_flag/store",
         "//tensorboard/webapp/metrics:types",
+        "//tensorboard/webapp/metrics:utils",
         "//tensorboard/webapp/metrics/data_source:types",
         "//tensorboard/webapp/runs:types",
         "//tensorboard/webapp/tb_wrapper",

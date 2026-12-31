@@ -13,7 +13,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {DeepReadonly} from '../util/types';
-import {CardGroup, CardIdWithMetadata} from './types';
+import {
+  CardGroup,
+  CardIdWithMetadata,
+  StepBound,
+  StepRange,
+} from './types';
 
 export function groupCardIdWithMetdata(
   cards: DeepReadonly<CardIdWithMetadata[]>
@@ -157,4 +162,105 @@ function consumeNumber(s: string, startIndex: number): number {
 
 function isDigit(charCode: number): boolean {
   return CHAR_CODE_ZERO <= charCode && charCode <= CHAR_CODE_NINE;
+}
+
+const SI_MULTIPLIERS: Record<string, number> = {
+  k: 1e3,
+  m: 1e6,
+  b: 1e9,
+};
+
+/**
+ * Parses a user-entered step bound. Accepts empty/"all" (unbounded), plain
+ * numbers (with optional commas or scientific notation), SI suffixes (`k`,
+ * `m`, `b`), and percentages (`0%`..`100%`). Returns `'invalid'` if the input
+ * cannot be parsed.
+ */
+export function parseStepBound(raw: string): StepBound | null | 'invalid' {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'all') {
+    return null;
+  }
+
+  if (trimmed.endsWith('%')) {
+    const numStr = trimmed.slice(0, -1).trim().replace(/,/g, '');
+    if (!numStr) return 'invalid';
+    const value = Number(numStr);
+    if (!Number.isFinite(value) || value < 0 || value > 100) {
+      return 'invalid';
+    }
+    return {type: 'percent', value};
+  }
+
+  const lastChar = trimmed[trimmed.length - 1].toLowerCase();
+  let multiplier = 1;
+  let numStr = trimmed;
+  if (lastChar in SI_MULTIPLIERS) {
+    multiplier = SI_MULTIPLIERS[lastChar];
+    numStr = trimmed.slice(0, -1).trim();
+  }
+  numStr = numStr.replace(/,/g, '');
+  if (!numStr) return 'invalid';
+
+  const base = Number(numStr);
+  if (!Number.isFinite(base)) {
+    return 'invalid';
+  }
+  const value = base * multiplier;
+  if (!Number.isFinite(value)) {
+    return 'invalid';
+  }
+  return {type: 'value', value: value === 0 ? 0 : value};
+}
+
+/**
+ * Formats a StepBound for display in the toolbar input and URL query params.
+ * Round-trips losslessly through `parseStepBound`.
+ */
+export function formatStepBound(bound: StepBound | null): string {
+  if (!bound) return '';
+  if (bound.type === 'percent') {
+    return `${bound.value}%`;
+  }
+  const v = bound.value;
+  const abs = Math.abs(v);
+  if (abs >= 1e9 && abs % 1e8 === 0) {
+    return `${v / 1e9}b`;
+  }
+  if (abs >= 1e6 && abs % 1e5 === 0) {
+    return `${v / 1e6}m`;
+  }
+  if (abs >= 1e3 && abs % 1e2 === 0) {
+    return `${v / 1e3}k`;
+  }
+  return String(v);
+}
+
+export function isStepRangeActive(range: StepRange | null | undefined): boolean {
+  return Boolean(range && (range.min !== null || range.max !== null));
+}
+
+export function areStepBoundsEqual(
+  a: StepBound | null,
+  b: StepBound | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.type === b.type && a.value === b.value;
+}
+
+export function areStepRangesEqual(a: StepRange, b: StepRange): boolean {
+  return (
+    areStepBoundsEqual(a.min, b.min) && areStepBoundsEqual(a.max, b.max)
+  );
+}
+
+/**
+ * Returns false when both bounds share a unit and `min >= max`.
+ */
+export function isStepRangeOrdered(range: StepRange): boolean {
+  if (range.min && range.max && range.min.type === range.max.type) {
+    return range.min.value < range.max.value;
+  }
+  return true;
 }

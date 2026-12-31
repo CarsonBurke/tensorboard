@@ -28,7 +28,12 @@ import {
   isSampledPlugin,
   isSingleRunPlugin,
 } from '../metrics/data_source/types';
-import {CardUniqueInfo} from '../metrics/types';
+import {CardUniqueInfo, StepBound, StepRange} from '../metrics/types';
+import {
+  formatStepBound,
+  isStepRangeOrdered,
+  parseStepBound,
+} from '../metrics/utils';
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {
@@ -37,6 +42,8 @@ import {
   RUN_COLOR_GROUP_KEY,
   RUN_FILTER_KEY,
   SMOOTHING_KEY,
+  STEP_MAX_KEY,
+  STEP_MIN_KEY,
   TAG_FILTER_KEY,
 } from './dashboard_deeplink_provider_types';
 import {featureFlagsToSerializableQueryParams} from './feature_flag_serializer';
@@ -95,6 +102,16 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
             return [];
           }
           return [{key: TAG_FILTER_KEY, value: filterText}];
+        })
+      ),
+      store.select(selectors.getMetricsStepRange).pipe(
+        map((stepRange) => {
+          const params: SerializableQueryParams = [];
+          const min = formatStepBound(stepRange.min);
+          const max = formatStepBound(stepRange.max);
+          if (min) params.push({key: STEP_MIN_KEY, value: min});
+          if (max) params.push({key: STEP_MAX_KEY, value: max});
+          return params;
         })
       ),
       combineLatest([
@@ -174,6 +191,9 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
     let pinnedCards = null;
     let smoothing = null;
     let tagFilter = null;
+    let stepMin: StepBound | null = null;
+    let stepMax: StepBound | null = null;
+    let hasStepParam = false;
     let groupBy: GroupBy | null = null;
     let runFilter = null;
     const unknownQueryParams: Record<string, string> = {};
@@ -213,6 +233,22 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
         case TAG_FILTER_KEY:
           tagFilter = value;
           break;
+        case STEP_MIN_KEY: {
+          const parsed = parseStepBound(value);
+          if (parsed !== 'invalid') {
+            stepMin = parsed;
+            hasStepParam = true;
+          }
+          break;
+        }
+        case STEP_MAX_KEY: {
+          const parsed = parseStepBound(value);
+          if (parsed !== 'invalid') {
+            stepMax = parsed;
+            hasStepParam = true;
+          }
+          break;
+        }
         case RUN_FILTER_KEY:
           runFilter = value;
           break;
@@ -222,12 +258,21 @@ export class DashboardDeepLinkProvider extends DeepLinkProvider {
       }
     }
 
+    let stepRange: StepRange | null = null;
+    if (hasStepParam) {
+      const candidate: StepRange = {min: stepMin, max: stepMax};
+      if (isStepRangeOrdered(candidate)) {
+        stepRange = candidate;
+      }
+    }
+
     return {
       unknownQueryParams,
       metrics: {
         pinnedCards: pinnedCards || [],
         smoothing,
         tagFilter,
+        stepRange,
       },
       runs: {
         groupBy,

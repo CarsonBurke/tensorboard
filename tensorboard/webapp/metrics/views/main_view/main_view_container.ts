@@ -38,16 +38,19 @@ import {
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
   metricsShowAllPlugins,
+  metricsStepRangeChanged,
   metricsToggleVisiblePlugin,
 } from '../../actions';
 import {
   getMetricsFilteredPluginTypes,
+  getMetricsStepRange,
   getMetricsTagFilter,
   getMetricsTagMetadataLoadState,
+  getMetricsXAxisType,
   isMetricsSettingsPaneOpen,
   isMetricsSlideoutMenuOpen,
 } from '../../store';
-import {PluginType} from '../../types';
+import {DEFAULT_STEP_RANGE, PluginType, StepRange, XAxisType} from '../../types';
 
 @Component({
   standalone: false,
@@ -60,12 +63,15 @@ import {PluginType} from '../../types';
       [filteredPluginTypes]="filteredPluginTypes$ | async"
       [slideOutMenuOpen]="isSlideoutMenuOpen$ | async"
       [syncZoomEnabled]="syncZoomEnabled$ | async"
+      [stepRange]="(stepRange$ | async) ?? DEFAULT_STEP_RANGE"
+      [isStepAxis]="(isStepAxis$ | async) ?? true"
       (onSettingsButtonClicked)="onSettingsButtonClicked()"
       (onCloseSidepaneButtonClicked)="onCloseSidepaneButtonClicked()"
       (onPluginTypeToggled)="onPluginVisibilityToggled($event)"
       (onPluginTypeAllToggled)="onShowAllPlugins()"
       (onSyncZoomToggled)="onSyncZoomToggled()"
       (onResetAllZooms)="onResetAllZooms()"
+      (onStepRangeChanged)="onStepRangeChanged($event)"
     ></metrics-main-view-component>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,7 +111,13 @@ export class MainViewContainer implements OnInit, OnDestroy {
     );
     this.isSlideoutMenuOpen$ = this.store.select(isMetricsSlideoutMenuOpen);
     this.syncZoomEnabled$ = this.chartSync.syncZoomEnabled$;
+    this.stepRange$ = this.store.select(getMetricsStepRange);
+    this.isStepAxis$ = this.store
+      .select(getMetricsXAxisType)
+      .pipe(map((xAxisType) => xAxisType === XAxisType.STEP));
   }
+
+  readonly DEFAULT_STEP_RANGE = DEFAULT_STEP_RANGE;
 
   readonly isSidepaneOpen$: Observable<boolean>;
 
@@ -118,6 +130,10 @@ export class MainViewContainer implements OnInit, OnDestroy {
   readonly isSlideoutMenuOpen$: Observable<boolean>;
 
   readonly syncZoomEnabled$: Observable<boolean>;
+
+  readonly stepRange$: Observable<StepRange>;
+
+  readonly isStepAxis$: Observable<boolean>;
 
   ngOnInit() {
     this.ngZone.runOutsideAngular(() => {
@@ -167,6 +183,18 @@ export class MainViewContainer implements OnInit, OnDestroy {
         this.ngZone.run(() => {
           this.chartSync.toggleSyncZoom();
         });
+        break;
+      }
+      case 's': {
+        if (event.shiftKey) break;
+        const stepInput = host.querySelector<HTMLInputElement>(
+          '.step-range-input:not(:disabled)'
+        );
+        if (stepInput) {
+          event.preventDefault();
+          stepInput.focus();
+          stepInput.select();
+        }
         break;
       }
       case 'l': {
@@ -234,5 +262,10 @@ export class MainViewContainer implements OnInit, OnDestroy {
   onResetAllZooms() {
     this.store.dispatch(allCardViewBoxesReset());
     this.chartSync.triggerResetAllZooms();
+  }
+
+  onStepRangeChanged(stepRange: StepRange) {
+    this.chartSync.cancelPendingXExtent();
+    this.store.dispatch(metricsStepRangeChanged({stepRange}));
   }
 }

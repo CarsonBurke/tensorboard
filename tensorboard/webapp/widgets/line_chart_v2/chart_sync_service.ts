@@ -213,7 +213,7 @@ export class ChartSyncService {
     this.resetAllZooms$.next();
   }
 
-  private cancelPendingXExtent(): void {
+  cancelPendingXExtent(): void {
     if (this.pendingXExtentFrameId !== null) {
       cancelAnimationFrame(this.pendingXExtentFrameId);
       this.pendingXExtentFrameId = null;

@@ -41,6 +41,96 @@ limitations under the License.
   }
 }
 
+.step-range {
+  --step-range-error-color: #d93025;
+  @include tb_theme.tb-dark-theme {
+    --step-range-error-color: #f28b82;
+  }
+  @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+  @include tb_theme.tb-theme-foreground-prop(color, text);
+  align-items: center;
+  border-radius: common.$metrics-toolbar-button-radius;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  font-size: 12px;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+
+  &.active {
+    @include tb_theme.tb-theme-background-prop(
+      background-color,
+      selected-button
+    );
+  }
+
+  &.disabled {
+    opacity: 0.5;
+  }
+
+  &.invalid {
+    border-color: var(--step-range-error-color) !important;
+  }
+
+  .step-range-label {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    font-weight: 500;
+    margin-right: 4px;
+    user-select: none;
+  }
+
+  .step-range-sep {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    user-select: none;
+  }
+
+  .step-range-input {
+    @include tb_theme.tb-theme-foreground-prop(color, text);
+    background: transparent;
+    border: 0;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+    padding: 0 2px;
+    text-align: center;
+    width: 46px;
+
+    &::placeholder {
+      @include tb_theme.tb-theme-foreground-prop(color, hint-text);
+    }
+
+    &.invalid {
+      color: var(--step-range-error-color) !important;
+    }
+  }
+
+  .step-range-clear {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    align-items: center;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    display: inline-flex;
+    height: 18px;
+    justify-content: center;
+    margin-left: 2px;
+    min-width: unset;
+    padding: 0;
+    width: 18px;
+
+    mat-icon {
+      height: 14px;
+      width: 14px;
+    }
+
+    &:hover {
+      @include tb_theme.tb-theme-foreground-prop(color, text);
+    }
+  }
+}
+
 // Joins its buttons into one segmented control.
 .filter-view {
   display: flex;

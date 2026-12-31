@@ -36,6 +36,7 @@ import {
   MinMaxStep,
   NonPinnedCardId,
   PinnedCardId,
+  StepRange,
   TimeSelection,
   TOOLTIP_ROWS_LIMIT_DEFAULT,
   TooltipSort,
@@ -224,6 +225,7 @@ export interface MetricsNamespacedState {
   cardStateMap: CardStateMap;
   cardStepIndex: CardStepIndexMap;
   tagFilter: string;
+  stepRange: StepRange;
   catalogViewport?: MetricsCatalogViewport;
   tagGroupExpanded: Map<string, boolean>;
   tagGroupPageIndex: Map<string, number>;

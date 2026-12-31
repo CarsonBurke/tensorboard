@@ -58,7 +58,7 @@ import {
   buildMetricsState,
   createCardMetadata,
 } from '../../testing';
-import {CardId} from '../../types';
+import {CardId, XAxisType} from '../../types';
 import {CardLazyLoader, CardObserver} from '../card_renderer/card_lazy_loader';
 import {CardIdWithMetadata} from '../metrics_view_types';
 import {CardGridComponent} from './card_grid_component';
@@ -220,6 +220,11 @@ describe('metrics main view', () => {
     });
     store.overrideSelector(settingsSelectors.getPageSize, 10);
     store.overrideSelector(selectors.getMetricsTagFilter, '');
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
+    store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
     store.overrideSelector(getMetricsTagGroupExpansionState, false);
     store.overrideSelector(
       selectors.getCurrentRouteRunSelection,
@@ -267,6 +272,102 @@ describe('metrics main view', () => {
       expect(
         buttons.map((button) => button.attributes['aria-checked'])
       ).toEqual(['false', 'false', 'true', 'false']);
+    });
+
+    it('commits step range on Enter, rejects invalid input, and clears on click', () => {
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+
+      const inputs = fixture.debugElement.queryAll(By.css('.step-range-input'));
+      expect(inputs.length).toBe(2);
+      const minEl = inputs[0].nativeElement as HTMLInputElement;
+      const maxEl = inputs[1].nativeElement as HTMLInputElement;
+      expect(minEl.placeholder).toBe('all');
+      expect(maxEl.placeholder).toBe('all');
+
+      // Enter "10k" in min and press Enter.
+      minEl.value = '10k';
+      minEl.dispatchEvent(new Event('input'));
+      minEl.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+      fixture.detectChanges();
+
+      expect(dispatchedActions).toContain(
+        actions.metricsStepRangeChanged({
+          stepRange: {min: {type: 'value', value: 10000}, max: null},
+        })
+      );
+
+      // Update store state and verify clear button resets to all/all.
+      store.overrideSelector(selectors.getMetricsStepRange, {
+        min: {type: 'value', value: 10000},
+        max: null,
+      });
+      store.refreshState();
+      fixture.detectChanges();
+
+      const clearBtn = fixture.debugElement.query(By.css('.step-range-clear'));
+      expect(clearBtn).not.toBeNull();
+      clearBtn.nativeElement.click();
+      fixture.detectChanges();
+
+      expect(dispatchedActions).toContain(
+        actions.metricsStepRangeChanged({
+          stepRange: {min: null, max: null},
+        })
+      );
+
+      // Invalid input marks invalid and does not dispatch.
+      dispatchedActions.length = 0;
+      minEl.value = 'not-a-step';
+      minEl.dispatchEvent(new Event('input'));
+      minEl.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+
+      expect(minEl.classList.contains('invalid')).toBeTrue();
+      expect(dispatchedActions).toEqual([]);
+
+      // Escape reverts draft and clears invalid state.
+      minEl.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+      fixture.detectChanges();
+      expect(minEl.classList.contains('invalid')).toBeFalse();
+
+      // Normalizes "all" back to empty string in DOM even when already empty.
+      store.overrideSelector(selectors.getMetricsStepRange, {
+        min: null,
+        max: null,
+      });
+      store.refreshState();
+      fixture.detectChanges();
+      minEl.value = 'all';
+      minEl.dispatchEvent(new Event('input'));
+      minEl.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(minEl.value).toBe('');
+
+      // Rejects inverted range (min >= max).
+      dispatchedActions.length = 0;
+      minEl.value = '50k';
+      minEl.dispatchEvent(new Event('input'));
+      maxEl.value = '10k';
+      maxEl.dispatchEvent(new Event('input'));
+      maxEl.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(minEl.classList.contains('invalid')).toBeTrue();
+      expect(maxEl.classList.contains('invalid')).toBeTrue();
+      expect(dispatchedActions).toEqual([]);
+    });
+
+    it('disables step range inputs when horizontal axis is not Step', () => {
+      store.overrideSelector(
+        selectors.getMetricsXAxisType,
+        XAxisType.WALL_TIME
+      );
+      const fixture = TestBed.createComponent(MainViewContainer);
+      fixture.detectChanges();
+
+      const inputs = fixture.debugElement.queryAll(By.css('.step-range-input'));
+      expect((inputs[0].nativeElement as HTMLInputElement).disabled).toBeTrue();
+      expect((inputs[1].nativeElement as HTMLInputElement).disabled).toBeTrue();
     });
 
     it('dispatches action when clicked on a plugin type', () => {
@@ -746,7 +847,9 @@ describe('metrics main view', () => {
         fixture: ComponentFixture<MainViewContainer>,
         newIndex: number
       ) {
-        const input = fixture.debugElement.query(By.css('input'));
+        const input = fixture.debugElement.query(
+          By.css('metrics-card-grid input')
+        );
         sendKeys(fixture, input, String(newIndex));
         sendKey(fixture, input, {
           type: KeyType.SPECIAL,
@@ -2512,6 +2615,11 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
       dispatchedActions.push(action);
     });
     store.overrideSelector(selectors.getMetricsTagFilter, '');
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
+    store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
     store.overrideSelector(
       selectors.getMetricsFilteredPluginTypes,
       new Set<PluginType>()
@@ -2579,6 +2687,14 @@ describe('chart sync toolbar and keyboard shortcuts', () => {
     );
     expect(resetAllCount).toBe(1);
     expect(dispatchedActions).toContain(actions.allCardViewBoxesReset());
+
+    // 's' focuses the min step range input.
+    const stepInputs = fixture.nativeElement.querySelectorAll(
+      '.step-range-input'
+    ) as NodeListOf<HTMLInputElement>;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 's'}));
+    expect(document.activeElement).toBe(stepInputs[0]);
+    stepInputs[0].blur();
 
     // Modifier keys and key repeat are ignored.
     document.dispatchEvent(

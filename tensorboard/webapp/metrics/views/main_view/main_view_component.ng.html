@@ -58,6 +58,60 @@ limitations under the License.
       Histograms
     </button>
   </div>
+  <div
+    class="step-range"
+    [class.active]="hasStepRange"
+    [class.disabled]="!isStepAxis"
+    [class.invalid]="minInvalid || maxInvalid || rangeOrderInvalid"
+    [title]="
+      isStepAxis
+        ? 'Step range for all charts (e.g. 10k, 1.5m, 10%). Leave blank for all. (s)'
+        : 'Step range is only available when Horizontal Axis is set to Step'
+    "
+  >
+    <span class="step-range-label">Step</span>
+    <input
+      #stepMinInput
+      type="text"
+      class="step-range-input"
+      aria-label="Minimum step"
+      placeholder="all"
+      [disabled]="!isStepAxis"
+      [class.invalid]="minInvalid || rangeOrderInvalid"
+      [value]="minDraft"
+      (input)="onMinStepInput($event)"
+      (keydown.enter)="commitAndBlurStepInput($event)"
+      (keydown.escape)="revertStepDrafts($event)"
+      (blur)="commitStepRange()"
+    />
+    <span class="step-range-sep" aria-hidden="true">–</span>
+    <input
+      #stepMaxInput
+      type="text"
+      class="step-range-input"
+      aria-label="Maximum step"
+      placeholder="all"
+      [disabled]="!isStepAxis"
+      [class.invalid]="maxInvalid || rangeOrderInvalid"
+      [value]="maxDraft"
+      (input)="onMaxStepInput($event)"
+      (keydown.enter)="commitAndBlurStepInput($event)"
+      (keydown.escape)="revertStepDrafts($event)"
+      (blur)="commitStepRange()"
+    />
+    <button
+      *ngIf="hasStepRange"
+      type="button"
+      class="step-range-clear"
+      aria-label="Clear step range"
+      title="Reset step range to all"
+      [disabled]="!isStepAxis"
+      (mousedown)="$event.preventDefault()"
+      (click)="clearStepRange()"
+    >
+      <mat-icon svgIcon="close_24px"></mat-icon>
+    </button>
+  </div>
   <button
     mat-button
     class="sync-zoom-button"
