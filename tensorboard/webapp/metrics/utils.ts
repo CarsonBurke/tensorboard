@@ -210,6 +210,9 @@ export function parseStepBound(raw: string): StepBound | null | 'invalid' {
   if (!Number.isFinite(value)) {
     return 'invalid';
   }
+  if (value < 0) {
+    return {type: 'tail', value: -value};
+  }
   return {type: 'value', value: value === 0 ? 0 : value};
 }
 
@@ -221,6 +224,9 @@ export function formatStepBound(bound: StepBound | null): string {
   if (!bound) return '';
   if (bound.type === 'percent') {
     return `${bound.value}%`;
+  }
+  if (bound.type === 'tail') {
+    return `-${formatStepBound({type: 'value', value: bound.value})}`;
   }
   const v = bound.value;
   const abs = Math.abs(v);
@@ -260,6 +266,10 @@ export function areStepRangesEqual(a: StepRange, b: StepRange): boolean {
  */
 export function isStepRangeOrdered(range: StepRange): boolean {
   if (range.min && range.max && range.min.type === range.max.type) {
+    if (range.min.type === 'tail') {
+      // -50k (50k before end) must be further back than -10k (10k before end).
+      return range.min.value > range.max.value;
+    }
     return range.min.value < range.max.value;
   }
   return true;

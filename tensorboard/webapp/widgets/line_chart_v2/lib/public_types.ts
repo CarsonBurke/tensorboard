@@ -29,7 +29,8 @@ export {Scale, ScaleType} from './scale_types';
 
 export type AxisBound =
   | {type: 'value'; value: number}
-  | {type: 'percent'; value: number};
+  | {type: 'percent'; value: number}
+  | {type: 'tail'; value: number};
 
 export interface AxisRange {
   min: AxisBound | null;

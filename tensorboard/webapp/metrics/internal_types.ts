@@ -85,7 +85,8 @@ export interface CardUniqueInfo {
 
 export type StepBound =
   | {type: 'value'; value: number}
-  | {type: 'percent'; value: number};
+  | {type: 'percent'; value: number}
+  | {type: 'tail'; value: number};
 
 export interface StepRange {
   min: StepBound | null;

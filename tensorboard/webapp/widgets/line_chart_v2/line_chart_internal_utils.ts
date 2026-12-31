@@ -192,6 +192,9 @@ function resolveAxisBound(
   if (!dataXExtent) {
     return null;
   }
+  if (bound.type === 'tail') {
+    return Math.max(dataXExtent[0], dataXExtent[1] - bound.value);
+  }
   return dataXExtent[0] + (bound.value / 100) * (dataXExtent[1] - dataXExtent[0]);
 }
 
@@ -245,8 +248,8 @@ export function computeDefaultViewBox(
     const needsFullXExtent =
       defaultXRange!.min === null ||
       defaultXRange!.max === null ||
-      defaultXRange!.min.type === 'percent' ||
-      defaultXRange!.max.type === 'percent';
+      defaultXRange!.min.type !== 'value' ||
+      defaultXRange!.max.type !== 'value';
     const dataXExtent = needsFullXExtent
       ? computeDataSeriesXExtent(data, metadataMap, xScale.isSafeNumber)
       : undefined;
