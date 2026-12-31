@@ -252,6 +252,28 @@ describe('metrics utils', () => {
       expect(parseStepBound('100%')).toEqual({type: 'percent', value: 100});
     });
 
+    it('parses negative values as tail windows (last N steps)', () => {
+      expect(parseStepBound('-50k')).toEqual({type: 'tail', value: 50000});
+      expect(parseStepBound('-1.5m')).toEqual({type: 'tail', value: 1500000});
+      expect(parseStepBound('-0')).toEqual({type: 'value', value: 0});
+      expect(formatStepBound({type: 'tail', value: 50000})).toBe('-50k');
+      expect(
+        parseStepBound(formatStepBound({type: 'tail', value: 50000}))
+      ).toEqual({type: 'tail', value: 50000});
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'tail', value: 50000},
+          max: {type: 'tail', value: 10000},
+        })
+      ).toBeTrue();
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'tail', value: 10000},
+          max: {type: 'tail', value: 50000},
+        })
+      ).toBeFalse();
+    });
+
     it('rejects invalid inputs', () => {
       expect(parseStepBound('abc')).toBe('invalid');
       expect(parseStepBound('k')).toBe('invalid');

@@ -683,5 +683,32 @@ describe('line_chart_v2/line_chart_internal_utils test', () => {
       expect(vbLog.x[0]).toBeGreaterThan(0);
       expect(vbLog.x[1]).toBe(0.5);
     });
+
+    it('resolves tail window bounds relative to latest step and clamps to start', () => {
+      const vbTail = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'tail', value: 30000}, max: null},
+        defaultExtent
+      );
+      expect(vbTail.x[0]).toBe(20000);
+      expect(vbTail.x[1]).toBeGreaterThanOrEqual(50000);
+      expect(vbTail.y[1]).toBeLessThan(10);
+
+      // Clamps to dataXMin when tail width exceeds run length.
+      const vbLongTail = computeDefaultViewBox(
+        series,
+        metadata,
+        false,
+        xScale,
+        yScale,
+        {min: {type: 'tail', value: 100000}, max: null},
+        defaultExtent
+      );
+      expect(vbLongTail.x[0]).toBe(0);
+    });
   });
 });
