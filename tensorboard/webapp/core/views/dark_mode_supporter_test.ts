@@ -42,6 +42,7 @@ describe('dark mode supporter test', () => {
   });
 
   afterEach(() => {
+    document.documentElement.style.colorScheme = '';
     document.body.classList.remove('dark-mode');
     delete document.body.dataset['tbDarkTheme'];
     store?.resetSelectors();
@@ -52,10 +53,12 @@ describe('dark mode supporter test', () => {
     const fixture = TestBed.createComponent(DarkModeSupportContainer);
     fixture.detectChanges();
     expect(document.body.classList.contains('dark-mode')).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe('light');
 
     store.overrideSelector(getDarkModeEnabled, true);
     store.refreshState();
     expect(document.body.classList.contains('dark-mode')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
   });
 
   it('removes class name on body when dark mode is disabled', () => {
@@ -63,24 +66,29 @@ describe('dark mode supporter test', () => {
     const fixture = TestBed.createComponent(DarkModeSupportContainer);
     fixture.detectChanges();
     expect(document.body.classList.contains('dark-mode')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
 
     store.overrideSelector(getDarkModeEnabled, false);
     store.refreshState();
     expect(document.body.classList.contains('dark-mode')).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe('light');
   });
 
   it('leaves the page alone until the saved settings have been read', () => {
+    document.documentElement.style.colorScheme = 'dark';
     document.body.classList.add('dark-mode');
     document.body.dataset['tbDarkTheme'] = 'catppuccin';
     store.overrideSelector(getActiveRoute, null);
     store.overrideSelector(getDarkModeEnabled, false);
     const fixture = TestBed.createComponent(DarkModeSupportContainer);
     fixture.detectChanges();
+    expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(document.body.classList.contains('dark-mode')).toBe(true);
     expect(document.body.dataset['tbDarkTheme']).toBe('catppuccin');
 
     store.overrideSelector(getActiveRoute, buildRoute());
     store.refreshState();
+    expect(document.documentElement.style.colorScheme).toBe('light');
     expect(document.body.classList.contains('dark-mode')).toBe(false);
     expect(document.body.dataset['tbDarkTheme']).toBe('default');
   });
