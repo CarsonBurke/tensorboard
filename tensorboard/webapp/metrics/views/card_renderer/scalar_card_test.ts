@@ -379,6 +379,10 @@ describe('scalar card', () => {
     store.overrideSelector(selectors.getExperimentIdToExperimentAliasMap, {});
     store.overrideSelector(selectors.getRun, null);
     store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
     store.overrideSelector(selectors.getVisibleCardIdSet, new Set(['card1']));
     store.overrideSelector(
       selectors.getMetricsScalarPartitionNonMonotonicX,
@@ -512,6 +516,10 @@ describe('scalar card', () => {
         new Set(['run1'])
       );
       store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
       selectSpy
         .withArgs(selectors.getRun, {runId: 'run1'})
         .and.returnValue(of(buildRun({name: 'Run1 name'})));
@@ -707,6 +715,10 @@ describe('scalar card', () => {
     describe('custom x axis formatter', () => {
       it('uses SI unit formatter when xAxisType is STEP', fakeAsync(() => {
         store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
 
         const cardMetadata = {
           plugin: PluginType.SCALARS,
@@ -1266,6 +1278,10 @@ describe('scalar card', () => {
         runToSeries
       );
       store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
       store.overrideSelector(
         selectors.getCurrentRouteRunSelection,
         new Map([['run1', true]])
@@ -1291,6 +1307,10 @@ describe('scalar card', () => {
 
   it('passes data series and metadata with smoothed values', fakeAsync(() => {
     store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
     store.overrideSelector(selectors.getRunColorMap, {
       run1: '#f00',
       run2: '#0f0',
@@ -1408,6 +1428,10 @@ describe('scalar card', () => {
 
   it('does not set smoothed series when it is disabled,', fakeAsync(() => {
     store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
     store.overrideSelector(selectors.getRunColorMap, {
       run1: '#f00',
       run2: '#0f0',
@@ -2318,6 +2342,10 @@ describe('scalar card', () => {
         true
       );
       store.overrideSelector(selectors.getMetricsXAxisType, XAxisType.STEP);
+    store.overrideSelector(selectors.getMetricsStepRange, {
+      min: null,
+      max: null,
+    });
       store.overrideSelector(selectors.getRunColorMap, {
         run1: '#f00',
         run2: '#0f0',

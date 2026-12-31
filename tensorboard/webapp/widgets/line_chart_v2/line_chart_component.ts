@@ -35,6 +35,7 @@ import {ChartImpl} from './lib/chart';
 import {UPlotChart} from './lib/uplot_chart';
 import {Chart} from './lib/chart_types';
 import {
+  AxisRange,
   ChartCallbacks,
   ChartOptions,
   DataSeries,
@@ -51,6 +52,7 @@ import {ChartUtils} from './lib/utils';
 import {WorkerChart} from './lib/worker/worker_chart';
 import {
   computeDataSeriesExtent,
+  computeDefaultViewBox,
   getRendererType,
 } from './line_chart_internal_utils';
 import {TooltipTemplate} from './sub_view/line_chart_interactive_view';
@@ -142,6 +144,13 @@ export class LineChartComponent
   tooltipTemplate?: TooltipTemplate;
 
   @Input() userViewBox: Extent | null = null;
+
+  /**
+   * Optional global X-axis range applied to the default viewBox (when not
+   * overridden by `userViewBox` or `fixedViewBox`). Y-axis auto-scaling is
+   * computed strictly from points inside this X range.
+   */
+  @Input() defaultXRange: AxisRange | null = null;
 
   @Input()
   lineOnly?: boolean = false;
@@ -394,7 +403,8 @@ export class LineChartComponent
     if (
       changes['xScaleType'] ||
       changes['yScaleType'] ||
-      changes['ignoreYOutliers']
+      changes['ignoreYOutliers'] ||
+      changes['defaultXRange']
     ) {
       return true;
     }
@@ -606,17 +616,15 @@ export class LineChartComponent
       } else if (!this.isViewBoxOverridden && this.fixedViewBox) {
         this.viewBox = this.fixedViewBox;
       } else if (!this.isViewBoxOverridden && this.isViewBoxChanged) {
-        const dataExtent = computeDataSeriesExtent(
+        this.viewBox = computeDefaultViewBox(
           this.seriesData,
           this.seriesMetadataMap,
           this.ignoreYOutliers,
-          this.xScale.isSafeNumber,
-          this.yScale.isSafeNumber
+          this.xScale,
+          this.yScale,
+          this.defaultXRange,
+          DEFAULT_EXTENT
         );
-        this.viewBox = {
-          x: this.xScale.niceDomain(dataExtent.x ?? DEFAULT_EXTENT.x),
-          y: this.yScale.niceDomain(dataExtent.y ?? DEFAULT_EXTENT.y),
-        };
       }
 
       // There are below conditions in which the viewBox changes.

@@ -20,6 +20,7 @@ import {SerializableQueryParams} from '../app_routing/types';
 import {State} from '../app_state';
 import {FeatureFlagMetadataMap} from '../feature_flag/store/feature_flag_metadata';
 import {PluginType} from '../metrics/data_source/types';
+import {DEFAULT_STEP_RANGE} from '../metrics/types';
 import {GroupBy, GroupByKey} from '../runs/types';
 import * as selectors from '../selectors';
 import {provideMockTbStore} from '../testing/utils';
@@ -346,6 +347,7 @@ describe('core deeplink provider', () => {
 
       it('does not serialize an empty string', () => {
         store.overrideSelector(selectors.getMetricsTagFilter, '');
+    store.overrideSelector(selectors.getMetricsStepRange, DEFAULT_STEP_RANGE);
         store.refreshState();
 
         expect(queryParamsSerialized).toEqual([]);
@@ -368,6 +370,55 @@ describe('core deeplink provider', () => {
       it('deserializes to null when no value is provided', () => {
         const state = provider.deserializeQueryParams([]);
         expect(state.metrics.tagFilter).toBe(null);
+      });
+    });
+
+    describe('step range', () => {
+      it('serializes stepMin and stepMax to the URL', () => {
+        store.overrideSelector(selectors.getMetricsStepRange, {
+          min: {type: 'value', value: 10000},
+          max: {type: 'percent', value: 90},
+        });
+        store.refreshState();
+
+        expect(queryParamsSerialized.slice(-1)[0]).toEqual([
+          {key: 'stepMin', value: '10k'},
+          {key: 'stepMax', value: '90%'},
+        ]);
+      });
+
+      it('does not serialize default unbounded step range', () => {
+        store.overrideSelector(
+          selectors.getMetricsStepRange,
+          DEFAULT_STEP_RANGE
+        );
+        store.refreshState();
+
+        expect(queryParamsSerialized).toEqual([]);
+      });
+
+      it('deserializes stepMin and stepMax from the URL', () => {
+        const state = provider.deserializeQueryParams([
+          {key: 'stepMin', value: '10k'},
+          {key: 'stepMax', value: '50k'},
+        ]);
+        expect(state.metrics.stepRange).toEqual({
+          min: {type: 'value', value: 10000},
+          max: {type: 'value', value: 50000},
+        });
+      });
+
+      it('ignores inverted or invalid step params', () => {
+        expect(
+          provider.deserializeQueryParams([
+            {key: 'stepMin', value: '50k'},
+            {key: 'stepMax', value: '10k'},
+          ]).metrics.stepRange
+        ).toBeNull();
+        expect(
+          provider.deserializeQueryParams([{key: 'stepMin', value: 'nope'}])
+            .metrics.stepRange
+        ).toBeNull();
       });
     });
   });

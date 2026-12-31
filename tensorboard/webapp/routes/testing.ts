@@ -27,6 +27,7 @@ export function buildDeserializedState(
       pinnedCards: [],
       smoothing: null,
       tagFilter: null,
+      stepRange: null,
     },
     ...override,
   };

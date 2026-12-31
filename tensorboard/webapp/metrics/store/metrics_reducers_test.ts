@@ -5030,6 +5030,36 @@ describe('metrics reducers', () => {
       });
     });
 
+    describe('#metricsStepRangeChanged', () => {
+      it('updates stepRange and clears per-card userViewBox', () => {
+        const state1 = buildMetricsState({
+          cardStateMap: {
+            card1: {
+              userViewBox: {x: [0, 10], y: [0, 1]},
+              logScale: true,
+            },
+          },
+        });
+
+        const nextRange = {
+          min: {type: 'value' as const, value: 10000},
+          max: null,
+        };
+        const state2 = reducers(
+          state1,
+          actions.metricsStepRangeChanged({stepRange: nextRange})
+        );
+
+        expect(state2.stepRange).toEqual(nextRange);
+        expect(state2.cardStateMap).toEqual({
+          card1: {
+            userViewBox: null,
+            logScale: true,
+          },
+        });
+      });
+    });
+
     describe('#linkedTimeToggled', () => {
       const imageCardId = 'test image card id "plugin":"images"';
       const cardMetadataMap = {

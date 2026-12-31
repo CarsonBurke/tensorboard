@@ -101,6 +101,7 @@ import {
   getMetricsIsTooltipRowsLimitEnabled,
   getMetricsScalarPartitionNonMonotonicX,
   getMetricsScalarSmoothing,
+  getMetricsStepRange,
   getMetricsTooltipRowsLimit,
   getMetricsTooltipSort,
   getMetricsXAxisType,
@@ -111,6 +112,7 @@ import {
   CardMetadata,
   HeaderEditInfo,
   HeaderToggleInfo,
+  StepRange,
   XAxisType,
 } from '../../types';
 import {runsRankedByMetric} from '../../../runs/actions';
@@ -200,6 +202,7 @@ function areSeriesEqual(
       [columnCustomizationEnabled]="columnCustomizationEnabled$ | async"
       [columnContextMenusEnabled]="columnContextMenusEnabled$ | async"
       [minMaxStep]="minMaxSteps$ | async"
+      [stepRange]="stepRange$ | async"
       [userViewBox]="userViewBox$ | async"
       [columnHeaders]="columnHeaders$ | async"
       [rangeEnabled]="rangeEnabled$ | async"
@@ -253,6 +256,14 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
     this.tooltipSort$ = this.store.select(getMetricsTooltipSort);
     this.linkedTimeEnabled$ = this.store.select(getMetricsLinkedTimeEnabled);
     this.xAxisType$ = this.store.select(getMetricsXAxisType);
+    this.stepRange$ = combineLatest([
+      this.store.select(getMetricsStepRange),
+      this.store.select(getMetricsXAxisType),
+    ]).pipe(
+      map(([stepRange, xAxisType]) =>
+        xAxisType === XAxisType.STEP ? stepRange : null
+      )
+    );
     // Only a server that pages runs can order all of them by a metric.
     this.canRankRuns$ = this.store.select(getRunCatalog).pipe(map(Boolean));
     this.forceSvg$ = this.store.select(getForceSvgFeatureFlag);
@@ -327,6 +338,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   readonly tooltipRowsLimit$;
   readonly tooltipSort$;
   readonly xAxisType$;
+  readonly stepRange$: Observable<StepRange | null>;
   readonly forceSvg$;
   readonly columnCustomizationEnabled$;
   readonly columnContextMenusEnabled$;

@@ -13,7 +13,15 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ==============================================================================*/
 import {PluginType} from './data_source';
-import {compareTagNames, groupCardIdWithMetdata} from './utils';
+import {
+  areStepRangesEqual,
+  compareTagNames,
+  formatStepBound,
+  groupCardIdWithMetdata,
+  isStepRangeActive,
+  isStepRangeOrdered,
+  parseStepBound,
+} from './utils';
 import {CardIdWithMetadata} from './views/metrics_view_types';
 
 function buildCardIdWithMetadata(
@@ -217,6 +225,98 @@ describe('metrics utils', () => {
       expect(sortTagNames(['0.2', '0.03'])).toEqual(['0.03', '0.2']);
       expect(sortTagNames(['0..2', '0..03'])).toEqual(['0..2', '0..03']);
       expect(sortTagNames(['.2', '.03'])).toEqual(['.2', '.03']);
+    });
+  });
+
+  describe('step range utils', () => {
+    it('parses empty and "all" as null', () => {
+      expect(parseStepBound('')).toBeNull();
+      expect(parseStepBound('   ')).toBeNull();
+      expect(parseStepBound('all')).toBeNull();
+      expect(parseStepBound('ALL')).toBeNull();
+    });
+
+    it('parses integers, commas, scientific notation, and SI suffixes', () => {
+      expect(parseStepBound('0')).toEqual({type: 'value', value: 0});
+      expect(parseStepBound('1,500')).toEqual({type: 'value', value: 1500});
+      expect(parseStepBound('1e5')).toEqual({type: 'value', value: 100000});
+      expect(parseStepBound('10k')).toEqual({type: 'value', value: 10000});
+      expect(parseStepBound('1.5M')).toEqual({type: 'value', value: 1500000});
+      expect(parseStepBound('2b')).toEqual({type: 'value', value: 2e9});
+    });
+
+    it('parses percentages in [0, 100]', () => {
+      expect(parseStepBound('0%')).toEqual({type: 'percent', value: 0});
+      expect(parseStepBound('10%')).toEqual({type: 'percent', value: 10});
+      expect(parseStepBound('12.5%')).toEqual({type: 'percent', value: 12.5});
+      expect(parseStepBound('100%')).toEqual({type: 'percent', value: 100});
+    });
+
+    it('rejects invalid inputs', () => {
+      expect(parseStepBound('abc')).toBe('invalid');
+      expect(parseStepBound('k')).toBe('invalid');
+      expect(parseStepBound('%')).toBe('invalid');
+      expect(parseStepBound('-5%')).toBe('invalid');
+      expect(parseStepBound('101%')).toBe('invalid');
+      expect(parseStepBound('Infinity')).toBe('invalid');
+    });
+
+    it('formats bounds concisely and round-trips through parseStepBound', () => {
+      expect(formatStepBound(null)).toBe('');
+      expect(formatStepBound({type: 'percent', value: 10})).toBe('10%');
+      expect(formatStepBound({type: 'value', value: 10000})).toBe('10k');
+      expect(formatStepBound({type: 'value', value: 1500000})).toBe('1.5m');
+      expect(formatStepBound({type: 'value', value: 2000000000})).toBe('2b');
+      expect(formatStepBound({type: 'value', value: 1234})).toBe('1234');
+
+      const samples = [
+        null,
+        {type: 'percent' as const, value: 10},
+        {type: 'value' as const, value: 0},
+        {type: 'value' as const, value: 1234},
+        {type: 'value' as const, value: 10000},
+        {type: 'value' as const, value: 1500000},
+      ];
+      for (const bound of samples) {
+        expect(parseStepBound(formatStepBound(bound))).toEqual(bound);
+      }
+    });
+
+    it('checks activity, ordering, and equality', () => {
+      expect(isStepRangeActive({min: null, max: null})).toBeFalse();
+      expect(
+        isStepRangeActive({min: {type: 'value', value: 100}, max: null})
+      ).toBeTrue();
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'value', value: 100},
+          max: {type: 'value', value: 200},
+        })
+      ).toBeTrue();
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'value', value: 200},
+          max: {type: 'value', value: 200},
+        })
+      ).toBeFalse();
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'percent', value: 50},
+          max: {type: 'percent', value: 20},
+        })
+      ).toBeFalse();
+      expect(
+        isStepRangeOrdered({
+          min: {type: 'percent', value: 10},
+          max: {type: 'value', value: 5000},
+        })
+      ).toBeTrue();
+      expect(
+        areStepRangesEqual(
+          {min: {type: 'value', value: 10}, max: null},
+          {min: {type: 'value', value: 10}, max: null}
+        )
+      ).toBeTrue();
     });
   });
 });

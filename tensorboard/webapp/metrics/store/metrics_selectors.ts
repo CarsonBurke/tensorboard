@@ -26,6 +26,7 @@ import {
   NonPinnedCardId,
   PinnedCardId,
   PluginType,
+  StepRange,
   TimeSelection,
   TooltipSort,
   XAxisType,
@@ -524,6 +525,11 @@ export const getMetricsSavingPinsEnabled = createSelector(
 export const getMetricsTagFilter = createSelector(
   selectMetricsState,
   (state): string => state.tagFilter
+);
+
+export const getMetricsStepRange = createSelector(
+  selectMetricsState,
+  (state): StepRange => state.stepRange
 );
 
 export const getMetricsTagGroupExpansionState = createSelector(

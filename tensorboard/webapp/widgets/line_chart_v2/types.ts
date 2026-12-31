@@ -15,6 +15,8 @@ limitations under the License.
 
 // Only selectively export types that would be used by the user of the line chart.
 export {
+  AxisBound,
+  AxisRange,
   DataSeries,
   DataSeriesMetadata,
   DataSeriesMetadataMap,

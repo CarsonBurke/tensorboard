@@ -27,6 +27,15 @@ export {
 export {RendererType} from './renderer/renderer_types';
 export {Scale, ScaleType} from './scale_types';
 
+export type AxisBound =
+  | {type: 'value'; value: number}
+  | {type: 'percent'; value: number};
+
+export interface AxisRange {
+  min: AxisBound | null;
+  max: AxisBound | null;
+}
+
 export enum InteractionState {
   NONE = 'NONE',
   DRAG_ZOOMING = 'DRAG_ZOOMING',
