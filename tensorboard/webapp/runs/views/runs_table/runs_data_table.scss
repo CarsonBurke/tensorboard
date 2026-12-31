@@ -112,9 +112,20 @@ $_checkbox-margin: calc(($_checkbox-target-size - $_checkbox-size) / 2);
   width: 100%;
 }
 
-// Lies over the end of the name, and only while its row is in use, so that it
-// takes no room from the names.
-.only-button {
+// Lies over the end of the name, and only while its row is in use (or pinned
+// as baseline), so that it takes no room from the names.
+.row-actions {
+  display: inline-flex;
+  gap: 4px;
+  pointer-events: none;
+  position: absolute;
+  right: 4px;
+  top: calc(50% - 11px);
+  // The fade makes the name a layer of its own, which comes later.
+  z-index: 1;
+}
+
+.row-action-button {
   @include tb_theme.tb-theme-background-prop(background-color, background);
   @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
   @include tb_theme.tb-theme-foreground-prop(color, text);
@@ -124,25 +135,28 @@ $_checkbox-margin: calc(($_checkbox-target-size - $_checkbox-size) / 2);
   font-size: 12px;
   height: 22px;
   opacity: 0;
-  padding: 0 8px;
+  padding: 0 7px;
   // Not a target for a tap while it can't be seen.
   pointer-events: none;
-  position: absolute;
-  right: 4px;
-  top: calc(50% - 11px);
-  // The fade makes the name a layer of its own, which comes later.
-  z-index: 1;
 
-  &:hover {
+  &:hover,
+  &.active {
     @include tb_theme.tb-theme-background-prop(
       background-color,
       selected-button
     );
   }
 
-  // Nothing would reveal it.
+  &.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  // Nothing would reveal hover-only buttons on touch devices.
   @media (hover: none) {
-    display: none;
+    &:not(.active) {
+      display: none;
+    }
   }
 
   &:focus-visible,

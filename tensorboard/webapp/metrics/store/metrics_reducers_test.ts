@@ -46,6 +46,7 @@ import {
 import {
   CardId,
   CardMetadata,
+  DeltaMode,
   HistogramMode,
   MinMaxStep,
   NonPinnedCardId,
@@ -5057,6 +5058,42 @@ describe('metrics reducers', () => {
             logScale: true,
           },
         });
+      });
+    });
+
+    describe('#metricsBaselineRunToggled / Cleared / DeltaModeChanged', () => {
+      it('toggles baselineRunId and clears per-card userViewBox', () => {
+        const state1 = buildMetricsState({
+          cardStateMap: {
+            card1: {userViewBox: {x: [0, 10], y: [0, 1]}},
+          },
+        });
+
+        const state2 = reducers(
+          state1,
+          actions.metricsBaselineRunToggled({runId: 'runA'})
+        );
+        expect(state2.baselineRunId).toBe('runA');
+        expect(state2.cardStateMap['card1']?.userViewBox).toBeNull();
+
+        // Clicking the same run again clears the baseline.
+        const state3 = reducers(
+          state2,
+          actions.metricsBaselineRunToggled({runId: 'runA'})
+        );
+        expect(state3.baselineRunId).toBeNull();
+      });
+
+      it('clears baseline and updates deltaMode', () => {
+        const state1 = buildMetricsState({baselineRunId: 'runA'});
+        const state2 = reducers(
+          state1,
+          actions.metricsDeltaModeChanged({deltaMode: DeltaMode.PERCENT})
+        );
+        expect(state2.deltaMode).toBe(DeltaMode.PERCENT);
+
+        const state3 = reducers(state2, actions.metricsBaselineCleared());
+        expect(state3.baselineRunId).toBeNull();
       });
     });
 

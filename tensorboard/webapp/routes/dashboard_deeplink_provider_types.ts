@@ -34,4 +34,8 @@ export const STEP_MIN_KEY = 'stepMin';
 
 export const STEP_MAX_KEY = 'stepMax';
 
+export const BASELINE_RUN_KEY = 'baselineRun';
+
+export const DELTA_MODE_KEY = 'deltaMode';
+
 export const RUN_FILTER_KEY = 'runFilter';

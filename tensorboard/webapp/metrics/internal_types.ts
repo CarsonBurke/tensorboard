@@ -95,6 +95,11 @@ export interface StepRange {
 
 export const DEFAULT_STEP_RANGE: StepRange = {min: null, max: null};
 
+export enum DeltaMode {
+  ABSOLUTE = 'absolute',
+  PERCENT = 'percent',
+}
+
 /**
  * The metrics-related state created by deserializing a URL.
  */
@@ -104,6 +109,8 @@ export interface URLDeserializedState {
     smoothing: number | null;
     tagFilter: string | null;
     stepRange?: StepRange | null;
+    baselineRunId?: string | null;
+    deltaMode?: DeltaMode | null;
   };
 }
 

@@ -23,9 +23,10 @@ import {
   OnInit,
 } from '@angular/core';
 import {Store} from '@ngrx/store';
-import {fromEvent, Observable, Subject} from 'rxjs';
-import {map, takeUntil, takeWhile} from 'rxjs/operators';
+import {fromEvent, Observable, of, Subject} from 'rxjs';
+import {map, switchMap, take, takeUntil, takeWhile} from 'rxjs/operators';
 import {State} from '../../../app_state';
+import {getRun} from '../../../selectors';
 import {DataLoadState} from '../../../types/data';
 import {
   getTypingTarget,
@@ -35,6 +36,8 @@ import {
 import {ChartSyncService} from '../../../widgets/line_chart_v2/chart_sync_service';
 import {
   allCardViewBoxesReset,
+  metricsBaselineCleared,
+  metricsDeltaModeChanged,
   metricsSettingsPaneClosed,
   metricsSettingsPaneToggled,
   metricsShowAllPlugins,
@@ -42,6 +45,8 @@ import {
   metricsToggleVisiblePlugin,
 } from '../../actions';
 import {
+  getMetricsBaselineRunId,
+  getMetricsDeltaMode,
   getMetricsFilteredPluginTypes,
   getMetricsStepRange,
   getMetricsTagFilter,
@@ -50,7 +55,13 @@ import {
   isMetricsSettingsPaneOpen,
   isMetricsSlideoutMenuOpen,
 } from '../../store';
-import {DEFAULT_STEP_RANGE, PluginType, StepRange, XAxisType} from '../../types';
+import {
+  DEFAULT_STEP_RANGE,
+  DeltaMode,
+  PluginType,
+  StepRange,
+  XAxisType,
+} from '../../types';
 
 @Component({
   standalone: false,
@@ -65,6 +76,8 @@ import {DEFAULT_STEP_RANGE, PluginType, StepRange, XAxisType} from '../../types'
       [syncZoomEnabled]="syncZoomEnabled$ | async"
       [stepRange]="(stepRange$ | async) ?? DEFAULT_STEP_RANGE"
       [isStepAxis]="(isStepAxis$ | async) ?? true"
+      [baselineRunName]="baselineRunName$ | async"
+      [deltaMode]="(deltaMode$ | async) ?? DeltaMode.ABSOLUTE"
       (onSettingsButtonClicked)="onSettingsButtonClicked()"
       (onCloseSidepaneButtonClicked)="onCloseSidepaneButtonClicked()"
       (onPluginTypeToggled)="onPluginVisibilityToggled($event)"
@@ -72,6 +85,8 @@ import {DEFAULT_STEP_RANGE, PluginType, StepRange, XAxisType} from '../../types'
       (onSyncZoomToggled)="onSyncZoomToggled()"
       (onResetAllZooms)="onResetAllZooms()"
       (onStepRangeChanged)="onStepRangeChanged($event)"
+      (onDeltaModeToggled)="onDeltaModeToggled()"
+      (onBaselineCleared)="onBaselineCleared()"
     ></metrics-main-view-component>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -115,9 +130,19 @@ export class MainViewContainer implements OnInit, OnDestroy {
     this.isStepAxis$ = this.store
       .select(getMetricsXAxisType)
       .pipe(map((xAxisType) => xAxisType === XAxisType.STEP));
+    this.deltaMode$ = this.store.select(getMetricsDeltaMode);
+    this.baselineRunName$ = this.store.select(getMetricsBaselineRunId).pipe(
+      switchMap((runId) => {
+        if (!runId) return of(null);
+        return this.store
+          .select(getRun, {runId})
+          .pipe(map((run) => run?.name ?? runId));
+      })
+    );
   }
 
   readonly DEFAULT_STEP_RANGE = DEFAULT_STEP_RANGE;
+  readonly DeltaMode = DeltaMode;
 
   readonly isSidepaneOpen$: Observable<boolean>;
 
@@ -134,6 +159,10 @@ export class MainViewContainer implements OnInit, OnDestroy {
   readonly stepRange$: Observable<StepRange>;
 
   readonly isStepAxis$: Observable<boolean>;
+
+  readonly baselineRunName$: Observable<string | null>;
+
+  readonly deltaMode$: Observable<DeltaMode>;
 
   ngOnInit() {
     this.ngZone.runOutsideAngular(() => {
@@ -267,5 +296,19 @@ export class MainViewContainer implements OnInit, OnDestroy {
   onStepRangeChanged(stepRange: StepRange) {
     this.chartSync.cancelPendingXExtent();
     this.store.dispatch(metricsStepRangeChanged({stepRange}));
+  }
+
+  onDeltaModeToggled() {
+    this.deltaMode$.pipe(take(1)).subscribe((mode) => {
+      const next =
+        mode === DeltaMode.PERCENT ? DeltaMode.ABSOLUTE : DeltaMode.PERCENT;
+      this.chartSync.cancelPendingXExtent();
+      this.store.dispatch(metricsDeltaModeChanged({deltaMode: next}));
+    });
+  }
+
+  onBaselineCleared() {
+    this.chartSync.cancelPendingXExtent();
+    this.store.dispatch(metricsBaselineCleared());
   }
 }

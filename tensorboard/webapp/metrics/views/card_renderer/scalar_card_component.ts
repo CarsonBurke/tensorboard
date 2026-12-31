@@ -55,6 +55,7 @@ import {
 } from '../../../widgets/line_chart_v2/types';
 import {CardFeatureOverride, CardState} from '../../store';
 import {
+  DeltaMode,
   HeaderEditInfo,
   HeaderToggleInfo,
   StepRange,
@@ -116,6 +117,7 @@ interface TooltipDataCache {
 })
 export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly DataLoadState = DataLoadState;
+  readonly DeltaMode = DeltaMode;
   readonly RendererType = RendererType;
   readonly ScaleType = ScaleType;
   readonly XAxisType = XAxisType;
@@ -146,6 +148,8 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   @Input() stepOrLinkedTimeSelection: TimeSelection | undefined;
   @Input() minMaxStep!: MinMaxStep;
   @Input() stepRange: StepRange | null = null;
+  @Input() deltaMode: DeltaMode = DeltaMode.ABSOLUTE;
+  @Input() deltaStatus: 'off' | 'active' | 'missing' = 'off';
   @Input() userViewBox!: Extent | null;
   @Input() columnHeaders!: ColumnHeader[];
   @Input() rangeEnabled!: boolean;
@@ -272,6 +276,34 @@ export class ScalarCardComponent<Downloader> implements OnInit, OnDestroy {
   readonly relativeXFormatter = relativeTimeFormatter;
   readonly valueFormatter = numberFormatter;
   readonly stepFormatter = intlNumberFormatter;
+
+  private readonly percentDeltaYFormatter: Formatter = {
+    formatReadable: (v) =>
+      `${v > 0 ? '+' : ''}${numberFormatter.formatReadable(v)}%`,
+    formatShort: (v) => `${v > 0 ? '+' : ''}${numberFormatter.formatShort(v)}%`,
+    formatLong: (v) => `${v > 0 ? '+' : ''}${numberFormatter.formatLong(v)}%`,
+    formatTick: (v) => `${v > 0 ? '+' : ''}${numberFormatter.formatTick(v)}%`,
+  };
+
+  getCustomYFormatter(): Formatter | undefined {
+    if (
+      this.deltaStatus === 'active' &&
+      this.deltaMode === DeltaMode.PERCENT
+    ) {
+      return this.percentDeltaYFormatter;
+    }
+    return undefined;
+  }
+
+  formatTooltipValue(value: number): string {
+    const formatted = this.valueFormatter.formatShort(value);
+    if (this.deltaStatus !== 'active') {
+      return formatted;
+    }
+    const sign = value > 0 ? '+' : '';
+    const suffix = this.deltaMode === DeltaMode.PERCENT ? '%' : '';
+    return `${sign}${formatted}${suffix}`;
+  }
 
   getCustomXFormatter(): Formatter | undefined {
     switch (this.xAxisType) {

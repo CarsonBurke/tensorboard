@@ -96,7 +96,9 @@ import {
   CardState,
   getCardMetadata,
   getCardTimeSeries,
+  getMetricsBaselineRunId,
   getMetricsCardMinMax,
+  getMetricsDeltaMode,
   getMetricsIgnoreOutliers,
   getMetricsIsTooltipRowsLimitEnabled,
   getMetricsScalarPartitionNonMonotonicX,
@@ -110,6 +112,7 @@ import {
 import {
   CardId,
   CardMetadata,
+  DeltaMode,
   HeaderEditInfo,
   HeaderToggleInfo,
   StepRange,
@@ -141,6 +144,7 @@ import {
   AddColumnEvent,
 } from '../../../widgets/data_table/types';
 import {
+  applyBaselineDelta,
   maybeClipTimeSelectionView,
   transformScalarSeries,
   TimeSelectionView,
@@ -203,6 +207,8 @@ function areSeriesEqual(
       [columnContextMenusEnabled]="columnContextMenusEnabled$ | async"
       [minMaxStep]="minMaxSteps$ | async"
       [stepRange]="stepRange$ | async"
+      [deltaMode]="(deltaMode$ | async) ?? DeltaMode.ABSOLUTE"
+      [deltaStatus]="(deltaStatus$ | async) ?? 'off'"
       [userViewBox]="userViewBox$ | async"
       [columnHeaders]="columnHeaders$ | async"
       [rangeEnabled]="rangeEnabled$ | async"
@@ -256,6 +262,7 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
     this.tooltipSort$ = this.store.select(getMetricsTooltipSort);
     this.linkedTimeEnabled$ = this.store.select(getMetricsLinkedTimeEnabled);
     this.xAxisType$ = this.store.select(getMetricsXAxisType);
+    this.deltaMode$ = this.store.select(getMetricsDeltaMode);
     this.stepRange$ = combineLatest([
       this.store.select(getMetricsStepRange),
       this.store.select(getMetricsXAxisType),
@@ -337,7 +344,10 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
   readonly isTooltipRowsLimitEnabled$;
   readonly tooltipRowsLimit$;
   readonly tooltipSort$;
+  readonly DeltaMode = DeltaMode;
   readonly xAxisType$;
+  readonly deltaMode$: Observable<DeltaMode>;
+  deltaStatus$?: Observable<'off' | 'active' | 'missing'>;
   readonly stepRange$: Observable<StepRange | null>;
   readonly forceSvg$;
   readonly columnCustomizationEnabled$;
@@ -459,7 +469,40 @@ export class ScalarCardContainer implements CardRenderer, OnInit, OnDestroy {
       })
     );
 
-    this.dataSeries$ = partitionedSeries$.pipe(
+    const deltaResult$ = combineLatest([
+      partitionedSeries$,
+      this.store.select(getMetricsBaselineRunId),
+      this.store.select(getMetricsDeltaMode),
+    ]).pipe(
+      map(([series, baselineRunId, deltaMode]) => {
+        if (!baselineRunId) {
+          return {series, status: 'off' as const};
+        }
+        const {series: transformed, hasBaseline} = applyBaselineDelta(
+          series,
+          baselineRunId,
+          deltaMode
+        );
+        return {
+          series: transformed,
+          status: hasBaseline ? ('active' as const) : ('missing' as const),
+        };
+      }),
+      takeUntil(this.ngUnsubscribe),
+      shareReplay(1)
+    );
+
+    this.deltaStatus$ = deltaResult$.pipe(
+      map(({status}) => status),
+      distinctUntilChanged()
+    );
+
+    const effectiveSeries$ = deltaResult$.pipe(
+      map(({series}) => series),
+      distinctUntilChanged(areSeriesEqual)
+    );
+
+    this.dataSeries$ = effectiveSeries$.pipe(
       // Smooth
       combineLatestWith(this.store.select(getMetricsScalarSmoothing)),
       switchMap<

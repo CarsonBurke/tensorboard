@@ -66,9 +66,20 @@ $_data_table_initial_height: 100px;
 
   .name {
     align-items: center;
-    display: grid;
+    display: flex;
     gap: 5px;
-    grid-template-columns: auto auto;
+    min-width: 0;
+  }
+
+  .no-baseline-badge {
+    @include tb_theme.tb-theme-foreground-prop(color, secondary-text);
+    @include tb_theme.tb-theme-foreground-prop(border, border, 1px solid);
+    border-radius: 3px;
+    flex: none;
+    font-size: 10px;
+    line-height: 14px;
+    padding: 0 4px;
+    white-space: nowrap;
   }
 
   vis-selected-time-clipped {

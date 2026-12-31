@@ -25,6 +25,12 @@ limitations under the License.
       <vis-linked-time-selection-warning
         [isClipped]="linkedTimeSelection && linkedTimeSelection.clipped"
       ></vis-linked-time-selection-warning>
+      <span
+        *ngIf="deltaStatus === 'missing'"
+        class="no-baseline-badge"
+        title="The selected baseline run has no data for this metric; showing raw values"
+        >no baseline</span
+      >
     </span>
     <span class="controls">
       <button
@@ -77,6 +83,7 @@ limitations under the License.
       <mat-menu #menu="matMenu">
         <button
           mat-menu-item
+          [disabled]="deltaStatus === 'active'"
           (click)="toggleYScaleType()"
           i18n-aria-label="A button that toggles log scale on y-axis on a line chart"
           aria-label="Toggle Y-axis log scale on line chart"
@@ -141,8 +148,9 @@ limitations under the License.
       [seriesData]="dataSeries"
       [seriesMetadataMap]="chartMetadataMap"
       [xScaleType]="xScaleType"
-      [yScaleType]="yScaleType"
+      [yScaleType]="deltaStatus === 'active' ? ScaleType.LINEAR : yScaleType"
       [customXFormatter]="getCustomXFormatter()"
+      [customYFormatter]="getCustomYFormatter()"
       [ignoreYOutliers]="ignoreOutliers"
       [tooltipTemplate]="tooltip"
       [useDarkMode]="useDarkMode"
@@ -171,8 +179,12 @@ limitations under the License.
               {{ view.sharedStep === null ? 'Run' : 'Step ' +
               stepFormatter.formatShort(view.sharedStep) }}
             </th>
-            <th *ngIf="smoothingEnabled">Smoothed</th>
-            <th>Value</th>
+            <th *ngIf="smoothingEnabled">
+              {{ deltaStatus === 'active' ? (deltaMode === DeltaMode.PERCENT ? 'Δ% Smoothed' : 'Δ Smoothed') : 'Smoothed' }}
+            </th>
+            <th>
+              {{ deltaStatus === 'active' ? (deltaMode === DeltaMode.PERCENT ? 'Δ%' : 'Δ') : 'Value' }}
+            </th>
             <th *ngIf="view.sharedStep === null">Step</th>
             <th *ngIf="xAxisType === XAxisType.WALL_TIME">Time</th>
             <th *ngIf="xAxisType === XAxisType.RELATIVE">Relative</th>
@@ -196,9 +208,9 @@ limitations under the License.
               >{{ datum.metadata.displayName }}
             </td>
             <td *ngIf="smoothingEnabled">
-              {{ valueFormatter.formatShort(datum.dataPoint.y) }}
+              {{ formatTooltipValue(datum.dataPoint.y) }}
             </td>
-            <td>{{ valueFormatter.formatShort(datum.dataPoint.value) }}</td>
+            <td>{{ formatTooltipValue(datum.dataPoint.value) }}</td>
             <!-- Print the step with comma for readability. -->
             <td *ngIf="view.sharedStep === null">
               {{ stepFormatter.formatShort(datum.dataPoint.step) }}

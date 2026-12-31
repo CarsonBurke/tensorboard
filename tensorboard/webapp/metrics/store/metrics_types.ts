@@ -32,6 +32,7 @@ import {
   CardIdWithMetadata,
   CardMetadata,
   CardUniqueInfo,
+  DeltaMode,
   HistogramMode,
   MinMaxStep,
   NonPinnedCardId,
@@ -226,6 +227,8 @@ export interface MetricsNamespacedState {
   cardStepIndex: CardStepIndexMap;
   tagFilter: string;
   stepRange: StepRange;
+  baselineRunId: string | null;
+  deltaMode: DeltaMode;
   catalogViewport?: MetricsCatalogViewport;
   tagGroupExpanded: Map<string, boolean>;
   tagGroupPageIndex: Map<string, number>;

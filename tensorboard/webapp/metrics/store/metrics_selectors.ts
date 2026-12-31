@@ -22,6 +22,7 @@ import {
   CardIdWithMetadata,
   CardMetadata,
   CardUniqueInfo,
+  DeltaMode,
   HistogramMode,
   NonPinnedCardId,
   PinnedCardId,
@@ -530,6 +531,16 @@ export const getMetricsTagFilter = createSelector(
 export const getMetricsStepRange = createSelector(
   selectMetricsState,
   (state): StepRange => state.stepRange
+);
+
+export const getMetricsBaselineRunId = createSelector(
+  selectMetricsState,
+  (state): string | null => state.baselineRunId
+);
+
+export const getMetricsDeltaMode = createSelector(
+  selectMetricsState,
+  (state): DeltaMode => state.deltaMode
 );
 
 export const getMetricsTagGroupExpansionState = createSelector(
