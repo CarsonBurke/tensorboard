@@ -80,6 +80,16 @@ export function getEarlyTheme(source: EarlyThemeSource): EarlyTheme {
   };
 }
 
+/**
+ * Declares the resolved color scheme on `<html>` before `<body>` exists.
+ * Keeps the browser canvas dark in dark mode and lets a dark-mode parent
+ * (like TensorWatch) keep an embedded iframe transparent instead of painting
+ * an opaque white backdrop while TensorBoard loads.
+ */
+export function applyRootColorScheme(root: HTMLElement, theme: EarlyTheme) {
+  root.style.colorScheme = theme.darkMode ? 'dark' : 'light';
+}
+
 /** Marks the page the way `DarkModeSupportContainer` does. */
 export function applyTheme(body: HTMLElement, theme: EarlyTheme) {
   body.classList.toggle('dark-mode', theme.darkMode);

@@ -16,11 +16,17 @@ limitations under the License.
  * Runs before the page first paints. The app only learns the theme after its
  * bundle has loaded, and until then the browser would show a white page.
  */
-import {applyTheme, getEarlyTheme, whenBodyExists} from './early_theme';
+import {
+  applyRootColorScheme,
+  applyTheme,
+  getEarlyTheme,
+  whenBodyExists,
+} from './early_theme';
 
 const theme = getEarlyTheme({
   search: window.location.search,
   readStorage: (key) => window.localStorage.getItem(key),
   prefersDark: window.matchMedia('(prefers-color-scheme: dark)').matches,
 });
+applyRootColorScheme(document.documentElement, theme);
 whenBodyExists(document, (body) => applyTheme(body, theme));

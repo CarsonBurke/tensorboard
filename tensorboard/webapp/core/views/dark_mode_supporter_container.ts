@@ -53,6 +53,12 @@ export class DarkModeSupportContainer {
         )
       )
       .subscribe(([darkMode, darkThemeId]) => {
+        // Keep the root color-scheme aligned with the active theme so
+        // embedded dark-mode iframes stay transparent instead of painting a
+        // white backdrop on scheme mismatch.
+        document.documentElement.style.colorScheme = darkMode
+          ? 'dark'
+          : 'light';
         // When changing the class name `dark-mode`, we need to update the
         // DarkModeMixin which relies on the class name.
         document.body.classList.toggle('dark-mode', darkMode);

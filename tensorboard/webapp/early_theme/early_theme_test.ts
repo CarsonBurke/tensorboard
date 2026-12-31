@@ -32,6 +32,7 @@ import {
 } from '../persistent_settings/_data_source/types';
 import {FeatureFlagOverrideDataSource} from '../webapp_data_source/tb_feature_flag_data_source';
 import {
+  applyRootColorScheme,
   applyTheme,
   EarlyTheme,
   getEarlyTheme,
@@ -154,6 +155,15 @@ describe('early theme', () => {
               }
       });
     }
+  });
+
+  it('sets color-scheme on the root element', () => {
+    const root = document.createElement('html');
+    applyRootColorScheme(root, {darkMode: true, darkThemeId: 'catppuccin'});
+    expect(root.style.colorScheme).toBe('dark');
+
+    applyRootColorScheme(root, {darkMode: false, darkThemeId: 'default'});
+    expect(root.style.colorScheme).toBe('light');
   });
 
   it('marks the body', () => {
